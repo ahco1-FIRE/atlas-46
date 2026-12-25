@@ -1,0 +1,84 @@
+'use strict';
+const $ = id => document.getElementById(id);
+const set = (id, state, text) => { $(id).dataset.state = state; $(id).querySelector('.value').textContent = text; };
+
+/* Contour map behind the name. Drawn in code, so there is no picture to load. */
+(function terrain() {
+  let paths = '';
+  for (let r = 1; r <= 13; r++) {
+    const pts = [];
+    for (let i = 0; i <= 72; i++) {
+      const a = i / 72 * Math.PI * 2;
+      const k = r * 62 * (1 + 0.13 * Math.sin(3 * a + 0.6) + 0.07 * Math.sin(5 * a + r * 0.22) + 0.05 * Math.cos(2 * a - r * 0.1));
+      pts.push((780 + k * 1.15 * Math.cos(a)).toFixed(1) + ' ' + (260 + k * 0.85 * Math.sin(a)).toFixed(1));
+    }
+    paths += `<path d="M${pts.join('L')}Z" stroke-width="${r % 4 === 0 ? 2.6 : 1.2}"/>`;
+  }
+  $('terrain').innerHTML = `<svg viewBox="0 0 1000 1000" preserveAspectRatio="xMaxYMin slice" fill="none" stroke="#1e282f">${paths}</svg>`;
+})();
+
+/* Ask the offline engine to count what is really stored. Never claims ready on a guess. */
+function checkSaved() {
+  if (!('serviceWorker' in navigator)) return set('saved', 'bad', 'Cannot save on this browser');
+  const sw = navigator.serviceWorker.controller;
+  if (!sw) return;
+  const ch = new MessageChannel();
+  const timer = setTimeout(() => set('saved', 'bad', 'Check failed. Close and reopen.'), 6000);
+  ch.port1.onmessage = e => {
+    clearTimeout(timer);
+    const { have, need, version } = e.data;
+    $('version').textContent = 'Version ' + version;
+    if (have === need) set('saved', 'good', `Ready with no signal (${have} of ${need} files saved)`);
+    else set('saved', 'bad', `Not ready: ${have} of ${need} files saved. Connect to Wi-Fi.`);
+  };
+  sw.postMessage('CHECK', [ch.port2]);
+}
+
+/* A Wi-Fi symbol does not mean internet, so fetch a tiny file to find out. */
+let probing = false;
+async function checkNet() {
+  if (!navigator.onLine) return set('net', 'off', 'Off. ATLAS 46 still works.');
+  if (probing) return;
+  probing = true;
+  const stop = new AbortController();
+  const t = setTimeout(() => stop.abort(), 5000);
+  try {
+    const r = await fetch('ping.txt?t=' + Date.now(), { cache: 'no-store', signal: stop.signal });
+    if (!r.ok || (await r.text()).trim() !== 'atlas46') throw 0;
+    set('net', 'good', 'Connected');
+  } catch { set('net', 'off', 'Off. ATLAS 46 still works.'); }
+  finally { clearTimeout(t); probing = false; }
+}
+
+if ('serviceWorker' in navigator) {
+  const sw = navigator.serviceWorker;
+  const hadController = !!sw.controller;
+  sw.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+    const look = () => reg.update().catch(() => {});
+    look();
+    addEventListener('online', look);
+    setInterval(look, 5 * 60 * 1000);
+    /* Android can also check now and then while the app is closed. iPad cannot. */
+    if (reg.periodicSync) reg.periodicSync.register('atlas46-update', { minInterval: 60 * 60 * 1000 }).catch(() => {});
+    document.addEventListener('visibilitychange', () => {
+      /* Swap to a new version only while the app is out of sight, never mid-use. */
+      if (document.hidden) { if (reg.waiting) reg.waiting.postMessage('ACTIVATE'); }
+      else look();
+    });
+    /* If a new version finishes downloading while the app is already put away, use it then. */
+    reg.addEventListener('updatefound', () => {
+      const w = reg.installing;
+      if (w) w.addEventListener('statechange', () => { if (w.state === 'installed' && sw.controller && document.hidden) w.postMessage('ACTIVATE'); });
+    });
+    const worker = reg.installing;
+    if (worker && !hadController) worker.addEventListener('statechange', () => {
+      if (worker.state === 'redundant') set('saved', 'bad', 'Did not save. Connect to Wi-Fi and reopen.');
+    });
+  }).catch(() => { if (!sw.controller) set('saved', 'bad', 'Did not save. Connect to Wi-Fi and reopen.'); });
+  sw.addEventListener('controllerchange', () => hadController ? location.reload() : checkSaved());
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+}
+checkSaved(); checkNet();
+addEventListener('online', checkNet); addEventListener('offline', checkNet);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkSaved(); checkNet(); } });
+setInterval(() => { if (!document.hidden) checkNet(); }, 30000);

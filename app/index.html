@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ATLAS 46</title>
+<meta name="description" content="ATLAS 46. Situational awareness for every call. Annandale Hose Company No. 1.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0f12">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ATLAS 46">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="terrain" id="terrain" aria-hidden="true"></div>
+<main>
+  <header>
+    <h1>ATLAS <span>46</span></h1>
+    <p class="slogan">Situational awareness for every call.</p>
+  </header>
+  <section class="status" aria-live="polite">
+    <div class="row" id="saved" data-state="wait">
+      <span class="label">This tablet</span>
+      <span class="value">Checking</span>
+    </div>
+    <div class="row" id="net" data-state="wait">
+      <span class="label">Internet</span>
+      <span class="value">Checking</span>
+    </div>
+  </section>
+</main>
+<footer>
+  <span>Annandale Hose Company No. 1</span>
+  <span id="version"></span>
+</footer>
+<script src="app.js"></script>
+</body>
+</html>
