@@ -1,6 +1,6 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 const FILES = [
  [
   "app.css",
@@ -64,27 +64,27 @@ const FILES = [
  ],
  [
   "reports.html",
-  "sha256-hsUTRaVHMf09jtmv8+yxe4QxaxusWBSnYOixT7NzXDw="
+  "sha256-rP5Mhx+yHUoLda9IvPX2ukCMdMGcQg/vzencziqrxLw="
  ],
  [
   "reports.js",
-  "sha256-FyqaAkO+Hu9QoVkGHIy/jV5FgpcTngu0TnAbpB9gsTg="
+  "sha256-SxwooSMvMbH/xO1bKwrJuKaV4gVaeo6KMIjQHOXejxc="
  ],
  [
   "sync.js",
-  "sha256-dPaSWzjNRZgeQOMmK1ZZcdSnKiOFGcEhSRkiSZEUJGE="
+  "sha256-MBJAcRb2VQ4IZjnqOHyQOAkWPZsrAWhYIw+Js2GTisc="
  ],
  [
   "uploads.html",
-  "sha256-+cOTTYCnzsOqY8geKQhE8EGCYpKPl/rl+W1D9njk14M="
+  "sha256-56YHYvmCZeC34iV0OQW/M6UWBolJHoVWz8dlrl+mv2U="
  ],
  [
   "uploads.js",
-  "sha256-Jk2nQ7PN16RGfdxCfu8AVh3Lv3wXhgeP3vcS6Q4LPdE="
+  "sha256-6KYW2fr60H6v5xm27aR057VaxE+2BqROwuS30D9CUoY="
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.4.0-5e544faa';
+const CACHE = PREFIX + '1.5.0-340664c0';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away
@@ -303,7 +303,7 @@ self.ATLAS = (() => {
           let why, more;
           /* Go round again for anything saved while the last batch was going out. */
           do { const before = (await status()).list.map(x => x.rev); why = await sendAll(); more = (await status()).list.some(x => !before.includes(x.rev)); } while (!why && more);
-          if (!why) await getRoster();
+          if (!why) { await getRoster(); await sendProfile(); }
           return why;
         } finally { sending = false; tell(); }
       });
@@ -327,6 +327,33 @@ self.ATLAS = (() => {
   }
   const roster = async () => (await getConfig('roster')) || [];
 
+  /* ---- this tablet's profile. Built by itself the first time ATLAS opens and kept for good, so every report can say which tablet it came from.
+     The ID never changes and is what tells two tablets with the same name apart. No I, L, O, 0 or 1, so it can be read out loud. ---- */
+  async function profile() {
+    const [saved, link] = await Promise.all([getConfig('profile'), getConfig('link')]), now = { ...(saved || {}) };
+    if (!now.id) { const set = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', r = crypto.getRandomValues(new Uint8Array(5)); now.id = 'T-' + [...r].map(x => set[x % set.length]).join(''); now.since = Date.now(); }
+    if (self.document) { /* only the app itself can ask what kind of tablet this is */
+      try {
+        const u = navigator.userAgentData, m = u && u.getHighEntropyValues ? await u.getHighEntropyValues(['model', 'platformVersion']) : null;
+        now.device = m ? [m.model, [m.platform, (m.platformVersion || '').split('.')[0]].filter(Boolean).join(' ')].filter(Boolean).join(', ') : /iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 ? 'iPad' : now.device || '';
+      } catch { /* the profile works without it */ }
+      try {
+        const w = navigator.serviceWorker && navigator.serviceWorker.controller;
+        if (w) now.version = await new Promise((ok, no) => { const c = new MessageChannel(); c.port1.onmessage = e => ok(e.data.version); setTimeout(no, 1500); w.postMessage('CHECK', [c.port2]); });
+      } catch { /* keep the last one known */ }
+    }
+    if (JSON.stringify(now) !== JSON.stringify(saved)) await tx('config', 'readwrite', t => { const c = t.objectStore('config'), q = c.get('profile'); q.onsuccess = () => c.put({ ...now, id: q.result && q.result.id || now.id, since: q.result && q.result.since || now.since }, 'profile'); });
+    return { ...now, id: ((await getConfig('profile')) || now).id, name: link && link.tablet || '' };
+  }
+  /* A one-page card about this tablet goes in its Drive folder, and is replaced when something on it changes. */
+  async function sendProfile() {
+    const link = await getConfig('link'), me = await profile(); if (!link) return;
+    const facts = `Tablet name: ${me.name}\r\nTablet ID: ${me.id}\r\nTablet model: ${me.device || 'not known'}\r\nATLAS 46 version: ${me.version || 'not known'}\r\n`, mark = link.key.slice(0, 8) + facts;
+    if (await getConfig('profileSent') === mark) return;
+    const bytes = new TextEncoder().encode(`Annandale Hose Company No. 1\r\nATLAS 46 tablet profile\r\n\r\n${facts}First used: ${new Date(me.since).toLocaleDateString('en-US')}\r\nCard updated: ${new Date().toLocaleDateString('en-US')}\r\n\r\nEvery report made on this tablet carries this name and ID.\r\n`).buffer;
+    try { await call({ do: 'put', key: link.key, id: crypto.randomUUID(), name: `Tablet profile ${me.id}.txt`, mime: 'text/plain', sha: await sha(bytes), folder: null, replace: true, data: base64(bytes) }); await setConfig('profileSent', mark); } catch { /* goes out next time */ }
+  }
+
   async function status() {
     const [list, link, last, problem] = await Promise.all([tx('entries', 'readonly', t => t.objectStore('entries').getAll()), getConfig('link'), getConfig('last'), getConfig('problem')]);
     list.sort((a, b) => b.created - a.created);
@@ -342,6 +369,6 @@ self.ATLAS = (() => {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) go(); });
     setInterval(async () => { if ((await status()).waiting) go(); }, 30000);
   }
-  return { save, queue, upload, setup, status, start, roster };
+  return { save, queue, upload, setup, status, start, roster, profile };
 })();
 

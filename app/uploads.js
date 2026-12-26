@@ -51,7 +51,9 @@ $('setup').addEventListener('submit', async e => {
   catch (err) { $('setupmsg').textContent = err.message; }
   b.disabled = false;
 });
-ATLAS.start(show);
+/* What every report from this tablet is signed with. */
+async function showProfile() { const me = await ATLAS.profile(); $('pname').textContent = me.name || 'Not linked yet'; $('pid').textContent = me.id; $('pdevice').textContent = me.device || 'Not known'; $('pversion').textContent = me.version || 'Not known'; $('profile').hidden = false; }
+ATLAS.start(() => { show(); showProfile().catch(() => {}); });
 /* The test form is only for checking a tablet: uploads.html#test */
 const testing = () => { $('entry').hidden = location.hash !== '#test'; };
 testing(); addEventListener('hashchange', testing);

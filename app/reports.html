@@ -27,12 +27,16 @@
       <label>CAD #<input id="cad" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Like 26-123456"></label>
       <label>AHCO Call #<input id="number" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Like 26-00123"></label>
     </div>
-    <label>Officer in charge of report<input id="by" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Name or line number"></label>
+    <div class="pair">
+      <label>Officer in charge of report<input id="by" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Name or line number"></label>
+      <label>Report written by<input id="writer" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Name or line number"></label>
+    </div>
     <div class="chips wide" id="bylist" hidden></div>
     <div class="pair">
       <label>POC name<input id="poc" maxlength="60" autocomplete="off" autocapitalize="words" placeholder="Point of contact"></label>
       <label>POC phone<input id="pocphone" type="tel" maxlength="30" autocomplete="off"></label>
     </div>
+    <p class="hint" id="from"></p>
   </section>
   <section class="block step" id="media">
     <h3>Photos and notes</h3>

@@ -12,10 +12,16 @@
 </head>
 <body class="page">
 <main>
-  <header class="bar"><a class="back" href="./">Back</a><h2>Uploads</h2></header>
+  <header class="bar"><a class="back" href="./">Back</a><h2>This tablet</h2></header>
   <section class="status" aria-live="polite">
     <div class="row" id="wait" data-state="wait"><span class="label">Waiting to upload</span><span class="value">Checking</span></div>
     <div class="row"><span class="label" id="detail"></span></div>
+  </section>
+  <section class="status" id="profile" hidden>
+    <div class="row"><span class="label">Tablet name</span><span class="value" id="pname"></span></div>
+    <div class="row"><span class="label">Tablet ID</span><span class="value" id="pid"></span></div>
+    <div class="row"><span class="label">Model</span><span class="value" id="pdevice"></span></div>
+    <div class="row"><span class="label">Version</span><span class="value" id="pversion"></span></div>
   </section>
   <form id="setup" hidden>
     <h3>Link this tablet to the company Drive</h3>

@@ -17,7 +17,7 @@ async function db(store, mode, work) {
   const t = (await open).transaction(store, mode, { durability: 'strict' }), q = work(t.objectStore(store));
   return new Promise((ok, no) => { t.oncomplete = () => ok(q && q.result); t.onerror = t.onabort = () => no(t.error || new Error('Storage failed')); });
 }
-const FIELDS = ['address', 'cad', 'number', 'by', 'poc', 'pocphone'];
+const FIELDS = ['address', 'cad', 'number', 'by', 'writer', 'poc', 'pocphone'];
 const hasAny = r => !!(r.items.length || r.number || r.cad || r.address || r.poc || r.pocphone || (r.types || []).length || (r.crew || []).length || Object.keys(r.answers || {}).length);
 const keep = r => db('reports', 'readwrite', s => s.put(r));
 
@@ -42,75 +42,116 @@ const folderOf = r => {
 const plain = s => s.replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014]/g, '-').replace(/\u2026/g, '...').replace(/[^\n\x20-\x7e\xa0-\xff]/gu, '?');
 /* A member left off the report gets no credit for the call, so the finished report says it plainly, at the top. Nothing on the screen gets in the way. */
 function crewGaps(r) {
-  const crew = r.crew || [], loose = crew.filter(c => !c.unit).length, last = (r.by || '').toLowerCase().split(/[\s,.]+/).filter(w => /^[a-z\u00c0-\u024f'\u2019-]{2,}$/.test(w) && !/^(jr|sr|ii|iii|iv)$/.test(w)).pop();
+  const crew = r.crew || [], loose = crew.filter(c => !c.unit).length, last = who => (who || '').toLowerCase().split(/[\s,.]+/).filter(w => /^[a-z\u00c0-\u024f'\u2019-]{2,}$/.test(w) && !/^(jr|sr|ii|iii|iv)$/.test(w)).pop();
   if (!crew.length) return ['Nobody is listed on this call yet.'];
-  return [loose && `${loose} ${loose === 1 ? 'person needs' : 'people need'} a unit or Station 46.`, last && !crew.some(c => c.who.toLowerCase().split(/[\s,]+/).includes(last)) && `${r.by} wrote this but is not listed. Add them if they were on the call.`].filter(Boolean);
+  const off = who => last(who) && !crew.some(c => c.who.toLowerCase().split(/[\s,]+/).includes(last(who)));
+  return [loose && `${loose} ${loose === 1 ? 'person needs' : 'people need'} a unit or Station 46.`,
+    off(r.by) && `${r.by} is the officer in charge but is not listed. Add them if they were on the call.`,
+    off(r.writer) && last(r.writer) !== last(r.by) && `${r.writer} wrote this report but is not listed. Add them if they were on the call.`].filter(Boolean);
 }
 const where = i => i.lat == null ? 'No GPS position. Location typed by the officer.' : `${i.lat.toFixed(6)}, ${i.lon.toFixed(6)}  (within about ${Math.round(i.acc * 3.281)} ft)`;
 const mapLink = i => `https://www.google.com/maps/search/?api=1&query=${i.lat.toFixed(6)},${i.lon.toFixed(6)}`;
+const reportNo = r => r.id.slice(0, 8).toUpperCase();
+/* Page one is for whoever files the RMS report: which call, what is missing, what happened, who came. Notes and pictures follow. The last lines say which tablet it came from. */
 async function buildPdf(r) {
-  const pin = i => { room(34); write(where(i), 12); doc.setTextColor(0, 70, 170).textWithLink('Open in Google Maps', L, y + 11, { url: mapLink(i) }); doc.setTextColor(0); y += 16; };
-  const doc = new jspdf.jsPDF({ unit: 'pt', format: 'letter' }), L = 54, W = 504, END = 730; let y = 60;
-  const room = h => { if (y + h > END) { doc.addPage(); y = 60; } };
-  const write = (text, size, bold) => {
-    doc.setFont('helvetica', bold ? 'bold' : 'normal').setFontSize(size);
-    for (const line of doc.splitTextToSize(plain(text), W)) { room(size * 1.35); y += size; doc.text(line, L, y); y += size * 0.35; }
+  const me = await ATLAS.profile(), doc = new jspdf.jsPDF({ unit: 'pt', format: 'letter' }), L = 54, W = 504, END = 722, IN = L + 132; let y = 54;
+  const font = (size, bold, gray = 0) => { doc.setFont('helvetica', bold ? 'bold' : 'normal').setFontSize(size); doc.setTextColor(gray); };
+  const cut = (text, size, bold, w) => { font(size, bold); return doc.splitTextToSize(plain(String(text)), w); };
+  const room = h => { if (y + h > END) { doc.addPage(); y = 54; } };
+  const rule = (gray = 170, thick = 0.6) => { doc.setDrawColor(gray).setLineWidth(thick).line(L, y, L + W, y); };
+  const write = (text, size = 11, bold = false, gray = 0) => { for (const line of cut(text, size, bold, W)) { room(size * 1.35); font(size, bold, gray); y += size; doc.text(line, L, y); y += size * 0.35; } };
+  /* A heading always stays with at least the first lines under it. */
+  const head = (text, side) => { room(66); y += 14; font(13, true); y += 12; doc.text(plain(text), L, y); if (side) { font(10, false, 80); doc.text(plain(side), L + W, y, { align: 'right' }); } y += 5; rule(60, 1); y += 6; };
+  const row = (label, value) => {
+    const names = cut(label, 9.5, true, 122), lines = cut(value, 11, false, W - 132); room(Math.min(lines.length, 3) * 14.5 + 4); const top = y;
+    font(9.5, true, 80); names.forEach((t, n) => doc.text(t, L, top + 11 + n * 12));
+    let under = top + names.length * 12; for (const t of lines) { if (y + 14.5 > END) { doc.addPage(); y = 54; under = 0; } font(11); y += 11; doc.text(t, IN, y); y += 3.5; }
+    y = Math.max(y, under) + 4;
   };
-  write('Annandale Hose Company No. 1', 11); y += 4;
-  write('Report Prep', 22, true); y += 4;
-  write(r.address || 'Address not given', 14, true); y += 2;
-  write(`CAD #: ${r.cad || 'not entered'}     AHCO Call #: ${r.number || 'not entered'}`, 12, true);
-  write(`Officer in charge of report: ${r.by || 'not given'}`, 12);
-  if (r.poc || r.pocphone) write(`Point of contact: ${[r.poc, r.pocphone].filter(Boolean).join(', ')}`, 12);
-  write(`Date started: ${day(r.started)}`, 12);
-  write('Working notes for the RMS report. This is not the official report.', 10);
-  const gaps = crewGaps(r); if (gaps.length) { y += 6; write('Check the attendance log before filing in the RMS', 12, true); write(gaps.join('\n'), 12); }
-  y += 6; doc.setDrawColor(120).line(L, y, L + W, y); y += 12;
-  if ((r.types || []).length || Object.keys(r.answers || {}).length) {
-    (r.types || []).forEach((p, n) => write(`${n ? 'Incident Other Type' : 'Incident Primary Type'}: ${p[1] === 'Medical Support' ? 'Medical Support (pick the exact type in the RMS)' : QUESTIONS.name(p)}`, 12, true)); (r.types || []).map(p => QUESTIONS.said(r, p)).filter(Boolean).forEach(w => write(`Cause: ${w}`, 12)); y += 6;
-    let group = ''; const asks = QUESTIONS.build(r), left = asks.filter(q => q.need && !QUESTIONS.answered(r, q)); if (!r.address) left.unshift({ goes: 'Location' }); if ((r.types || []).some(p => p[1] === 'Medical Support')) left.unshift({ goes: 'Medical Incident Type' });
-    for (const q of asks) {
-      if (!QUESTIONS.answered(r, q)) continue;
-      if (q.group !== group) { group = q.group; y += 6; room(50); write(group, 13, true); y += 2; }
-      const v = r.answers[q.id]; write(q.goes, 10, true); write(q.kind === 'vehicles' ? v.map(carLines).join('\n\n') : Array.isArray(v) ? v.join('\n') : String(v), 12); y += 4;
-    }
-    if (left.length) { y += 6; room(40); write('Still needed for the RMS', 13, true); y += 2; write(left.map(q => q.goes).join(', '), 12); }
-    y += 6; doc.line(L, y, L + W, y); y += 14;
+  const table = (sizes, titles, list) => {
+    const at = sizes.map((_, n) => L + sizes.slice(0, n).reduce((a, b) => a + b, 0));
+    const line = (cells, bold) => { const parts = cells.map((t, n) => cut(t, bold ? 9.5 : 11, bold, sizes[n] - 8)), h = Math.max(...parts.map(t => t.length)) * 13 + 5; if (y + h > END) { doc.addPage(); y = 54; if (!bold) line(titles, true); } font(bold ? 9.5 : 11, bold, bold ? 80 : 0); parts.forEach((t, n) => t.forEach((k, m) => doc.text(k, at[n], y + 11 + m * 13))); y += h; rule(bold ? 120 : 205, 0.5); y += 1; };
+    line(titles, true); list.forEach(c => line(c, false)); y += 5;
+  };
+  const pin = i => { room(30); write(where(i), 11); font(11); doc.setTextColor(0, 70, 170); doc.textWithLink('Open in Google Maps', L, y + 11, { url: mapLink(i) }); doc.setTextColor(0); y += 16; };
+  const types = r.types || [], a = r.answers || {}, asks = QUESTIONS.build(r), crew = [...(r.crew || [])].sort((x, z) => byLine(x.who, z.who)), signed = r.writer || 'not given';
+  doc.setProperties({ title: `ATLAS 46 report ${called(r)}`, author: plain(r.writer || ''), creator: `ATLAS 46 ${me.version || ''}, ${plain(me.name || 'tablet')} ${me.id}` });
+
+  font(10, true, 80); doc.text('ANNANDALE HOSE COMPANY NO. 1', L, y + 8); font(10, false, 80); doc.text(`Report ID ${reportNo(r)}`, L + W, y + 8, { align: 'right' }); y += 18;
+  write(r.address || 'Address not given', 20, true);
+  if (types.length) write(types.map(p => QUESTIONS.said(r, p) || QUESTIONS.last(p)).join(', '), 13);
+  y += 2; write('Report Prep: working notes for the RMS. This is not the official report.', 9.5, false, 80); y += 6; rule(0, 1.4); y += 8;
+  /* Two columns of facts, side by side. */
+  const facts = [['CAD #', r.cad || 'not entered'], ['AHCO Call #', r.number || 'not entered'], ['Officer in charge of report', r.by || 'not given'], ['Report written by', signed], ['Point of contact', [r.poc, r.pocphone].filter(Boolean).join(', ') || 'not given'], ['Date started', day(r.started)]];
+  for (let n = 0; n < facts.length; n += 2) {
+    const two = facts.slice(n, n + 2).map(([k, v]) => [k, cut(v, 12, true, W / 2 - 14)]);
+    two.forEach(([k, v], c) => { const x = L + c * W / 2; font(9.5, false, 80); doc.text(k, x, y + 9); font(12, true); v.forEach((t, m) => doc.text(t, x, y + 23 + m * 14)); });
+    y += 18 + Math.max(...two.map(t => t[1].length)) * 14;
   }
-  if ((r.crew || []).length) {
-    const rows = r.crew.map(c => { const m = /^(\S*\d\S*)\s+(.+)$/.exec(c.who); return { line: m ? m[1] : '', name: m ? m[2] : c.who, unit: c.unit }; })
-      .sort((a, b) => !a.line - !b.line || a.line.localeCompare(b.line, 'en', { numeric: true }) || a.name.localeCompare(b.name)), C = [L, L + 80, L + 330];
-    const cells = (a, bold) => { room(18); doc.setFont('helvetica', bold ? 'bold' : 'normal').setFontSize(12); a.forEach((t, n) => doc.text(doc.splitTextToSize(plain(t), [70, 240, 170][n])[0] || '', C[n], y + 12)); y += 17; doc.setDrawColor(200).line(L, y, L + W, y); doc.setDrawColor(120); };
-    room(80); write(`Attendance log: ${people(rows.length)}`, 13, true); y += 4; cells(['Line #', 'Name', 'Apparatus'], true);
-    for (const c of rows) cells([c.line || '-', c.name, c.unit || 'NOT ASSIGNED YET']);
-    y += 6; write(UNITS.filter(u => onUnit(r, u).length).map(u => `${u}: ${onUnit(r, u).length}`).join('     '), 11);
-    if (onUnit(r, STATION).length) write('Station 46 means at the firehouse, not on an apparatus. It is 46FIRE in the RMS.', 10);
-    y += 6; doc.line(L, y, L + W, y); y += 14;
+  rule();
+
+  const left = asks.filter(q => q.need && !QUESTIONS.answered(r, q)).map(q => q.goes); if (types.some(p => p[1] === 'Medical Support')) left.unshift('Medical Incident Type'); if (!types.length) left.unshift('Incident Primary Type'); if (!r.address) left.unshift('Location');
+  const gaps = crewGaps(r);
+  if (gaps.length || left.length) { head('Before you file this in the RMS'); if (gaps.length) row('Check the attendance log', gaps.join('\n')); if (left.length) row('Still needed for the RMS', left.join(', ')); }
+
+  const show = q => {
+    const v = a[q.id];
+    if (q.kind === 'vehicles') return v.forEach((c, n) => { room(48); y += n ? 5 : 0; write(`Vehicle ${n + 1}${c.color || c.make ? ': ' + [c.color, c.make].filter(Boolean).join(' ') : ''}`, 11.5, true); y += 3; for (const [k, t] of CARBOX) if (c[k] && !(k === 'color' || k === 'make' || k === 'state' && c.plate)) row(t, k === 'plate' && c.state ? `${c.plate} (${c.state})` : c[k]); });
+    if (q.long) { room(46); y += 2; write(q.goes, 9.5, true, 80); y += 2; write(v, 11); y += 6; return; }
+    row(q.goes, Array.isArray(v) ? v.join('\n') : v);
+  };
+  const main = asks.filter(q => !q.group && QUESTIONS.answered(r, q)).sort((x, z) => (x.id !== 'actions') - (z.id !== 'actions'));
+  if (types.length || main.length) {
+    head('The call');
+    types.forEach((p, n) => { row(n ? 'Incident Other Type' : 'Incident Primary Type', p[1] === 'Medical Support' ? 'Medical Support (pick the exact type in the RMS)' : QUESTIONS.name(p)); const w = QUESTIONS.said(r, p); if (w) row('Cause', w); });
+    main.forEach(show);
   }
-  for (const i of r.items) {
-    if (i.kind === 'note') { room(40); write(`Note ${i.no}${i.by && i.by !== r.by ? ` (${i.by})` : ''}`, 12, true); write(i.text, 12); }
-    if (i.kind === 'place') {
-      room(50); write(`Location ${i.no}: ${i.text || 'no description'}`, 12, true); if (i.lat != null) pin(i); else write(where(i), 12);
-    }
-    if (i.kind === 'photo') {
-      const title = `Photo ${i.no}${i.label ? `: ${i.label}` : ''}`, data = await db('photos', 'readonly', s => s.get(i.id));
+  /* What happened comes right after the call itself. The other optional parts follow in screen order. */
+  const groups = [...new Set(asks.map(q => q.group))].filter(Boolean).map(g => [g, asks.filter(q => q.group === g && QUESTIONS.answered(r, q))]).filter(g => g[1].length).sort((x, z) => (x[0] !== 'What happened') - (z[0] !== 'What happened'));
+  for (const [g, list] of groups) { head(g); list.forEach(show); }
+
+  if (crew.length) {
+    head('Attendance log', people(crew.length));
+    table([80, 264, 160], ['Line #', 'Name', 'Apparatus'], crew.map(c => { const [line, name] = lineOf(c.who); return [line || '-', name, c.unit || 'NOT ASSIGNED YET']; }));
+    write(UNITS.filter(u => onUnit(r, u).length).map(u => `${u}: ${onUnit(r, u).length}`).join('     '), 10, true);
+    if (onUnit(r, STATION).length) write('Station 46 means at the firehouse, not on an apparatus. It is 46FIRE in the RMS.', 9.5, false, 80);
+  }
+  const of = kind => r.items.filter(i => i.kind === kind), notes = of('note'), places = of('place'), photos = of('photo');
+  if (notes.length) { head('Notes'); for (const i of notes) { room(34); write(`Note ${i.no}${i.by && i.by !== r.writer ? ` (${i.by})` : ''}`, 9.5, true, 80); y += 1; write(i.text, 11); y += 7; } }
+  if (places.length) { head('Locations'); for (const i of places) { room(48); write(`Location ${i.no}: ${i.text || 'no description'}`, 11, true); if (i.lat != null) pin(i); else write(where(i), 11); y += 7; } }
+  room(122); head('Where this report came from');
+  row('Report written by', signed); row('Tablet', `${me.name || 'Not linked to Drive yet'}   ID ${me.id}`); row('Tablet model', me.device || 'not known'); row('Report ID', reportNo(r)); row('Made with', `ATLAS 46${me.version ? ' version ' + me.version : ''}, last changed ${day(r.changed)}`);
+
+  /* Pictures last, two across, each with its label, note and position under it. */
+  const PW = 244, PH = 214;
+  for (let n = 0; n < photos.length; n += 2) {
+    const pair = [];
+    for (const i of photos.slice(n, n + 2)) {
+      const c = { i, text: [...cut(`Photo ${i.no}${i.label ? `: ${i.label}` : ''}`, 10.5, true, PW)], note: i.text ? cut(i.text, 10.5, false, PW) : [], spot: i.lat != null ? cut(where(i), 9.5, false, PW) : [], w: PW, h: 40 };
       let pic = null;
       try {
-        pic = await createImageBitmap(new Blob([data], { type: i.mime }));
-        const k = Math.min(1, 1600 / Math.max(pic.width, pic.height)), c = document.createElement('canvas');
-        c.width = Math.round(pic.width * k); c.height = Math.round(pic.height * k);
-        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(pic, 0, 0, c.width, c.height);
-        const s = Math.min(W / c.width, 270 / c.height), w = c.width * s, h = c.height * s;
-        room(h + 24); write(title, 12, true); doc.addImage(c.toDataURL('image/jpeg', 0.8), 'JPEG', L, y + 2, w, h, undefined, 'FAST'); y += h + 6;
-      } catch { write(title, 12, true); write('This picture could not be shown here. The original is in the case folder.', 12); }
+        pic = await createImageBitmap(new Blob([await db('photos', 'readonly', s => s.get(i.id))], { type: i.mime }));
+        const k = Math.min(1, 1600 / Math.max(pic.width, pic.height)), v = document.createElement('canvas'); v.width = Math.round(pic.width * k); v.height = Math.round(pic.height * k);
+        const g = v.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, v.width, v.height); g.drawImage(pic, 0, 0, v.width, v.height);
+        const s = Math.min(PW / v.width, PH / v.height); c.w = v.width * s; c.h = v.height * s; c.img = v.toDataURL('image/jpeg', 0.8);
+      } catch { c.note = [...cut('This picture could not be shown here. The original is in the case folder.', 10.5, false, PW), ...c.note]; }
       finally { if (pic) pic.close(); }
-      if (i.text) write(i.text, 12);
-      if (i.lat != null) pin(i);
+      /* A very long note would not fit beside its picture, so the rest goes underneath at full width. */
+      c.rest = c.note.length > 8; if (c.rest) c.note = [];
+      c.all = c.h + 18 + c.text.length * 13 + c.note.length * 13 + (c.spot.length ? c.spot.length * 12 + 14 : 0); pair.push(c);
     }
-    y += 14;
+    const tall = Math.max(...pair.map(c => c.all)); room(tall + (n ? 0 : 40)); if (!n) head('Photos', `${photos.length} ${photos.length === 1 ? 'photo' : 'photos'}. Full-size copies are in this report's Drive folder.`);
+    const top = y;
+    pair.forEach((c, at) => {
+      const x = L + at * (W - PW); let d = top + 2; if (c.img) doc.addImage(c.img, 'JPEG', x, d, c.w, c.h, undefined, 'FAST'); d += c.h + 13;
+      font(10.5, true); c.text.forEach(t => { doc.text(t, x, d); d += 13; }); font(10.5); c.note.forEach(t => { doc.text(t, x, d); d += 13; });
+      if (c.spot.length) { font(9.5, false, 80); c.spot.forEach(t => { doc.text(t, x, d); d += 12; }); doc.setTextColor(0, 70, 170); doc.textWithLink('Open in Google Maps', x, d, { url: mapLink(c.i) }); doc.setTextColor(0); }
+    });
+    y = top + tall + 10; for (const c of pair) if (c.rest) { write(`Photo ${c.i.no} note`, 9.5, true, 80); write(c.i.text, 11); y += 8; }
   }
-  const n = doc.getNumberOfPages();
-  for (let p = 1; p <= n; p++) { doc.setPage(p); doc.setFont('helvetica', 'normal').setFontSize(9).text(`ATLAS 46   ${plain(r.number || (r.cad ? 'CAD ' + r.cad : 'No call number'))}   Page ${p} of ${n}`, L, 760); }
+
+  const n = doc.getNumberOfPages(), foot = plain([r.number ? 'AHCO ' + r.number : r.cad ? 'CAD ' + r.cad : 'No call number', r.address].filter(Boolean).join('   '));
+  for (let p = 1; p <= n; p++) { doc.setPage(p); y = 744; rule(); font(8.5, false, 80); doc.text(doc.splitTextToSize(foot, 250)[0], L, 756); doc.text(plain(`${(me.name || 'Tablet').slice(0, 30)} ${me.id}   Report ${reportNo(r)}   Page ${p} of ${n}`), L + W, 756, { align: 'right' }); }
   return doc.output('arraybuffer');
 }
 
@@ -186,7 +227,7 @@ function panel(id) { panels.forEach(p => { $(p).hidden = p !== id; }); if (id !=
 const STEPS = [['call', 'Call'], ['media', 'Photos'], ['typestep', 'Type'], ['actstep', 'Actions'], ['crewstep', 'Attendance'], ['finish', 'Finish']];
 let step = 'call';
 const filled = {
-  call: r => r.address && r.by, media: r => r.items.length, typestep: r => (r.types || []).length, actstep: r => ((r.answers || {}).actions || []).length,
+  call: r => r.address && r.by && r.writer, media: r => r.items.length, typestep: r => (r.types || []).length, actstep: r => ((r.answers || {}).actions || []).length,
   crewstep: r => (r.crew || []).length && (onUnit(r, '').length ? 'due' : true), finish: () => false,
 };
 function drawTabs() {
@@ -226,24 +267,36 @@ async function route() {
     roster = await ATLAS.roster(); $('bylist').hidden = true; sendTo = new Map(); sendAll = wholeRoster = false; $('to').value = '';
     opened = finding = ''; everyone = false; extraType = false; typeCat = actCat = placeCat = ''; members = roster.map(whoIs).sort(byLine); before = (await db('reports', 'readonly', s => s.getAll())).sort((a, b) => b.started - a.started).flatMap(q => (q.crew || []).map(c => c.who).reverse()); seeAll.clear(); step = STEPS[0][0]; drawMail(); drawTypes(); drawAsks(); await drawItems(); }
   else finishAll();
+  if (report) ATLAS.profile().then(me => { $('from').textContent = `This report will be signed: ${me.name || 'Tablet not linked yet'}, ID ${me.id}`; }).catch(() => {});
   showStep(); await state(); scrollTo(0, 0);
 }
 $('new').onclick = async () => {
-  const r = { id: crypto.randomUUID(), address: '', cad: '', number: '', by: '', poc: '', pocphone: '', started: Date.now(), changed: Date.now(), dirty: false, next: { photo: 1, note: 1, place: 1 }, items: [] };
+  const r = { id: crypto.randomUUID(), address: '', cad: '', number: '', by: '', writer: '', poc: '', pocphone: '', started: Date.now(), changed: Date.now(), dirty: false, next: { photo: 1, note: 1, place: 1 }, items: [] };
   await keep(r); location.hash = r.id;
 };
 for (const k of FIELDS) $(k).addEventListener('input', () => { change(r => { r[k] = $(k).value.trim(); }).then(state); });
 /* Officer in charge: type a name or line number and tap it, or just type any name. */
 let roster = [];
 const whoIs = m => `${m[0]} ${m[1]}`.trim();
-$('by').addEventListener('input', () => {
-  const find = $('by').value.trim(), hits = find && !members.includes(find) ? match(members, find).slice(0, 4) : [];
-  $('bylist').replaceChildren(...hits.map(w => { const b = make('button', w); b.onclick = async () => { $('by').value = w; $('bylist').hidden = true; remember(w); await change(r => { r.by = w; }); state(); drawMail(); drawPeople(); }; return b; }));
-  $('bylist').hidden = !hits.length;
-});
+/* The writer box offers the last few people who wrote reports on this tablet, but never fills itself in: tablets are shared, and a wrong name is worse than none. */
+let naming = 'by';
+const writers = () => { try { return JSON.parse(localStorage.getItem('atlas46-writers') || '[]'); } catch { return []; } };
+async function setName(id, w) {
+  $(id).value = w; $('bylist').hidden = true; remember(w); if (id === 'writer') try { localStorage.setItem('atlas46-writers', JSON.stringify([w, ...writers().filter(x => x !== w)].slice(0, 3))); } catch { /* only a shortcut */ }
+  await change(r => { r[id] = w; }); state(); drawPeople();
+}
+function drawNames() {
+  const find = $(naming).value.trim(), hits = members.includes(find) ? [] : find ? match(members, find).slice(0, 6) : naming === 'writer' ? [...new Set([$('by').value.trim(), ...writers()])].filter(w => members.includes(w)) : [], id = naming;
+  $('bylist').replaceChildren(...hits.map(w => { const b = make('button', w); b.onclick = () => setName(id, w); return b; })); $('bylist').hidden = !hits.length;
+}
+for (const id of ['by', 'writer']) {
+  $(id).addEventListener('focus', () => { naming = id; drawNames(); }); $(id).addEventListener('input', () => { naming = id; drawNames(); });
+  /* Typed only a line number and moved on: fill in the name that goes with it. */
+  $(id).addEventListener('change', () => { const was = $(id).value, r = report; setTimeout(() => { const hit = report === r && $(id).value === was && members.find(w => lineOf(w)[0].toLowerCase() === was.trim().toLowerCase()); if (hit) setName(id, hit); }, 300); });
+}
 
 /* Numbers are never reused, so "Photo 3" in the report is always "Photo 3" in the folder. */
-const add = (r, kind, more) => { const i = { id: crypto.randomUUID(), kind, no: r.next[kind]++, by: r.by, ...more }; r.items.push(i); return i; };
+const add = (r, kind, more) => { const i = { id: crypto.randomUUID(), kind, no: r.next[kind]++, by: r.writer || '', ...more }; r.items.push(i); return i; };
 
 async function addPhotos(files) {
   await savePhotoText();
@@ -361,11 +414,11 @@ const short = x => (x.split(' / ').length > 1 && /^(Command And|Hazardous Sit|Pr
 /* ---- vehicles: one card each, saved letter by letter. ---- */
 const CARS = ['Sedan', 'Coupe', 'SUV', 'Pickup truck', 'Van', 'Motorcycle', 'Box truck', 'Tractor trailer', 'Bus', 'Other'], STATES = ['NJ', 'PA', 'NY'], HITS = ['Front', 'Rear', 'Driver side', 'Passenger side', 'Rollover', 'Airbags'];
 const CARBOX = [['type', 'Type'], ['make', 'Make and model'], ['color', 'Color'], ['plate', 'License plate'], ['state', 'State'], ['damage', 'Damage'], ['notes', 'Notes']];
-const carLines = (c, n) => [`Vehicle ${n + 1}`, ...CARBOX.filter(([k]) => c[k]).map(([k, t]) => `${t}: ${c[k]}`)].join('\n');
 let cars = [], carTimer = null;
 async function saveCars() { clearTimeout(carTimer); carTimer = null; await answer('vehicles', cars.map(c => Object.fromEntries(CARBOX.map(([k]) => [k, (c[k] || '').trim()]).filter(x => x[1]))).filter(c => Object.keys(c).length)); countGroups(); }
 function drawCars(box) {
-  const put = (c, k, v, now) => { c[k] = v; clearTimeout(carTimer); if (now) return saveCars(); carTimer = setTimeout(saveCars, 400); };
+  const bare = c => !CARBOX.some(([k]) => c[k]), tidyCars = () => { for (const [n, b] of [...list.children].entries()) b.querySelector('.carhead button').hidden = cars.length === 1 && bare(cars[n]); };
+  const put = (c, k, v, now) => { c[k] = v; tidyCars(); clearTimeout(carTimer); if (now) return saveCars(); carTimer = setTimeout(saveCars, 400); };
   const card = (c, n) => {
     const b = make('div', '', 'car'), head = make('div', '', 'carhead'), x = make('button', 'Remove', 'small'); head.append(make('p', `Vehicle ${n + 1}`), x);
     x.onclick = async () => { if (!x.dataset.sure && CARBOX.some(([k]) => c[k])) { x.dataset.sure = 1; x.textContent = 'Tap again'; setTimeout(() => { delete x.dataset.sure; x.textContent = 'Remove'; }, 4000); return; } cars.splice(n, 1); if (!cars.length) cars.push({}); await saveCars(); drawAll(); };
@@ -379,7 +432,7 @@ function drawCars(box) {
     b.append(head, make('p', 'Type', 'sub'), types, two(field('make', 'Make and model', { caps: 'words', hint: 'Like Honda Civic' })[0], field('color', 'Color', { caps: 'words' })[0]), two(field('plate', 'License plate', { caps: 'characters', max: 12 })[0], state), states, damage, hits, field('notes', 'Anything else', { long: true })[0]);
     return b;
   };
-  const list = make('div', '', 'cars'), more = make('button', 'Add another vehicle', 'pick'), drawAll = () => list.replaceChildren(...cars.map(card));
+  const list = make('div', '', 'cars'), more = make('button', 'Add another vehicle', 'pick'), drawAll = () => { list.replaceChildren(...cars.map(card)); tidyCars(); };
   more.onclick = () => { cars.push({}); drawAll(); list.lastChild.scrollIntoView({ block: 'start' }); };
   cars = structuredClone((report.answers || {}).vehicles || []); if (!cars.length) cars.push({}); drawAll(); box.append(list, more); return box;
 }
@@ -556,9 +609,9 @@ function drawMail() {
     b.onclick = () => { if (sendAll && line.has(mail)) return say('Already in all line officers.'); if (sendTo.has(mail)) sendTo.delete(mail); else if (sendTo.size >= MOST) return say(`Up to ${MOST} people. Tap one to take them off first.`); else sendTo.set(mail, who); $('to').value = ''; say(''); drawMail(); };
     return b;
   };
-  const all = tile('All line officers', `${line.size} people, one tap`, sendAll); all.type = 'button'; all.id = 'mailall'; all.onclick = () => { sendAll = !sendAll; if (sendAll) for (const m of line.keys()) sendTo.delete(m); say(''); drawMail(); };
+  const all = tile('All line officers', sendAll ? [...line.values()].join(', ') : `${line.size} people, one tap`, sendAll); all.type = 'button'; all.id = 'mailall'; all.onclick = () => { sendAll = !sendAll; if (sendAll) for (const m of line.keys()) sendTo.delete(m); say(''); drawMail(); };
   $('mailall').replaceWith(line.size ? all : Object.assign(make('p', 'The officer list loads the next time this tablet is on Wi-Fi.', 'hint'), { id: 'mailall' }));
-  const quick = new Map(line); for (const [m, w] of sendTo) if (!quick.has(m)) quick.set(m, w);
+  const quick = sendAll ? new Map() : new Map(line); for (const [m, w] of sendTo) if (!quick.has(m)) quick.set(m, w);
   $('mailto').replaceChildren(...[...quick].map(([m, w]) => chip(m, w)));
   const find = $('to').value.trim(), known = [...roster].sort((a, b) => byLine(whoIs(a), whoIs(b))), hits = find && !find.includes('@') ? new Set(match(known.map(whoIs), find)) : null;
   $('mailfound').replaceChildren(...known.filter(m => hits ? hits.has(whoIs(m)) : wholeRoster).map(m => chip(isMail(m[2] || '') ? m[2] : '', m[1], `${m[0]}  ${isMail(m[2] || '') ? m[2] : 'No company email'}`)));
