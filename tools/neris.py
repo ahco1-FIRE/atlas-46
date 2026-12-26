@@ -4,7 +4,7 @@ Run: python3 tools/neris.py FOLDER_WITH_THE_XLSX_FILES"""
 import json,os,re,sys,openpyxl
 src=sys.argv[1];out=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','app','neris.js')
 want={'incident_type_files.xlsx':dict(type_incident='incident',type_action_tactic='action',type_noaction='noaction',type_aid='aid',type_aid_nonfd='nonfd',type_alarm_smoke='smoketype',type_alarm_operation='alarmop',type_alarm_fire='firealarm',type_fire_bldg_damage='damage',type_fire_cause_in='causein',type_fire_cause_out='causeout',type_fire_condition_arrival='arrival',type_fire_invest_need='invest',type_hazard_disposition='disposition',type_hazard_released_into='into',type_hazard_cause='relcause',type_medical_patient_care='care',type_medical_transport='transport',type_room='room',type_water_supply='water',type_suppress_fire='sprinkler',type_suppress_operation='sprinklerop',type_rr_presence='presence'),'shared_type_files.xlsx':dict(type_location_use='use',type_vacancy='vacancy')}
-fix=lambda s:re.sub(r'\s+',' ',str(s)).strip().replace('Fire Sevice','Fire Service')
+fix=lambda s:re.sub(r'\s+',' ',str(s)).strip().replace('Fire Sevice','Fire Service').replace('Arching','Arcing')   # as the RMS spells it
 N={}
 for f,m in want.items():
     w=openpyxl.load_workbook(os.path.join(src,f),read_only=True,data_only=True)
