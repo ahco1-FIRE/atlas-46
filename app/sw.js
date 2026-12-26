@@ -1,10 +1,10 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const FILES = [
  [
   "app.css",
-  "sha256-Uq1FSo65cwnlxd5ahkb88JJhDAsZFtr5j7co+8Cd12M="
+  "sha256-qzyI8TSUpP506g5GBmvbwdRqmlLWYv1T5v68FE1GDfg="
  ],
  [
   "app.js",
@@ -56,23 +56,23 @@ const FILES = [
  ],
  [
   "neris.js",
-  "sha256-Yj6O6wttImhW+IyfZL17+qTH2MntRZNvAPoqmrjiTI4="
+  "sha256-hN7bNbHqO9H62vUUeWdX0td7WkG+LViK1us7JixwqTY="
  ],
  [
   "questions.js",
-  "sha256-IvaxhsNuqZbS143M+tkI4+XQ0W68ctAOK4FjmpHZY5s="
+  "sha256-6CnGrlPYk4r8E0kaA6RrW01N3aDToQEZ0DNgt3DmKDw="
  ],
  [
   "reports.html",
-  "sha256-U9XtnDDgurUk11QHzy42fDFmuv2pVsUHcRF5D2NxGAc="
+  "sha256-i0VeQyGvTaPx3KXmBF5v5ZRXZIIp5dWXcLRb8jtaj44="
  ],
  [
   "reports.js",
-  "sha256-/6Ay+Q45en6mXEPAxnVvV+oMbTl+C2ZX08xBAODw+qA="
+  "sha256-irzYuSF+g+ro4FaUp6Ff1A1KJjsima1PDuhnCRfp8no="
  ],
  [
   "sync.js",
-  "sha256-cQoisGyZeexH4FbGfzfMYiXRDK66Fup2e55FlR+899I="
+  "sha256-dPaSWzjNRZgeQOMmK1ZZcdSnKiOFGcEhSRkiSZEUJGE="
  ],
  [
   "uploads.html",
@@ -84,7 +84,7 @@ const FILES = [
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.2.0-62717b53';
+const CACHE = PREFIX + '1.3.0-d80055bc';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away
@@ -197,14 +197,14 @@ self.ATLAS = (() => {
   /* Put files in the waiting list. Using the same id again replaces what is still waiting, so only the newest copy is sent.
      folder: { id, name } files them in a folder of their own and keeps its name up to date. replace: true overwrites the file in Drive.
      mail: an address to email that folder's report to. */
-  async function queue({ id, app, by = '', title = '', files = [], folder = null, replace = false, mail = '' }) {
+  async function queue({ id, app, by = '', title = '', files = [], folder = null, replace = false, mail = '', reply = '' }) {
     const rev = crypto.randomUUID(), list = [];
     for (let i = 0; i < files.length; i++) list.push({ key: `${id}/${rev}/${i}`, name: files[i].name, mime: files[i].mime, sha: await sha(files[i].bytes), sent: false });
     await tx(['entries', 'files'], 'readwrite', t => {
       const entries = t.objectStore('entries'), bytes = t.objectStore('files'), old = entries.get(id);
       old.onsuccess = () => {
         if (old.result) old.result.files.forEach(f => bytes.delete(f.key));
-        entries.put({ id, rev, app, by, title, created: Date.now(), folder, replace, mail, files: list });
+        entries.put({ id, rev, app, by, title, created: Date.now(), folder, replace, mail, reply, files: list });
         list.forEach((f, i) => bytes.put({ key: f.key, bytes: files[i].bytes }));
       };
     });
@@ -260,7 +260,7 @@ self.ATLAS = (() => {
       try {
         if (entry.mail) {
           if (stuck.has(place)) continue;
-          await call({ do: 'mail', key: link.key, id: entry.id, folder: entry.folder, to: entry.mail });
+          await call({ do: 'mail', key: link.key, id: entry.id, folder: entry.folder, to: entry.mail, by: entry.by, reply: entry.reply });
         }
         let old = false;
         for (const f of entry.files) {
@@ -314,15 +314,15 @@ self.ATLAS = (() => {
      It is never in the app's public files. A tablet that was turned off loses its copy the next time it asks. */
   async function getRoster() {
     const link = await getConfig('link'), tried = await getConfig('rosterTried');
-    if (!link || (tried && tried.key === link.key && Math.abs(Date.now() - tried.time) < 36e5)) return;
+    if (!link || (tried && tried.key === link.key && tried.v === 2 && Math.abs(Date.now() - tried.time) < 36e5)) return;
     try {
-      const a = await call({ do: 'roster', key: link.key });
+      const a = await call({ do: 'roster', key: link.key, mail: true });
       if (Array.isArray(a.list)) await setConfig('roster', a.list);
     } catch (err) {
       if (err.why === 'net') return; /* keep the copy we have and ask again next time */
       if (err.why === 'key') await setConfig('roster', []);
     }
-    await setConfig('rosterTried', { key: link.key, time: Date.now() });
+    await setConfig('rosterTried', { key: link.key, time: Date.now(), v: 2 });
     tell();
   }
   const roster = async () => (await getConfig('roster')) || [];

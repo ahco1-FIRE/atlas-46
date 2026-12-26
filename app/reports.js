@@ -17,9 +17,11 @@ async function db(store, mode, work) {
   const t = (await open).transaction(store, mode, { durability: 'strict' }), q = work(t.objectStore(store));
   return new Promise((ok, no) => { t.oncomplete = () => ok(q && q.result); t.onerror = t.onabort = () => no(t.error || new Error('Storage failed')); });
 }
-const hasAny = r => !!(r.items.length || r.number || (r.types || []).length || (r.crew || []).length || Object.keys(r.answers || {}).length);
+const FIELDS = ['address', 'cad', 'number', 'by', 'poc', 'pocphone'];
+const hasAny = r => !!(r.items.length || r.number || r.cad || r.address || r.poc || r.pocphone || (r.types || []).length || (r.crew || []).length || Object.keys(r.answers || {}).length);
 const keep = r => db('reports', 'readwrite', s => s.put(r));
 
+const called = r => r.number ? r.number : r.cad ? 'CAD ' + r.cad : r.address || '(no number yet)';
 let report = null;
 /* Every change is saved at once. "dirty" means the finished report still has to be rebuilt. */
 async function change(work) {
@@ -31,7 +33,8 @@ let timer; const later = () => { clearTimeout(timer); timer = setTimeout(finishA
 
 const folderOf = r => {
   const d = new Date(r.started), two = n => String(n).padStart(2, '0');
-  return { id: r.id, name: `${r.number.replace(/[^\w .,()-]/g, '-').trim() || 'NO NUMBER'} ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${r.id.slice(0, 4)}` };
+  const tidy = (x, n) => (x || '').replace(/[^\w .,()-]/g, '-').trim().slice(0, n), no = tidy(r.number, 30) || (r.cad ? 'CAD ' + tidy(r.cad, 30) : 'NO NUMBER');
+  return { id: r.id, name: [no, tidy(r.address, 40), `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`, r.id.slice(0, 4)].filter(Boolean).join(' ') };
 };
 
 /* ---- the finished report ---- */
@@ -55,15 +58,17 @@ async function buildPdf(r) {
   };
   write('Annandale Hose Company No. 1', 11); y += 4;
   write('Report Prep', 22, true); y += 4;
-  write(`Case number: ${r.number || 'not assigned yet'}`, 12, true);
+  write(r.address || 'Address not given', 14, true); y += 2;
+  write(`CAD #: ${r.cad || 'not entered'}     AHCO Call #: ${r.number || 'not entered'}`, 12, true);
+  write(`Officer in charge of report: ${r.by || 'not given'}`, 12);
+  if (r.poc || r.pocphone) write(`Point of contact: ${[r.poc, r.pocphone].filter(Boolean).join(', ')}`, 12);
   write(`Date started: ${day(r.started)}`, 12);
-  write(`Written by: ${r.by || 'not given'}`, 12);
   write('Working notes for the RMS report. This is not the official report.', 10);
-  const gaps = crewGaps(r); if (gaps.length) { y += 6; write('Check who was there before filing in the RMS', 12, true); write(gaps.join('\n'), 12); }
+  const gaps = crewGaps(r); if (gaps.length) { y += 6; write('Check the attendance log before filing in the RMS', 12, true); write(gaps.join('\n'), 12); }
   y += 6; doc.setDrawColor(120).line(L, y, L + W, y); y += 12;
   if ((r.types || []).length || Object.keys(r.answers || {}).length) {
-    (r.types || []).forEach((p, n) => write(`${n ? 'Incident Other Type' : 'Incident Primary Type'}: ${QUESTIONS.name(p)}`, 12, true)); y += 6;
-    let group = ''; const asks = QUESTIONS.build(r), left = asks.filter(q => q.need && !QUESTIONS.answered(r, q));
+    (r.types || []).forEach((p, n) => write(`${n ? 'Incident Other Type' : 'Incident Primary Type'}: ${p[1] === 'Medical Support' ? 'Medical Support (pick the exact type in the RMS)' : QUESTIONS.name(p)}`, 12, true)); y += 6;
+    let group = ''; const asks = QUESTIONS.build(r), left = asks.filter(q => q.need && !QUESTIONS.answered(r, q)); if (!r.address) left.unshift({ goes: 'Location' }); if ((r.types || []).some(p => p[1] === 'Medical Support')) left.unshift({ goes: 'Medical Incident Type' });
     for (const q of asks) {
       if (!QUESTIONS.answered(r, q)) continue;
       if (q.group !== group) { group = q.group; y += 6; room(50); write(group, 13, true); y += 2; }
@@ -73,9 +78,13 @@ async function buildPdf(r) {
     y += 6; doc.line(L, y, L + W, y); y += 14;
   }
   if ((r.crew || []).length) {
-    room(50); write('Who was there', 13, true); y += 2;
-    if (onUnit(r, '').length) { write(`Not assigned to a unit yet: ${onUnit(r, '').length}`, 12, true); write(onUnit(r, '').join('\n'), 12); y += 4; }
-    for (const u of UNITS) { const on = onUnit(r, u); if (on.length) { room(34); write(`${u}${u === STATION ? ' (46FIRE in the RMS, not on an apparatus)' : ''}: ${on.length}`, 12, true); write(on.join('\n'), 12); y += 4; } }
+    const rows = r.crew.map(c => { const m = /^(\S*\d\S*)\s+(.+)$/.exec(c.who); return { line: m ? m[1] : '', name: m ? m[2] : c.who, unit: c.unit }; })
+      .sort((a, b) => !a.line - !b.line || a.line.localeCompare(b.line, 'en', { numeric: true }) || a.name.localeCompare(b.name)), C = [L, L + 80, L + 330];
+    const cells = (a, bold) => { room(18); doc.setFont('helvetica', bold ? 'bold' : 'normal').setFontSize(12); a.forEach((t, n) => doc.text(doc.splitTextToSize(plain(t), [70, 240, 170][n])[0] || '', C[n], y + 12)); y += 17; doc.setDrawColor(200).line(L, y, L + W, y); doc.setDrawColor(120); };
+    room(80); write(`Attendance log: ${people(rows.length)}`, 13, true); y += 4; cells(['Line #', 'Name', 'Apparatus'], true);
+    for (const c of rows) cells([c.line || '-', c.name, c.unit || 'NOT ASSIGNED YET']);
+    y += 6; write(UNITS.filter(u => onUnit(r, u).length).map(u => `${u}: ${onUnit(r, u).length}`).join('     '), 11);
+    if (onUnit(r, STATION).length) write('Station 46 means at the firehouse, not on an apparatus. It is 46FIRE in the RMS.', 10);
     y += 6; doc.line(L, y, L + W, y); y += 14;
   }
   for (const i of r.items) {
@@ -101,7 +110,7 @@ async function buildPdf(r) {
     y += 14;
   }
   const n = doc.getNumberOfPages();
-  for (let p = 1; p <= n; p++) { doc.setPage(p); doc.setFont('helvetica', 'normal').setFontSize(9).text(`ATLAS 46   ${plain(r.number || 'No case number')}   Page ${p} of ${n}`, L, 760); }
+  for (let p = 1; p <= n; p++) { doc.setPage(p); doc.setFont('helvetica', 'normal').setFontSize(9).text(`ATLAS 46   ${plain(r.number || (r.cad ? 'CAD ' + r.cad : 'No call number'))}   Page ${p} of ${n}`, L, 760); }
   return doc.output('arraybuffer');
 }
 
@@ -111,7 +120,7 @@ function finishAll() { return busy = (busy || Promise.resolve()).catch(() => {})
   for (const stored of await db('reports', 'readonly', s => s.getAll())) {
     if (!stored.dirty || !hasAny(stored)) continue;
     const at = stored.changed;
-    await ATLAS.queue({ id: stored.id, app: 'Report', by: stored.by, title: `Report ${stored.number || '(no number yet)'}`, folder: folderOf(stored), replace: true,
+    await ATLAS.queue({ id: stored.id, app: 'Report', by: stored.by, title: `Report ${called(stored)}`, folder: folderOf(stored), replace: true,
       files: [{ name: 'Report.pdf', mime: 'application/pdf', bytes: await buildPdf(stored) }] });
     /* Mark it done only if nothing changed meanwhile. One transaction, so a change cannot slip in between. */
     await db('reports', 'readwrite', s => { const q = s.get(stored.id); q.onsuccess = () => { const now = q.result; if (now && now.changed === at) { now.dirty = false; now.sent = true; s.put(now); if (report && report.id === now.id) { report.dirty = false; report.sent = true; } } }; });
@@ -123,7 +132,7 @@ function finishAll() { return busy = (busy || Promise.resolve()).catch(() => {})
 async function tidy() {
   const waiting = new Set((await ATLAS.status()).list.map(e => e.folder && e.folder.id));
   for (const r of await db('reports', 'readonly', s => s.getAll())) {
-    if (!r.number || r.dirty || waiting.has(r.id) || Date.now() - r.changed < KEEP_DAYS * 864e5) continue;
+    if (!(r.number || r.cad) || r.dirty || waiting.has(r.id) || Date.now() - r.changed < KEEP_DAYS * 864e5) continue;
     for (const i of r.items) if (i.kind === 'photo') await db('photos', 'readwrite', s => s.delete(i.id));
     await db('reports', 'readwrite', s => s.delete(r.id));
   }
@@ -131,6 +140,7 @@ async function tidy() {
 
 /* ---- screens ---- */
 async function state() {
+  drawTabs();
   const s = await ATLAS.status(), waiting = id => s.list.filter(e => e.folder && e.folder.id === id).length;
   if (report) {
     const n = waiting(report.id);
@@ -141,7 +151,7 @@ async function state() {
   $('none').hidden = all.length > 0;
   $('list').replaceChildren(...all.map(r => {
     const li = make('li'), a = make('a'), n = r.items.length; a.href = '#' + r.id;
-    a.append(make('b', [r.number || 'No case number yet', (r.types || []).map(QUESTIONS.last)[0]].filter(Boolean).join(': ')), make('span', `${day(r.started)}, ${n} item${n === 1 ? '' : 's'}. ${(r.crew || []).length ? '' : 'Nobody listed yet. '}${r.dirty || waiting(r.id) || !s.tablet ? 'Waiting to upload' : 'In Drive'}`));
+    a.append(make('b', [r.number ? 'Call ' + r.number : r.cad ? 'CAD ' + r.cad : 'No call number yet', (r.types || []).map(QUESTIONS.last)[0]].filter(Boolean).join(': ')), make('span', `${r.address ? r.address + '\n' : ''}${day(r.started)}, ${n} item${n === 1 ? '' : 's'}. ${(r.crew || []).length ? '' : 'Nobody listed yet. '}${r.dirty || waiting(r.id) || !s.tablet ? 'Waiting to upload' : 'In Drive'}`));
     li.append(a); return li;
   }));
 }
@@ -172,6 +182,34 @@ async function drawItems() {
 const panels = ['labels', 'noteform', 'placeform'];
 function panel(id) { panels.forEach(p => { $(p).hidden = p !== id; }); if (id !== 'placeform') stopGps(); if (id !== 'labels') savePhotoText().then(saved => saved && drawItems()); if (id) $(id).scrollIntoView({ block: 'nearest' }); }
 
+/* One part of the report on the screen at a time. The tabs jump anywhere, in any order, and a check mark shows what is filled in. */
+const STEPS = [['call', 'Call'], ['media', 'Photos'], ['typestep', 'Type'], ['actstep', 'Actions'], ['crewstep', 'Attendance'], ['finish', 'Finish']];
+let step = 'call';
+const filled = {
+  call: r => r.address && r.by, media: r => r.items.length, typestep: r => (r.types || []).length, actstep: r => ((r.answers || {}).actions || []).length,
+  crewstep: r => (r.crew || []).length && (onUnit(r, '').length ? 'due' : true), finish: () => false,
+};
+function drawTabs() {
+  if (!report) return;
+  $('title').textContent = report.number ? 'Call ' + report.number : report.address || (report.cad ? 'CAD ' + report.cad : 'New call');
+  if ($('tabs').children.length !== STEPS.length) $('tabs').replaceChildren(...STEPS.map(([id, name]) => { const b = make('button', name); b.dataset.step = id; b.onclick = () => goStep(id); return b; }));
+  for (const b of $('tabs').children) {
+    const f = filled[b.dataset.step](report), name = STEPS.find(x => x[0] === b.dataset.step)[1];
+    b.className = f === 'due' ? 'due' : f ? 'ok' : ''; b.setAttribute('aria-label', name + (f === 'due' ? ', someone needs a unit' : f ? ', filled in' : ''));
+    if (b.dataset.step === step) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+  }
+}
+function showStep() {
+  for (const [id] of STEPS) $(id).hidden = id !== step;
+  const n = STEPS[STEPS.findIndex(x => x[0] === step) + 1]; $('next').textContent = n ? 'Next: ' + n[1] : 'Done'; drawTabs();
+}
+async function goStep(id) {
+  if (id === step) return scrollTo(0, 0);
+  await saveOpenNote(); await saveAnswers(); await savePhotoText(); panel(null); await drawItems();
+  step = id; finding = typeCat = actCat = ''; everyone = extraType = false; drawTypes(); drawAsks(); showStep(); await state(); scrollTo(0, 0);
+}
+$('next').onclick = () => { const n = STEPS[STEPS.findIndex(x => x[0] === step) + 1]; if (n) goStep(n[0]); else location.hash = ''; };
+
 async function route() {
   await saveOpenNote(); await saveAnswers(); await savePhotoText(); labeling = []; stopSearches();
   /* A report that was opened and left empty is thrown away. */
@@ -179,15 +217,28 @@ async function route() {
   const id = location.hash.slice(1), found = id && await db('reports', 'readonly', s => s.get(id));
   report = found || null;
   $('all').hidden = !!report; $('one').hidden = !report; panel(null); $('mailmsg').textContent = '';
-  if (report) { $('number').value = report.number; $('by').value = report.by; try { $('to').value = localStorage.getItem('atlas46-mail-' + id) || ''; } catch { /* optional */ } opened = finding = ''; everyone = false; extraType = false; members = (await ATLAS.roster()).map(m => m.join(' ').trim()); before = (await db('reports', 'readonly', s => s.getAll())).sort((a, b) => b.started - a.started).flatMap(q => (q.crew || []).map(c => c.who).reverse()); seeAll.clear(); $('mailform').parentElement.open = false; drawTypes(); drawAsks(); await drawItems(); }
+  if (report) {
+    /* Reports started in an earlier version kept these two somewhere else. */
+    const old = report.answers || {}; if (old.address && !report.address) report.address = old.address; if (old.party && !report.poc) report.poc = old.party;
+    for (const k of FIELDS) $(k).value = report[k] || '';
+    roster = await ATLAS.roster(); $('bylist').hidden = true; sendTo = new Map(); $('to').value = '';
+    opened = finding = ''; everyone = false; extraType = false; typeCat = actCat = ''; members = roster.map(whoIs); before = (await db('reports', 'readonly', s => s.getAll())).sort((a, b) => b.started - a.started).flatMap(q => (q.crew || []).map(c => c.who).reverse()); seeAll.clear(); step = STEPS[0][0]; drawMail(); drawTypes(); drawAsks(); await drawItems(); }
   else finishAll();
-  await state(); scrollTo(0, 0);
+  showStep(); await state(); scrollTo(0, 0);
 }
 $('new').onclick = async () => {
-  const r = { id: crypto.randomUUID(), number: '', by: '', started: Date.now(), changed: Date.now(), dirty: false, next: { photo: 1, note: 1, place: 1 }, items: [] };
+  const r = { id: crypto.randomUUID(), address: '', cad: '', number: '', by: '', poc: '', pocphone: '', started: Date.now(), changed: Date.now(), dirty: false, next: { photo: 1, note: 1, place: 1 }, items: [] };
   await keep(r); location.hash = r.id;
 };
-for (const k of ['number', 'by']) $(k).addEventListener('input', () => { change(r => { r[k] = $(k).value.trim(); }).then(state); });
+for (const k of FIELDS) $(k).addEventListener('input', () => { change(r => { r[k] = $(k).value.trim(); }).then(state); });
+/* Officer in charge: type a name or line number and tap it, or just type any name. */
+let roster = [];
+const whoIs = m => `${m[0]} ${m[1]}`.trim(), mailOf = who => { const m = roster.find(x => whoIs(x) === who); return m && m[2] || ''; };
+$('by').addEventListener('input', () => {
+  const find = $('by').value.trim(), hits = find && !members.includes(find) ? match(members, find).slice(0, 4) : [];
+  $('bylist').replaceChildren(...hits.map(w => { const b = make('button', w); b.onclick = async () => { $('by').value = w; $('bylist').hidden = true; remember(w); await change(r => { r.by = w; }); state(); drawMail(); drawPeople(); }; return b; }));
+  $('bylist').hidden = !hits.length;
+});
 
 /* Numbers are never reused, so "Photo 3" in the report is always "Photo 3" in the folder. */
 const add = (r, kind, more) => { const i = { id: crypto.randomUUID(), kind, no: r.next[kind]++, by: r.by, ...more }; r.items.push(i); return i; };
@@ -200,7 +251,7 @@ async function addPhotos(files) {
     const bytes = await f.arrayBuffer(), id = crypto.randomUUID(), ext = (/\.([a-z0-9]{1,5})$/i.exec(f.name || '') || [, (f.type || 'image/jpeg').split('/')[1]])[1].toLowerCase(), mime = f.type || 'image/jpeg';
     await db('photos', 'readwrite', s => s.put(bytes, id));
     let item; await change(q => { item = add(q, 'photo', { id, mime, label: '', text: '' }); });
-    await ATLAS.queue({ id, app: 'Report', by: r.by, title: `Photo ${item.no}, report ${r.number || '(no number yet)'}`, folder: folderOf(r), files: [{ name: `Photo ${item.no}.${ext}`, mime, bytes }] });
+    await ATLAS.queue({ id, app: 'Report', by: r.by, title: `Photo ${item.no}, report ${called(r)}`, folder: folderOf(r), files: [{ name: `Photo ${item.no}.${ext}`, mime, bytes }] });
     ids.push(id);
   }
   if (report !== r) return;
@@ -254,27 +305,55 @@ $('photogps').onclick = async () => {
 };
 /* ---- type of call, what we did, mutual aid. Everything else stays folded until it is opened. ---- */
 let opened = '', seeAll = new Set(), typingAnswer = {}, extraType = false;
+/* One tap for the types the company uses most. Two taps for anything else: the RMS category, then the type. */
+let typeCat = '', actCat = '';
+const tile = (text, small, on) => { const b = make('button', text); b.setAttribute('aria-pressed', !!on); if (small) b.append(make('small', small)); return b; };
+const cats = list => { const g = make('div', '', 'chips cats'); g.append(...list); return g; };
+const backTo = go => { const b = make('button', 'Back to the short list', 'link'); b.onclick = go; return b; };
+const under = p => p[1] === 'Medical Support' ? 'Any medical call' : p.slice(0, -1).join(' / ');
 function drawTypes() {
-  const types = report.types || [], show = Math.min(3, Math.max(1, types.length + (extraType && types.length ? 1 : 0)));
-  const rows = [];
-  for (let n = 0; n < show; n++) {
-    const label = make('label', n ? 'Another type' : 'Type of call'), pick = make('select'); pick.id = 'type' + n;
-    pick.append(new Option(n ? 'None' : 'Choose one', ''));
-    for (const [title, list] of QUESTIONS.CALLS) { const g = make('optgroup'); g.label = title; for (const p of list) g.append(new Option(QUESTIONS.last(p) + (list.filter(x => QUESTIONS.last(x) === QUESTIONS.last(p)).length > 1 ? ` (${p[0]})` : ''), p.join('|'))); pick.append(g); }
-    pick.value = types[n] ? types[n].join('|') : '';
-    pick.onchange = async () => {
-      const p = QUESTIONS.ALL.find(x => x.join('|') === pick.value);
-      await change(r => { const t = [...(r.types || [])]; if (p) t[n] = p; else t.splice(n, 1); r.types = t.filter((x, i) => t.findIndex(y => y.join() === x.join()) === i); });
-      extraType = false; drawTypes(); drawAsks(); state();
-    };
-    label.append(pick); rows.push(label);
+  const types = report.types || [], has = p => types.some(t => t.join() === p.join()), rows = [make('p', 'Type of call', 'head')];
+  const grid = list => { const g = make('div', '', 'chips wide'); g.append(...list); return g; };
+  const flip = async p => {
+    await change(r => { const t = r.types || []; r.types = has(p) ? t.filter(x => x.join() !== p.join()) : [...t, p].slice(0, 3); });
+    extraType = false; typeCat = ''; drawTypes(); drawAsks(); state();
+  };
+  const type = (p, small) => { const b = tile(QUESTIONS.last(p), small ? (has(p) || p[0] === 'Medical' ? under(p) : p[0]) : p[1] === 'Medical Support' ? 'Any medical call' : '', has(p)); b.dataset.t = p.join('|'); b.onclick = () => flip(p); return b; };
+  if (types.length) { rows.push(grid(types.map(p => type(p, true)))); $('types').dataset.picked = types.length; } else delete $('types').dataset.picked;
+  if (types.length && !extraType) {
+    if (types.length < 3) { const b = make('button', 'Add another type', 'link'); b.onclick = () => { extraType = true; drawTypes(); }; rows.push(b); }
+    rows.push(make('p', 'Wrong one? Tap it to take it off.', 'hint'));
+  } else {
+    if (!typeCat) rows.push(make('p', 'Most used', 'sub'), grid(QUESTIONS.TOP.filter(p => !has(p)).map(p => type(p, true))));
+    else rows.push(backTo(() => { typeCat = ''; drawTypes(); }));
+    rows.push(make('p', 'All types', 'sub'));
+    rows.push(cats(QUESTIONS.TYPES.map(([k, sets]) => {
+      const only = sets.length === 1 && sets[0][1].length === 1 && sets[0][1][0], b = tile(k, '', typeCat === k); b.dataset.c = k; b.classList.add('cat');
+      b.onclick = () => { if (only) return flip(only); typeCat = typeCat === k ? '' : k; drawTypes(); }; return b;
+    })));
+    const cat = QUESTIONS.TYPES.find(c => c[0] === typeCat);
+    if (cat) { const box = make('div', '', 'open'); for (const [h, list] of cat[1]) { if (h) box.append(make('p', h, 'sub')); box.append(grid(list.map(p => type(p)))); } rows.push(box); }
   }
-  if (types.length && types.length < 3 && !extraType) { const b = make('button', 'Add another type', 'link'); b.onclick = () => { extraType = true; drawTypes(); }; rows.push(b); }
   $('types').replaceChildren(...rows);
+}
+function drawActions(q, box) {
+  const v = (report.answers || {})[q.id] || [], grid = list => { const g = make('div', '', 'chips wide'); g.append(...list); return g; };
+  const flip = async x => { const now = (report.answers || {})[q.id] || []; await answer(q.id, now.includes(x) ? now.filter(k => k !== x) : q.alone.includes(x) ? [x] : [...now.filter(k => !q.alone.includes(k)), x]); drawAsks(); };
+  const act = (x, small) => { const p = x.split(' / '), one = q.alone.includes(x) || p.length === 1, b = tile(one ? x : p.slice(1).join(' / '), small && !one ? p[0] : '', v.includes(x)); b.dataset.a = x; b.onclick = () => flip(x); return b; };
+  if (actCat) box.append(backTo(() => { actCat = ''; drawAsks(); }));
+  else box.append(make('p', 'Common for this call', 'sub'), grid([...q.options, ...v.filter(x => !q.options.includes(x))].map(x => act(x, true))));
+  box.append(make('p', 'All actions', 'sub'));
+  box.append(cats(q.cats.map(([k, list]) => {
+    const n = list.filter(x => v.includes(x)).length, b = tile(k, list.length > 1 && n ? `${n} picked` : '', list.length > 1 ? actCat === k : n); b.dataset.c = k; b.classList.add('cat');
+    b.onclick = () => { if (list.length === 1) return flip(list[0]); actCat = actCat === k ? '' : k; drawAsks(); }; return b;
+  })));
+  const cat = q.cats.find(c => c[0] === actCat);
+  if (cat) { const o = make('div', '', 'open'); o.append(make('p', cat[0], 'sub'), grid(cat[1].map(x => act(x)))); box.append(o); }
+  return box;
 }
 async function answer(id, v) { await change(r => { const a = r.answers || (r.answers = {}); if (v === '' || v == null || (Array.isArray(v) && !v.length)) delete a[id]; else a[id] = v; }); state(); }
 /* Long official names are shortened on the buttons. The report always has the full name. */
-const short = x => x.split(' / ').length > 1 && /^(Command And|Hazardous Sit|Provide|Residential|Commercial|Health|Education|Roadway|Outdoor|Emergency Med|Suppression|Search Str|Information|Personnel)/.test(x) ? x.replace(/^[^/]+ \/ /, '') : x.replace(/^Ventilation \/ (.*)$/, '$1 Ventilation');
+const short = x => (x.split(' / ').length > 1 && /^(Command And|Hazardous Sit|Provide|Residential|Commercial|Health|Education|Roadway|Outdoor|Emergency Med|Suppression|Search Str|Information|Personnel)/.test(x) ? x.replace(/^[^/]+ \/ /, '') : x.replace(/^Ventilation \/ (.*)$/, '$1 Ventilation'));
 function drawQuestion(q) {
   const v = (report.answers || {})[q.id], box = make('div', '', 'q'); box.dataset.id = q.id; box.append(make('p', q.ask));
   if (q.hint) box.append(make('p', q.hint, 'hint'));
@@ -285,9 +364,10 @@ function drawQuestion(q) {
     f.oninput = () => { clearTimeout(typingAnswer[q.id]); typingAnswer[q.id] = setTimeout(store, 400); }; f.onblur = () => { if (typingAnswer[q.id]) store(); };
     return f;
   };
+  if (q.cats) return drawActions(q, box);
   if (!q.options) { box.append(field()); return box; }
   const many = q.kind === 'many', on = x => many ? (v || []).includes(x) : v === x, wide = q.all && seeAll.has(q.id), picked = [].concat(v || []).filter(x => !q.options.includes(x) && !q.type);
-  const chips = make('div', '', 'chips' + (q.options.some(x => short(x).length > 16) ? ' wide' : ''));
+  const chips = make('div', '', 'chips' + (wide || q.options.some(x => short(x).length > 16) ? ' wide' : '')); box.append(chips);
   for (const x of wide ? q.all : [...q.options, ...picked]) {
     const b = make('button', wide ? x : short(x)); b.setAttribute('aria-pressed', on(x));
     b.onclick = async () => {
@@ -299,7 +379,7 @@ function drawQuestion(q) {
     chips.append(b);
   }
   if (q.all) { const b = make('button', wide ? 'Short list' : 'See all', 'soft'); b.onclick = () => { if (wide) seeAll.delete(q.id); else seeAll.add(q.id); drawAsks(); }; chips.append(b); }
-  box.append(chips); if (q.type) box.append(field());
+  if (q.type) box.append(field());
   return box;
 }
 function countGroups() {
@@ -335,10 +415,12 @@ async function pick(who) {
   finding = ''; drawCrew(); state();
 }
 async function assign(u) { await change(r => { r.crew.forEach(c => { if (!c.unit) c.unit = u; }); }); finding = ''; everyone = false; drawCrew(); state(); }
+/* Every word typed has to start some part of the name or the line number. */
+const match = (list, find) => { const words = find.toLowerCase().split(/\s+/).filter(Boolean); return list.filter(w => { const l = w.toLowerCase(), parts = l.split(/[\s,'\u2019-]+/); return words.every(x => l.startsWith(x) || parts.some(p => p.startsWith(x)) || l.split(' ').some(p => p.startsWith(x))); }); };
 /* People just picked, then the ones picked on earlier calls, then whoever matches what is typed. Nobody scrolls a long list unless they ask to. */
 function choices() {
   const picked = onUnit(report, ''), find = finding.toLowerCase(), all = (report.crew || []).map(c => c.who), list = members.length ? recent().filter(w => members.includes(w)) : recent();
-  if (find) { const words = find.split(/\s+/); return [...new Set([...members, ...list, ...all])].filter(w => { const l = w.toLowerCase(), parts = l.split(/[\s,'\u2019-]+/); return words.every(x => l.startsWith(x) || parts.some(p => p.startsWith(x)) || l.split(' ').some(p => p.startsWith(x))); }).slice(0, 12); }
+  if (find) return match([...new Set([...members, ...list, ...all])], find).slice(0, 12);
   return [...new Set([...picked, ...(everyone ? members : list).filter(w => !all.includes(w)).slice(0, everyone ? 999 : 12)])];
 }
 function drawPeople() {
@@ -350,27 +432,23 @@ function drawPeople() {
   box.replaceChildren(...out);
 }
 function drawCrew() {
-  const g = make('details', '', 'group'), top = make('summary', 'Who was there'), total = (report.crew || []).length, loose = onUnit(report, '').length, mark = make('span', loose ? `${loose} need${loose === 1 ? 's' : ''} a unit` : total ? people(total) : '', loose ? 'due' : '');
-  g.dataset.name = 'Who was there'; top.append(mark); g.append(top); g.open = opened === 'Who was there';
-  top.onclick = async e => { e.preventDefault(); await saveAnswers(); opened = g.open ? '' : 'Who was there'; finding = ''; everyone = false; drawAsks(); };
-  if (g.open) {
-    const box = make('div', '', 'q'), f = make('input'), list = make('div', '', 'chips wide'); list.id = 'people'; f.id = 'find'; f.autocomplete = 'off'; f.spellcheck = false; f.maxLength = 60; f.placeholder = 'Name or line number'; f.setAttribute('aria-label', 'Name or line number');
-    f.oninput = () => { finding = f.value.trim(); drawPeople(); };
-    box.append(make('p', total ? '1. Tap everyone for the next unit' : '1. Tap everyone on the same unit'), f, list);
-    if (loose) {
-      const units = make('div', '', 'chips'); units.id = 'units';
-      for (const u of UNITS) { const b = make('button', u); b.dataset.unit = u; b.onclick = () => assign(u); units.append(b); }
-      box.append(make('p', `2. Where ${loose === 1 ? 'was this person' : `were these ${loose} people`}?`), units);
-    }
-    for (const u of UNITS) {
-      const on = onUnit(report, u); if (!on.length) continue;
-      const names = make('div', '', 'chips wide placed'); names.dataset.on = u; names.append(...on.map(who => { const b = make('button', who); b.onclick = () => pick(who); return b; }));
-      box.append(make('p', `${u}: ${on.length}`, 'unit'), names);
-    }
-    if (total > loose) box.append(make('p', 'To move or remove someone, tap the name.', 'hint'));
-    g.append(box);
+  const total = (report.crew || []).length, loose = onUnit(report, '').length;
+  const head = make('p', 'Attendance log', 'head'); if (total) head.append(make('span', loose ? `${loose} need${loose === 1 ? 's' : ''} a unit` : people(total), loose ? 'due' : 'ok'));
+  const box = make('div', '', 'q'), f = make('input'), list = make('div', '', 'chips wide'); list.id = 'people'; f.id = 'find'; f.autocomplete = 'off'; f.spellcheck = false; f.maxLength = 60; f.placeholder = 'Name or line number'; f.setAttribute('aria-label', 'Name or line number');
+  f.oninput = () => { finding = f.value.trim(); drawPeople(); };
+  box.append(head, make('p', total ? '1. Tap everyone for the next unit' : '1. Tap everyone on the same unit'), f, list);
+  if (loose) {
+    const units = make('div', '', 'chips'); units.id = 'units';
+    for (const u of UNITS) { const b = make('button', u); b.dataset.unit = u; b.onclick = () => assign(u); units.append(b); }
+    box.append(make('p', `2. Where ${loose === 1 ? 'was this person' : `were these ${loose} people`}?`), units);
   }
-  $('crew').replaceChildren(g); drawPeople();
+  for (const u of UNITS) {
+    const on = onUnit(report, u); if (!on.length) continue;
+    const names = make('div', '', 'chips wide placed'); names.dataset.on = u; names.append(...on.map(who => { const b = make('button', who); b.onclick = () => pick(who); return b; }));
+    box.append(make('p', `${u}: ${on.length}`, 'unit'), names);
+  }
+  if (total > loose) box.append(make('p', 'To move or remove someone, tap the name.', 'hint'));
+  $('crew').replaceChildren(box); drawPeople();
 }
 /* Whatever is half typed is saved before leaving the screen. */
 async function saveAnswers() { for (const f of $('one').querySelectorAll('.q input,.q textarea')) { const id = f.closest('.q').dataset.id; if (typingAnswer[id]) { clearTimeout(typingAnswer[id]); delete typingAnswer[id]; await answer(id, f.value.trim()); } } }
@@ -422,13 +500,28 @@ $('placeform').onsubmit = async e => {
   const b = best; await change(r => add(r, 'place', { text, lat: b && b.lat, lon: b && b.lon, acc: b && b.acc })); panel(null); await drawItems(); state();
 };
 
+/* Send the report to other officers. Line officers are one tap. Anyone else with a company address can be found by name or typed. */
+let sendTo = new Map(); /* address: name */
+const isMail = t => /^[a-z0-9._+-]+@ahco1\.com$/.test(t);
+function drawMail() {
+  const chip = (mail, who) => { const b = make('button', who); b.type = 'button'; b.setAttribute('aria-pressed', sendTo.has(mail)); b.onclick = () => { if (sendTo.has(mail)) sendTo.delete(mail); else sendTo.set(mail, who); $('to').value = ''; $('mailmsg').textContent = ''; drawMail(); }; return b; };
+  const known = roster.filter(m => isMail(m[2] || '')), quick = new Map(known.filter(m => /^y/i.test(m[3] || '')).map(m => [m[2], m[1]])), me = report && report.by && mailOf(report.by);
+  if (isMail(me || '')) { const w = roster.find(m => m[2] === me)[1]; quick.delete(me); quick.set(me, w + ' (officer in charge)'); }
+  for (const [m, w] of sendTo) if (!quick.has(m)) quick.set(m, w);
+  $('mailto').replaceChildren(...[...quick].map(([m, w]) => chip(m, w)));
+  const find = $('to').value.trim(); $('mailfound').replaceChildren(...(find && !find.includes('@') ? match(known.map(whoIs), find).slice(0, 6) : []).map(w => chip(mailOf(w), roster.find(m => whoIs(m) === w)[1])));
+  $('mailgo').textContent = sendTo.size > 1 ? `Send to ${sendTo.size} people` : sendTo.size ? `Send to ${[...sendTo.values()][0].replace(' (officer in charge)', '')}` : 'Send';
+}
+$('to').oninput = drawMail;
 $('mailform').onsubmit = async e => {
-  e.preventDefault(); const to = $('to').value.trim().toLowerCase(), r = report;
-  if (!/^[a-z0-9._+-]+@ahco1\.com$/.test(to)) { $('mailmsg').textContent = 'Use a company address ending in @ahco1.com.'; return; }
-  try { localStorage.setItem('atlas46-mail-' + r.id, to); } catch { /* optional */ }
-  await finishAll(); /* the newest report goes first, then the email */
-  await ATLAS.queue({ id: crypto.randomUUID(), app: 'Report', title: `Email report ${r.number || '(no number yet)'} to ${to}`, folder: folderOf(r), mail: to });
-  $('mailmsg').textContent = `Set to send to ${to}. It goes out by itself on Wi-Fi.`;
+  e.preventDefault(); const r = report, typed = $('to').value.trim().toLowerCase(), say = t => { $('mailmsg').textContent = t; };
+  if (typed && !isMail(typed)) return say(typed.includes('@') ? 'Use a company address ending in @ahco1.com.' : 'Tap the name you want, or type the full company email.');
+  if (typed) sendTo.set(typed, typed);
+  if (!sendTo.size) return say('Tap who should get it first.');
+  const list = [...sendTo]; sendTo = new Map(); $('to').value = ''; drawMail();
+  await saveAnswers(); await savePhotoText(); await finishAll(); /* the newest report goes first, then the emails */
+  for (const [to, who] of list) await ATLAS.queue({ id: crypto.randomUUID(), app: 'Report', by: r.by, title: `Email report ${called(r)} to ${who}`, folder: folderOf(r), mail: to, reply: mailOf(r.by) });
+  say(`Set to send to ${list.map(x => x[1].replace(' (officer in charge)', '')).join(', ')}. It goes out by itself on Wi-Fi.`);
 };
 
 addEventListener('hashchange', route);

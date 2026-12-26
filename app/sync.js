@@ -66,14 +66,14 @@ self.ATLAS = (() => {
   /* Put files in the waiting list. Using the same id again replaces what is still waiting, so only the newest copy is sent.
      folder: { id, name } files them in a folder of their own and keeps its name up to date. replace: true overwrites the file in Drive.
      mail: an address to email that folder's report to. */
-  async function queue({ id, app, by = '', title = '', files = [], folder = null, replace = false, mail = '' }) {
+  async function queue({ id, app, by = '', title = '', files = [], folder = null, replace = false, mail = '', reply = '' }) {
     const rev = crypto.randomUUID(), list = [];
     for (let i = 0; i < files.length; i++) list.push({ key: `${id}/${rev}/${i}`, name: files[i].name, mime: files[i].mime, sha: await sha(files[i].bytes), sent: false });
     await tx(['entries', 'files'], 'readwrite', t => {
       const entries = t.objectStore('entries'), bytes = t.objectStore('files'), old = entries.get(id);
       old.onsuccess = () => {
         if (old.result) old.result.files.forEach(f => bytes.delete(f.key));
-        entries.put({ id, rev, app, by, title, created: Date.now(), folder, replace, mail, files: list });
+        entries.put({ id, rev, app, by, title, created: Date.now(), folder, replace, mail, reply, files: list });
         list.forEach((f, i) => bytes.put({ key: f.key, bytes: files[i].bytes }));
       };
     });
@@ -129,7 +129,7 @@ self.ATLAS = (() => {
       try {
         if (entry.mail) {
           if (stuck.has(place)) continue;
-          await call({ do: 'mail', key: link.key, id: entry.id, folder: entry.folder, to: entry.mail });
+          await call({ do: 'mail', key: link.key, id: entry.id, folder: entry.folder, to: entry.mail, by: entry.by, reply: entry.reply });
         }
         let old = false;
         for (const f of entry.files) {
@@ -183,15 +183,15 @@ self.ATLAS = (() => {
      It is never in the app's public files. A tablet that was turned off loses its copy the next time it asks. */
   async function getRoster() {
     const link = await getConfig('link'), tried = await getConfig('rosterTried');
-    if (!link || (tried && tried.key === link.key && Math.abs(Date.now() - tried.time) < 36e5)) return;
+    if (!link || (tried && tried.key === link.key && tried.v === 2 && Math.abs(Date.now() - tried.time) < 36e5)) return;
     try {
-      const a = await call({ do: 'roster', key: link.key });
+      const a = await call({ do: 'roster', key: link.key, mail: true });
       if (Array.isArray(a.list)) await setConfig('roster', a.list);
     } catch (err) {
       if (err.why === 'net') return; /* keep the copy we have and ask again next time */
       if (err.why === 'key') await setConfig('roster', []);
     }
-    await setConfig('rosterTried', { key: link.key, time: Date.now() });
+    await setConfig('rosterTried', { key: link.key, time: Date.now(), v: 2 });
     tell();
   }
   const roster = async () => (await getConfig('roster')) || [];

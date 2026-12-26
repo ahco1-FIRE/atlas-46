@@ -63,7 +63,7 @@ ul#list,#items{padding:0;list-style:none}
 .chips.wide{grid-template-columns:repeat(auto-fill,minmax(14rem,1fr))}
 .chips button{font-size:1.25rem;min-height:3.75rem;line-height:1.2}.chips small{display:block;font-size:.95rem;font-weight:500;opacity:.75;margin-top:.15rem}
 .chips .soft{border-style:dashed;color:var(--soft)}
-#quick,#quickasks,#types,#groups,#moreasks{display:grid;gap:1.1rem}#groups{gap:.7rem}#quick{gap:1.3rem}
+#quickasks,#types,#groups{display:grid;gap:1.1rem}#groups{gap:.7rem}#quickasks{gap:1.8rem}
 select{font:600 1.375rem/1.3 Barlow,sans-serif;color:var(--text);background:#141b20;border:2px solid #60717d;border-radius:0;padding:.95rem 1rem;width:100%;min-height:4rem}
 #crew input{width:100%}#crew .unit{margin-top:.6rem;border-top:2px solid var(--line);padding-top:.9rem}#crew .due{color:#ffb84d;font-weight:700}#units button{border-color:var(--red)}
 .link{justify-self:start;font-size:1.1rem;min-height:3rem;padding:.4rem 0;color:var(--soft);background:none;text-decoration:underline;text-underline-offset:.25em}
@@ -73,3 +73,21 @@ select{font:600 1.375rem/1.3 Barlow,sans-serif;color:var(--text);background:#141
 .group summary{justify-content:flex-start}.group summary span{margin-left:auto;font-weight:500;font-size:1.1rem;color:#63e08a}
 .group .q{padding:0 1.1rem 1.4rem}.group form{border:0;padding:0 1.1rem 1.1rem}
 .q{display:grid;gap:.5rem}.q p{font-weight:600}.q .hint{font-weight:500;font-size:1.05rem;color:var(--soft)}.q .chips{margin:0}
+
+.block{display:grid;gap:1.1rem}.block+.block{border-top:2px solid var(--line);padding-top:1.5rem}.block>*{min-width:0}
+.sub{font-weight:600;font-size:1.05rem!important;color:var(--soft);margin-top:.5rem}.q .chips+.sub{margin-top:.7rem}
+#items:empty{display:none}#items{margin:0}#mailform p{font-weight:600}.group form .chips button{min-height:3.75rem;color:var(--text);background:#141b20}.group form .chips button[aria-pressed=true]{background:var(--text);color:#0b0f12}.chips:empty{display:none}
+#quickasks>.q>p:first-child,#types>.head,#crew .head{font:700 1.75rem/1.1 "Barlow Condensed",sans-serif;color:var(--text)}
+#types{gap:.6rem}#types .chips{margin:0}.hint{font-size:1.05rem;color:var(--soft)}
+.cat{border-style:solid;border-color:var(--red)!important}.open{display:grid;gap:.5rem;border-left:4px solid var(--red);padding-left:.9rem;margin-top:.4rem}.open .chips{margin:0}
+.cats{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:600px){.cats{grid-template-columns:repeat(2,minmax(0,1fr))}}.cats button{padding-inline:.4rem}
+#one{gap:1.1rem}#title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.15;min-width:0}#state{font-size:1.05rem;color:var(--soft);min-height:1.5rem}
+/* the tabs stay at the top while the screen scrolls */
+#tabs{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:repeat(6,1fr);background:var(--ground);border-bottom:2px solid var(--line);margin-bottom:.4rem}
+#tabs button{font:600 1.35rem/1.1 "Barlow Condensed",sans-serif;color:var(--soft);background:none;padding:.5rem .1rem .6rem;min-height:4.25rem;border-bottom:5px solid transparent;display:grid;grid-template-rows:1.25rem auto;justify-items:center;align-content:center;gap:.1rem}
+#tabs button::before{content:"";font:700 1.15rem/1 Barlow,sans-serif}#tabs .ok::before{content:"\2713";color:var(--go)}#tabs .due::before{content:"!";color:#ffb84d}
+#tabs button[aria-current]{color:var(--text);border-bottom-color:var(--red)}
+@media(max-width:600px){#tabs button{font-size:1.1rem}}
+.step{border:0!important;padding-top:0!important}#next{margin-top:.6rem;background:var(--ground);color:var(--text);border:2px solid #60717d}
+.next{border-top:2px solid var(--line);padding-top:1.4rem;margin-top:.5rem}#mailform{border:0;padding:0}#mailform .chips{margin:0}#mailform .chips button{color:var(--text);background:#141b20}#mailform .chips button[aria-pressed=true]{background:var(--text);color:#0b0f12}
+#crew .head{display:flex;justify-content:space-between;align-items:baseline}#crew .head span{font:600 1.15rem Barlow,sans-serif}#crew .head .ok{color:var(--go)}

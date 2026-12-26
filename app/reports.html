@@ -18,8 +18,24 @@
   <p id="none" hidden>No calls on this tablet yet.</p>
 </main>
 <main id="one" hidden>
-  <header class="bar"><a class="back" href="#">Done</a><h2>Report Prep</h2></header>
-  <p class="msg" id="state" role="status"></p>
+  <header class="bar"><a class="back" href="#">Done</a><h2 id="title"></h2></header>
+  <p id="state" role="status"></p>
+  <nav id="tabs" aria-label="Parts of the report"></nav>
+  <section class="block step" id="call">
+    <label>Address<input id="address" maxlength="120" autocomplete="off" autocapitalize="words" placeholder="Number, street, town"></label>
+    <div class="pair">
+      <label>CAD #<input id="cad" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Like 26-123456"></label>
+      <label>AHCO Call #<input id="number" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Like 26-00123"></label>
+    </div>
+    <label>Officer in charge of report<input id="by" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Name or line number"></label>
+    <div class="chips wide" id="bylist" hidden></div>
+    <div class="pair">
+      <label>POC name<input id="poc" maxlength="60" autocomplete="off" autocapitalize="words" placeholder="Point of contact"></label>
+      <label>POC phone<input id="pocphone" type="tel" maxlength="30" autocomplete="off"></label>
+    </div>
+  </section>
+  <section class="block step" id="media">
+    <h3>Photos and notes</h3>
   <div class="pair">
     <label class="pick go">Take a photo<input id="camera" type="file" accept="image/*" capture="environment"></label>
     <button class="big" id="addnote">Add a note</button>
@@ -45,25 +61,25 @@
     <label>What is here?<input id="placename" maxlength="120" autocomplete="off" placeholder="Example: Hydrant, 12 Main St"></label>
     <button>Save location</button>
   </form>
-  <section id="quick">
-    <div id="types"></div>
-    <div id="quickasks"></div>
+    <ol id="items"></ol>
   </section>
-  <section id="moreasks">
+  <section class="block step" id="typestep"><div id="types"></div></section>
+  <section class="block step" id="actstep"><div id="quickasks"></div></section>
+  <section class="block step" id="crewstep"><div id="crew"></div></section>
+  <section class="block step" id="finish">
     <h3>More, if you have time</h3>
-    <div id="crew"></div>
     <div id="groups"></div>
+    <h3 class="next">Email this report</h3>
+    <form id="mailform">
+      <p>Tap everyone who should get it.</p>
+      <div class="chips wide" id="mailto"></div>
+      <label>Someone else<input id="to" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Name or company email"></label>
+      <div class="chips wide" id="mailfound"></div>
+      <button class="go" id="mailgo">Send</button>
+      <p class="msg" id="mailmsg" role="status"></p>
+    </form>
   </section>
-  <div class="pair">
-    <label>Case number<input id="number" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Add it later if needed"></label>
-    <label>Your name<input id="by" maxlength="60" autocomplete="off"></label>
-  </div>
-  <ol id="items"></ol>
-  <details class="group"><summary>Email this to me</summary><form id="mailform">
-    <label>Your company email<input id="to" type="email" autocomplete="off" placeholder="name@ahco1.com"></label>
-    <button>Email it</button>
-    <p class="msg" id="mailmsg" role="status"></p>
-  </form></details>
+  <button class="big" id="next"></button>
 </main>
 <script src="sync.js"></script>
 <script src="jspdf.js" defer></script>
