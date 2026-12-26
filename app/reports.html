@@ -71,9 +71,11 @@
     <div id="groups"></div>
     <h3 class="next">Email this report</h3>
     <form id="mailform">
-      <p>Tap everyone who should get it.</p>
-      <div class="chips wide" id="mailto"></div>
-      <label>Someone else<input id="to" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Name or company email"></label>
+      <p class="hint">Nothing is emailed unless you send it here. Pick up to 4 people, or all line officers.</p>
+      <button type="button" id="mailall">All line officers</button>
+      <div class="chips" id="mailto"></div>
+      <label>Someone else<input id="to" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Name, line number or company email"></label>
+      <button type="button" class="link" id="mailroster">Show the full roster</button>
       <div class="chips wide" id="mailfound"></div>
       <button class="go" id="mailgo">Send</button>
       <p class="msg" id="mailmsg" role="status"></p>

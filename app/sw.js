@@ -1,10 +1,10 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const FILES = [
  [
   "app.css",
-  "sha256-qzyI8TSUpP506g5GBmvbwdRqmlLWYv1T5v68FE1GDfg="
+  "sha256-sAlL/j1jSxEBmTzAQbQLqZI63tYjkinKaWLrIgnzNbQ="
  ],
  [
   "app.js",
@@ -60,15 +60,15 @@ const FILES = [
  ],
  [
   "questions.js",
-  "sha256-6CnGrlPYk4r8E0kaA6RrW01N3aDToQEZ0DNgt3DmKDw="
+  "sha256-6joFOyPBaLSYdPX9JM3qYz700nL3A1Q4sFpUX4+PjMI="
  ],
  [
   "reports.html",
-  "sha256-i0VeQyGvTaPx3KXmBF5v5ZRXZIIp5dWXcLRb8jtaj44="
+  "sha256-hsUTRaVHMf09jtmv8+yxe4QxaxusWBSnYOixT7NzXDw="
  ],
  [
   "reports.js",
-  "sha256-irzYuSF+g+ro4FaUp6Ff1A1KJjsima1PDuhnCRfp8no="
+  "sha256-FyqaAkO+Hu9QoVkGHIy/jV5FgpcTngu0TnAbpB9gsTg="
  ],
  [
   "sync.js",
@@ -84,7 +84,7 @@ const FILES = [
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.3.0-d80055bc';
+const CACHE = PREFIX + '1.4.0-5e544faa';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away
