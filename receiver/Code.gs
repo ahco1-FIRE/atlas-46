@@ -3,7 +3,10 @@
 
    First time: run setUp once and read the setup code in the log.
    Block a lost tablet: Project Settings, Script Properties, delete the line that starts with "tablet" and shows its name.
+   Needs the Drive API and Sheets API turned on under Services (already listed in appsscript.json).
+   After an update: run check and read the log before deploying.
    Change the setup code: delete the SETUP_CODE line there, then run setUp again. Linked tablets keep working. */
+const COMPANY = '@ahco1.com'; /* Reports can only be emailed to company addresses. */
 const UPLOADS = '0AGwtbw8pIFXLUk9PVA';
 
 function setUp() {
@@ -24,6 +27,8 @@ function doPost(e) {
     const q = JSON.parse(e.postData.contents);
     if (q.do === 'setup') return reply(link(q));
     if (q.do === 'put') return reply(put(q));
+    if (q.do === 'mail') return reply(mail(q));
+    if (q.do === 'roster') return reply(roster(q));
     return reply({ ok: false, why: 'server', message: 'Unknown request.' });
   } catch (err) {
     console.error(err);
@@ -54,28 +59,106 @@ function folderFor(name) {
   } finally { lock.releaseLock(); }
 }
 
-function put(q) {
+/* Which tablet is asking? A key that was deleted or never given gets nothing. */
+function tabletFor(q) {
   const p = PropertiesService.getScriptProperties(), slot = 'tablet ' + hash(String(q.key)), saved = p.getProperty(slot);
-  if (!saved) return { ok: false, why: 'key', message: 'This tablet is not allowed to upload.' };
-  const tablet = JSON.parse(saved), name = clean(q.name, 150), bytes = Utilities.base64Decode(q.data);
-  if (!name || !/^[0-9a-f-]{36}$/.test(q.id)) return { ok: false, why: 'server', message: 'The entry was not complete.' };
-  if (hash(bytes) !== q.sha) return { ok: false, why: 'server', message: 'The upload was damaged on the way.' };
-
+  if (!saved) return null;
+  const tablet = JSON.parse(saved);
   let folder = null;
   try { folder = DriveApp.getFolderById(tablet.folder); if (folder.isTrashed()) folder = null; } catch (err) { folder = null; }
   if (!folder) { folder = folderFor(tablet.name); tablet.folder = folder.getId(); p.setProperty(slot, JSON.stringify(tablet)); }
+  return folder;
+}
+const isId = s => /^[0-9a-f-]{36}$/.test(String(s));
+
+/* Each report has its own folder inside its tablet's folder. The folder is renamed when the case number is added. */
+function reportFolder(parent, want) {
+  const p = PropertiesService.getScriptProperties(), slot = 'report ' + parent.getId() + ' ' + want.id, id = p.getProperty(slot), name = clean(want.name, 100) || 'Report';
+  let folder = null;
+  if (id) try { folder = DriveApp.getFolderById(id); if (folder.isTrashed()) folder = null; } catch (err) { folder = null; }
+  if (!folder) { folder = parent.createFolder(name); p.setProperty(slot, folder.getId()); }
+  else if (folder.getName() !== name) folder.setName(name);
+  return folder;
+}
+
+function put(q) {
+  const tablet = tabletFor(q);
+  if (!tablet) return { ok: false, why: 'key', message: 'This tablet is not allowed to upload.' };
+  const name = clean(q.name, 150), bytes = Utilities.base64Decode(q.data);
+  if (!name || !isId(q.id) || (q.folder && !isId(q.folder.id))) return { ok: false, why: 'server', message: 'The entry was not complete.' };
+  if (hash(bytes) !== q.sha) return { ok: false, why: 'server', message: 'The upload was damaged on the way.' };
 
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
+    const folder = q.folder ? reportFolder(tablet, q.folder) : tablet;
     /* If the tablet lost signal before it heard "arrived", it sends again. Never file the same thing twice. */
     const mark = 'ATLAS 46 entry ' + q.id + ' fingerprint ' + q.sha, same = folder.getFilesByName(name);
-    while (same.hasNext()) {
+    const blob = Utilities.newBlob(bytes, clean(String(q.mime).replace('/', '_'), 60).replace('_', '/') || 'application/octet-stream', name);
+    let file = null;
+    while (same.hasNext() && !file) {
       const f = same.next();
-      if (!f.isTrashed() && (f.getDescription() === mark || hash(f.getBlob().getBytes()) === q.sha)) return { ok: true, sha: q.sha, again: true };
+      if (f.isTrashed()) continue;
+      if (f.getDescription() === mark || hash(f.getBlob().getBytes()) === q.sha) return { ok: true, sha: q.sha, again: true };
+      if (q.replace) file = f;
     }
-    const file = folder.createFile(Utilities.newBlob(bytes, clean(q.mime.replace('/', '_'), 60).replace('_', '/') || 'application/octet-stream', name));
-    file.setDescription(mark);
+    if (file) Drive.Files.update({}, file.getId(), blob, { supportsAllDrives: true });
+    else file = folder.createFile(blob);
     /* Read it back out of Drive. Only a matching copy lets the tablet clear its own. */
-    return { ok: true, sha: hash(DriveApp.getFileById(file.getId()).getBlob().getBytes()) };
+    const back = hash(DriveApp.getFileById(file.getId()).getBlob().getBytes());
+    if (back === q.sha) file.setDescription(mark);
+    return { ok: true, sha: back };
   } finally { lock.releaseLock(); }
+}
+
+/* The active member list, sent only to linked tablets. It is a Google Sheet named "ATLAS 46 active members" at the top of the uploads drive:
+   row 1 is headings, column A is the line number, column B is the name. Nothing else on the sheet is ever sent. */
+function roster(q) {
+  if (!tabletFor(q)) return { ok: false, why: 'key', message: 'This tablet is not allowed to upload.' };
+  const list = members();
+  return list ? { ok: true, list: list } : { ok: false, why: 'server', message: 'There is no member list yet.' };
+}
+function members() {
+  const found = DriveApp.getFolderById(UPLOADS).getFilesByName('ATLAS 46 active members');
+  while (found.hasNext()) {
+    const f = found.next(); if (f.isTrashed()) continue;
+    const rows = Sheets.Spreadsheets.Values.get(f.getId(), 'A2:B300').values || [];
+    return rows.map(r => [r[0], r[1]].map(x => String(x == null ? '' : x).trim().slice(0, 60))).filter(r => r[1]);
+  }
+  return null;
+}
+
+/* Run this in the editor after any update, before deploying. It proves each step on the real Drive and shows counts only, never names. */
+function check() {
+  const test = (what, work) => { try { console.log('OK    ' + what + ': ' + work()); } catch (err) { console.log('FAIL  ' + what + ': ' + err.message); } };
+  const one = found => found.hasNext() ? found.next() : null;
+  test('Member list', () => members().length + ' names');
+  test('Emails left today', () => MailApp.getRemainingDailyQuota());
+  const top = folderFor('ATLAS self test');
+  let folder = null, file = null;
+  test('Make a folder', () => { folder = one(top.getFolders()) || top.createFolder('New'); return 'yes'; });
+  test('Rename a folder', () => { const name = 'Test ' + Date.now(); folder.setName(name); return DriveApp.getFolderById(folder.getId()).getName() === name; });
+  test('File a report', () => { file = one(folder.getFilesByName('Report.pdf')) || folder.createFile(Utilities.newBlob('first', 'application/pdf', 'Report.pdf')); return 'yes'; });
+  test('Replace a report', () => {
+    const text = 'second ' + Date.now(); Drive.Files.update({}, file.getId(), Utilities.newBlob(text, 'application/pdf', 'Report.pdf'), { supportsAllDrives: true });
+    let n = 0; const all = folder.getFilesByName('Report.pdf'); while (all.hasNext()) { all.next(); n++; }
+    if (DriveApp.getFileById(file.getId()).getBlob().getDataAsString() !== text) throw new Error('the new copy did not match');
+    return n + ' copy';
+  });
+}
+
+/* An officer tapped "Email this report to me". Sends that report only, and only to a company address. */
+function mail(q) {
+  const tablet = tabletFor(q);
+  if (!tablet) return { ok: false, why: 'key', message: 'This tablet is not allowed to upload.' };
+  const to = String(q.to || '').trim().toLowerCase();
+  if (!to.endsWith(COMPANY) || !/^[a-z0-9._+-]+$/.test(to.slice(0, -COMPANY.length)) || !isId(q.id) || !q.folder || !isId(q.folder.id)) return { ok: false, why: 'server', message: 'The email address is not a company address.' };
+  const sent = CacheService.getScriptCache();
+  if (sent.get('mail ' + q.id)) return { ok: true, again: true };
+  const folder = reportFolder(tablet, q.folder), found = folder.getFilesByName('Report.pdf');
+  if (!found.hasNext()) return { ok: false, why: 'server', message: 'The report has not reached Drive yet.' };
+  const pdf = found.next().getBlob().setName(folder.getName() + '.pdf'), fits = pdf.getBytes().length < 20 * 1024 * 1024;
+  MailApp.sendEmail({ to: to, name: 'ATLAS 46', subject: 'ATLAS 46 report: ' + folder.getName(), attachments: fits ? [pdf] : [],
+    body: (fits ? 'The report is attached.' : 'The report is too large to attach.') + '\r\n\r\nFull-size photos are in the company Drive:\r\n' + folder.getUrl() + '\r\n' });
+  sent.put('mail ' + q.id, '1', 21600);
+  return { ok: true };
 }
