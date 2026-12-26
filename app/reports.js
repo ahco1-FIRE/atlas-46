@@ -33,8 +33,9 @@ let timer; const later = () => { clearTimeout(timer); timer = setTimeout(finishA
 
 const folderOf = r => {
   const d = new Date(r.started), two = n => String(n).padStart(2, '0');
-  const tidy = (x, n) => (x || '').replace(/[^\w .,()-]/g, '-').trim().slice(0, n), no = tidy(r.number, 30) || (r.cad ? 'CAD ' + tidy(r.cad, 30) : 'NO NUMBER');
-  return { id: r.id, name: [no, tidy(r.address, 40), `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`, r.id.slice(0, 4)].filter(Boolean).join(' ') };
+  const tidy = (x, n) => (x || '').replace(/[^\w .,()-]/g, '-').trim().slice(0, n), no = tidy(r.number, 24) ? 'AHCO ' + tidy(r.number, 24) : tidy(r.cad, 24) ? 'CAD ' + tidy(r.cad, 24) : 'NO NUMBER';
+  /* Date first, so the folders in Drive line up in order. The code at the end is the report ID printed on every page. */
+  return { id: r.id, name: `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${[no, tidy(r.address, 44)].filter(Boolean).join(', ')} (${reportNo(r)})` };
 };
 
 /* ---- the finished report ---- */
@@ -182,13 +183,14 @@ async function tidy() {
 /* ---- screens ---- */
 async function state() {
   drawTabs();
+  /* Read the reports before the waiting list. A report joins that list before it stops being "dirty", so this order can never show "In Drive" too early. */
+  const all = (await db('reports', 'readonly', q => q.getAll())).sort((a, b) => b.started - a.started), dirty = report && report.dirty;
   const s = await ATLAS.status(), waiting = id => s.list.filter(e => e.folder && e.folder.id === id).length;
   if (report) {
     const n = waiting(report.id);
-    $('state').textContent = !s.tablet ? 'Saved on this tablet. This tablet is not linked to Drive yet.' : report.dirty || n ? 'Saved on this tablet. Uploads by itself on Wi-Fi.' : report.sent ? 'Saved on this tablet and in the company Drive.' : '';
+    $('state').textContent = !s.tablet ? 'Saved on this tablet. This tablet is not linked to Drive yet.' : dirty || report.dirty || n ? 'Saved on this tablet. Uploads by itself on Wi-Fi.' : report.sent ? 'Saved on this tablet and in the company Drive.' : '';
     return;
   }
-  const all = (await db('reports', 'readonly', q => q.getAll())).sort((a, b) => b.started - a.started);
   $('none').hidden = all.length > 0;
   $('list').replaceChildren(...all.map(r => {
     const li = make('li'), a = make('a'), n = r.items.length; a.href = '#' + r.id;

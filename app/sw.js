@@ -1,6 +1,6 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.5.0';
+const VERSION = '1.5.1';
 const FILES = [
  [
   "app.css",
@@ -68,7 +68,7 @@ const FILES = [
  ],
  [
   "reports.js",
-  "sha256-SxwooSMvMbH/xO1bKwrJuKaV4gVaeo6KMIjQHOXejxc="
+  "sha256-rT9KBVDq0tb60qkAPLuZohlIxpj/fIyore2hEGAdJqI="
  ],
  [
   "sync.js",
@@ -84,7 +84,7 @@ const FILES = [
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.5.0-340664c0';
+const CACHE = PREFIX + '1.5.1-98a1c7e2';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away
