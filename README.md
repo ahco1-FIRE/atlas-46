@@ -2,6 +2,8 @@
 
 Situational awareness for every call. Offline officer tablet for Annandale Hose Company No. 1.
 
+App: https://atlas46.ahco1.com  Install page: https://atlas46.ahco1.com/install
+
 **This code is public.** Never put passwords, keys, SOGs, pre-plans, rosters or call information here.
 
 | Folder | What it holds |
