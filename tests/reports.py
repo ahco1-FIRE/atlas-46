@@ -62,7 +62,7 @@ def files(): return {(f['folder'],f['name']):f for f in peek()['files'] if not f
 def shot(pg,n):
     if shots: pg.screenshot(path=f'{shots}/{n}.png',full_page=True)
 def note(pg,x): pg.click('#addnote');pg.fill('#note',x);pg.click('#noteform button');pg.wait_for_selector('#noteform',state='hidden')
-def done(pg): pg.click('#one .back');pg.wait_for_selector('#all:not([hidden])')
+def done(pg): pg.click('#calls');pg.wait_for_selector('#all:not([hidden])')
 def waiting(pg,n,sec=25):
     for _ in range(sec*5):
         d=pg.evaluate('db("reports","readonly",s=>s.getAll()).then(a=>a.filter(r=>r.dirty).length)');v=pg.evaluate('ATLAS.status().then(s=>s.waiting)') # in this order: a report stops being dirty only after it is in the line
@@ -231,6 +231,12 @@ with sync_playwright() as p:
     heads=['Photos','Notes','Locations','Attendance log','Vehicles','What happened','The call','Where this report came from'];check('biggest report: nothing outside the margins or over the footer, no heading left alone at the bottom of a page',not out and pages>5 and not [z for z in bottoms if any(z.startswith(h) and len(z)<70 for h in heads)],[pages,out[:5],bottoms])
     pg.click('#list li >> nth=0 >> a');pg.wait_for_selector('#one:not([hidden])');pg.fill('#number','26-00999');done(pg);waiting(pg,0);fo={q[0] for q in files() if 'Example Dr' in q[0]};check('folder name: date, call, address, then the report ID printed in the report',re.fullmatch(r'\d{4}-\d\d-\d\d AHCO 26-00999, 336 Example Dr, Clinton Twp \([0-9A-F]{8}\)',list(fo)[0]) is not None and list(fo)[0][-9:-1] in x,fo);check('adding the AHCO number later renames the same folder',len(fo)==1 and list(fo)[0].__contains__(' AHCO 26-00999, 336 Example Dr'),fo)
     pg.evaluate('db("reports","readwrite",s=>{const q=s.getAll();q.onsuccess=()=>q.result.forEach(r=>{if(r.number=="26-00999")s.delete(r.id)})}).then(()=>1)');pg.reload();pg.wait_for_selector('#list li')
+    # the Home button
+    pg.click('#new');pg.wait_for_selector('#one:not([hidden])');pg.fill('#address','9 Home Test Rd');pg.click('#tabs [data-step=media]');pg.click('#addnote');pg.fill('#note','typed then went home');pg.click('#one .home');pg.wait_for_selector('#reports');dirty=lambda:pg.evaluate('new Promise(o=>{const q=indexedDB.open("atlas46-reports");q.onsuccess=()=>{const g=q.result.transaction("reports").objectStore("reports").getAll();g.onsuccess=()=>{q.result.close();o(g.result.filter(r=>r.dirty).length)}}})')
+    v=[pg.url==url,dirty()];check('Home goes straight to the ATLAS home screen, with the report already in the upload line',v==[True,0],v);count(pg,0,25,'#uploads .value');f={k:v for k,v in files().items() if '9 Home Test Rd' in k[0]};check('a half-typed note is in the report sent by Home',len(f)==1 and 'typed then went home' in pdf(list(f.values())[0]),list(f))
+    pg.click('#reports');pg.click('#list li:has-text("9 Home Test Rd") a');pg.wait_for_selector('#one:not([hidden])');pg.fill('#cad','CUTOFF');pg.wait_for_timeout(300);pg.evaluate('void (finishAll=()=>new Promise(()=>{}))');pg.goto(url);n=dirty();pg.wait_for_timeout(6000);v=[n,dirty()];count(pg,0,25,'#uploads .value');f=[k for k in files() if 'CUTOFF' in k[0]];check('a report cut off before it could be sent is finished from the home screen',v==[1,0] and len(f)==1,[v,f])
+    pg.click('#reports');pg.wait_for_timeout(500);had=pg.locator('#list li').count();pg.click('#new');pg.wait_for_selector('#one:not([hidden])');pg.click('#one .home');pg.wait_for_selector('#uploads');pg.click('#uploads');pg.click('.home');pg.wait_for_selector('#reports');pg.click('#reports');pg.wait_for_timeout(500);v=pg.locator('#list li').count();pg.click('#all .home');pg.wait_for_selector('#reports');check('Home works on every screen, and an empty call is thrown away',v==had>0,[had,v])
+    pg.goto(url+'reports.html');pg.wait_for_selector('#list li');pg.evaluate('db("reports","readwrite",s=>{const q=s.getAll();q.onsuccess=()=>q.result.forEach(r=>{if(!r.number)s.delete(r.id)})}).then(()=>1)');base=len(files())
     get('/block');n=pg.evaluate(ask);check('a tablet that was turned off loses the list the next time it asks',n==0,n)
     pg.evaluate('db("reports","readwrite",s=>{const q=s.getAll();q.onsuccess=()=>q.result.forEach(r=>{if(!r.number)s.delete(r.id)})}).then(()=>1)');base=len(files())
     # no GPS
