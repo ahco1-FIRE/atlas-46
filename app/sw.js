@@ -1,14 +1,14 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const FILES = [
  [
   "app.css",
-  "sha256-HGeUUJGAr/nRdGU/XPPrjIZ7nqKDCd1/QRkRTaxO1R4="
+  "sha256-/1HcCIka46ZHAy8J+M+XNYLkgnyeyEjTK5OzlL1aRZw="
  ],
  [
   "app.js",
-  "sha256-uRUu4EkHaJWZLjHYLidp6AvcLKItLX8Z37By+/0dTOo="
+  "sha256-Hk1X78b2UZ5pD2NY/7wlnWA5e/vN73vPsh3iuWyZ2+o="
  ],
  [
   "fonts/barlow-condensed-latin-600-normal.woff2",
@@ -44,15 +44,27 @@ const FILES = [
  ],
  [
   "./",
-  "sha256-1kPiNHS8jcZm9ocA7y5pKI/V0t9CElhjNaZHvbJ28q0="
+  "sha256-/anII4pBoMnEVWWvRoUj8Wet59PBYPTitEpFP/R5k3o="
  ],
  [
   "manifest.webmanifest",
   "sha256-+sie3qU9z3rOiqwMiDIK2XKFkfR6SsfKzcuHYDnjsBM="
+ ],
+ [
+  "sync.js",
+  "sha256-13JwRG7aCTc/i+eZyJeI9tv6aRpFXSuqcddBAi9NW2s="
+ ],
+ [
+  "uploads.html",
+  "sha256-sUy0bS7SJlPjnciZzXTl3rj3PyMIbLQ010ZK41Aksa8="
+ ],
+ [
+  "uploads.js",
+  "sha256-hxZXoEP+vlyYYhNY+Sv3yX/GXfZ/5SSPTKOBamseiwA="
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.0.0-d6d12ba7';
+const CACHE = PREFIX + '1.1.0-8d40794c';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away
@@ -90,3 +102,181 @@ self.addEventListener('message', e => {
 });
 
 self.addEventListener('periodicsync', e => { if (e.tag === 'atlas46-update') e.waitUntil(self.registration.update().catch(() => {})); });
+
+/* Upload in the background when the connection returns, even with the app closed (Android only).
+   Failing on purpose tells Android to try again later. */
+self.addEventListener('sync', e => {
+  if (e.tag === 'atlas46-upload') e.waitUntil(ATLAS.upload().then(why => { if (why === 'net' || why === 'server') throw new Error(why); }));
+});
+
+/* ---- app/sync.js, copied in by the build ---- */
+/* ATLAS Sync: the shared save-and-upload engine. Used by every ATLAS 46 app AND by the offline worker
+   (tools/build.mjs copies this file into sw.js), so keep it free of page code.
+
+   In an app:   await ATLAS.save({ app: 'Field Notes', by: 'Lt. Smith', text: '...', files: [photoFile] })
+   An entry leaves the tablet only after the company Drive reads its copy back and the fingerprints match. */
+self.ATLAS = (() => {
+  /* The address is not a secret. Uploading needs a key that each tablet gets once, during setup. Never put a key here. */
+  const RECEIVER = 'https://script.google.com/macros/s/AKfycbyxCLT9GQWoffksBDg47PFr9VGLM_2bUqnmmAKIm9bPscqQCjiQrKQu76RdMNCaV3CBcA/exec';
+  const MAX_FILE = 30 * 1024 * 1024;
+  const channel = 'BroadcastChannel' in self ? new BroadcastChannel('atlas46-sync') : null;
+  const listeners = new Set();
+  const tell = () => { listeners.forEach(f => f()); if (channel) channel.postMessage(1); };
+  if (channel) channel.onmessage = () => listeners.forEach(f => f());
+
+  /* ---- storage on the tablet ---- */
+  let opening;
+  const open = () => opening ||= new Promise((ok, no) => {
+    const r = indexedDB.open('atlas46-sync', 1);
+    r.onupgradeneeded = () => {
+      r.result.createObjectStore('entries', { keyPath: 'id' });
+      r.result.createObjectStore('files', { keyPath: 'key' });
+      r.result.createObjectStore('config');
+    };
+    r.onsuccess = () => { r.result.onclose = () => { opening = null; }; ok(r.result); };
+    r.onerror = () => { opening = null; no(r.error); };
+  });
+  /* 'strict' waits until the data is really on the storage chip, so a dead battery cannot lose it. */
+  async function tx(stores, mode, work) {
+    const db = await open();
+    return new Promise((ok, no) => {
+      const t = db.transaction(stores, mode, { durability: 'strict' });
+      const out = work(t);
+      t.oncomplete = () => ok(out && 'result' in out ? out.result : undefined);
+      t.onerror = t.onabort = () => no(t.error || new Error('Storage failed'));
+    });
+  }
+  const getConfig = k => tx('config', 'readonly', t => t.objectStore('config').get(k));
+  const setConfig = (k, v) => tx('config', 'readwrite', t => { t.objectStore('config').put(v, k); });
+  const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+  const sha = async b => hex(await crypto.subtle.digest('SHA-256', b));
+  const base64 = buf => {
+    const b = new Uint8Array(buf); let s = '';
+    for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768));
+    return btoa(s);
+  };
+  const two = n => String(n).padStart(2, '0');
+
+  async function save({ app, by = '', text = '', files = [] }) {
+    const now = new Date(), id = crypto.randomUUID();
+    const day = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+    const stem = `${day} ${two(now.getHours())}${two(now.getMinutes())} ${app} ${id.slice(0, 8)}`;
+    const parts = [];
+    let n = 0;
+    for (const f of files) {
+      if (f.size > MAX_FILE) throw new Error('That file is too large. The limit is 30 MB.');
+      const ext = (/\.([a-z0-9]{1,5})$/i.exec(f.name || '') || [, (f.type || '').split('/')[1] || 'bin'])[1].toLowerCase();
+      parts.push({ name: `${stem} photo ${++n}.${ext}`, mime: f.type || 'application/octet-stream', bytes: await f.arrayBuffer() });
+    }
+    const note = `ATLAS 46: ${app}\r\nWritten: ${now.toLocaleString('en-US')}\r\nWritten by: ${by || 'not given'}\r\nPhotos: ${n}\r\nEntry number: ${id}\r\n\r\n${text}\r\n`;
+    /* The note goes last, so a note in Drive means its photos are already there. */
+    parts.push({ name: `${stem}.txt`, mime: 'text/plain', bytes: new TextEncoder().encode(note).buffer });
+    for (const p of parts) p.sha = await sha(p.bytes);
+    await tx(['entries', 'files'], 'readwrite', t => {
+      t.objectStore('entries').put({ id, app, by, created: now.getTime(), title: text.slice(0, 80), files: parts.map((p, i) => ({ key: `${id}/${i}`, name: p.name, mime: p.mime, sha: p.sha, sent: false })) });
+      parts.forEach((p, i) => t.objectStore('files').put({ key: `${id}/${i}`, bytes: p.bytes }));
+    });
+    tell();
+    askAndroid();
+    upload();
+    return id;
+  }
+
+  /* Android can finish an upload even if the app was closed. iPad cannot, and there this does nothing. */
+  async function askAndroid() {
+    try { const r = self.registration || await navigator.serviceWorker.ready; if (r.sync) await r.sync.register('atlas46-upload'); } catch { /* the app uploads by itself when open */ }
+  }
+
+  /* ---- talking to the company Drive ---- */
+  async function call(body) {
+    if (!RECEIVER) throw Object.assign(new Error('Uploads are not turned on yet.'), { why: 'off' });
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 120000);
+    let answer;
+    try {
+      /* Plain text on purpose: anything else makes the browser ask Google a question that Google does not answer. */
+      const r = await fetch(RECEIVER, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), signal: stop.signal, credentials: 'omit' });
+      answer = await r.json(); /* A Wi-Fi sign-in page is not JSON, so it can never count as "arrived". */
+    } catch { throw Object.assign(new Error('No connection to the company Drive.'), { why: 'net' }); }
+    finally { clearTimeout(timer); }
+    if (!answer || answer.ok !== true) throw Object.assign(new Error((answer && answer.message) || 'The company Drive refused it.'), { why: (answer && answer.why) || 'server' });
+    return answer;
+  }
+
+  async function setup(code, tablet) {
+    const a = await call({ do: 'setup', code: code.toUpperCase().replace(/[^A-Z0-9]/g, ''), tablet });
+    await setConfig('link', { key: a.key, tablet: a.tablet });
+    await setConfig('problem', null);
+    tell();
+    askAndroid();
+    upload();
+    return a.tablet;
+  }
+
+  async function sendAll() {
+    const link = await getConfig('link');
+    if (!link) return 'setup';
+    const list = (await tx('entries', 'readonly', t => t.objectStore('entries').getAll())).sort((a, b) => a.created - b.created);
+    let problem = null;
+    for (const entry of list) {
+      try {
+        for (const f of entry.files) {
+          if (f.sent) continue;
+          const row = await tx('files', 'readonly', t => t.objectStore('files').get(f.key));
+          const a = await call({ do: 'put', key: link.key, id: entry.id, name: f.name, mime: f.mime, sha: f.sha, data: base64(row.bytes) });
+          if (a.sha !== f.sha) throw Object.assign(new Error('The copy in Drive did not match. Trying again.'), { why: 'server' });
+          f.sent = true;
+          await tx('entries', 'readwrite', t => { t.objectStore('entries').put(entry); });
+        }
+        await tx(['entries', 'files', 'config'], 'readwrite', t => {
+          t.objectStore('entries').delete(entry.id);
+          entry.files.forEach(f => t.objectStore('files').delete(f.key));
+          t.objectStore('config').put({ time: Date.now(), name: entry.files[entry.files.length - 1].name }, 'last');
+        });
+        tell();
+      } catch (err) {
+        problem = { why: err.why || 'server', message: err.message };
+        if (problem.why !== 'server') break; /* One bad entry must not hold up the rest. No signal stops everything. */
+      }
+    }
+    await setConfig('problem', problem);
+    tell();
+    return problem && problem.why;
+  }
+
+  /* The lock keeps the app and the background worker from sending the same thing twice. */
+  let sending = false;
+  async function upload() {
+    if (!RECEIVER) return 'off';
+    if (self.navigator.onLine === false) return 'net';
+    try {
+      return await navigator.locks.request('atlas46-upload', { ifAvailable: true }, async lock => {
+        if (!lock) return 'busy';
+        sending = true; tell();
+        try {
+          let why, more;
+          /* Go round again for anything saved while the last batch was going out. */
+          do { const before = (await status()).list.map(x => x.id); why = await sendAll(); more = (await status()).list.some(x => !before.includes(x.id)); } while (!why && more);
+          return why;
+        } finally { sending = false; tell(); }
+      });
+    } catch { return 'server'; }
+  }
+
+  async function status() {
+    const [list, link, last, problem] = await Promise.all([tx('entries', 'readonly', t => t.objectStore('entries').getAll()), getConfig('link'), getConfig('last'), getConfig('problem')]);
+    list.sort((a, b) => b.created - a.created);
+    return { waiting: list.length, list, tablet: link && link.tablet, last, problem, sending, on: !!RECEIVER };
+  }
+
+  /* Call once per page. Uploads on open, when Wi-Fi returns, when the app comes back into view, and every 30 seconds while anything waits. */
+  function start(onChange) {
+    if (onChange) { listeners.add(onChange); onChange(); }
+    const go = () => upload();
+    go();
+    addEventListener('online', go);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) go(); });
+    setInterval(async () => { if ((await status()).waiting) go(); }, 30000);
+  }
+  return { save, upload, setup, status, start };
+})();
+

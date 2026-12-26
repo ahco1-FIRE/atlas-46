@@ -50,6 +50,11 @@ async function checkNet() {
   finally { clearTimeout(t); probing = false; }
 }
 
+/* Moving to another ATLAS screen also hides this one. Do not swap versions in the middle of that. */
+let leaving = false;
+$('uploads').addEventListener('click', () => { leaving = true; });
+addEventListener('pageshow', () => { leaving = false; });
+
 if ('serviceWorker' in navigator) {
   const sw = navigator.serviceWorker;
   const hadController = !!sw.controller;
@@ -62,13 +67,13 @@ if ('serviceWorker' in navigator) {
     if (reg.periodicSync) reg.periodicSync.register('atlas46-update', { minInterval: 60 * 60 * 1000 }).catch(() => {});
     document.addEventListener('visibilitychange', () => {
       /* Swap to a new version only while the app is out of sight, never mid-use. */
-      if (document.hidden) { if (reg.waiting) reg.waiting.postMessage('ACTIVATE'); }
+      if (document.hidden) { if (reg.waiting && !leaving) reg.waiting.postMessage('ACTIVATE'); }
       else look();
     });
     /* If a new version finishes downloading while the app is already put away, use it then. */
     reg.addEventListener('updatefound', () => {
       const w = reg.installing;
-      if (w) w.addEventListener('statechange', () => { if (w.state === 'installed' && sw.controller && document.hidden) w.postMessage('ACTIVATE'); });
+      if (w) w.addEventListener('statechange', () => { if (w.state === 'installed' && sw.controller && document.hidden && !leaving) w.postMessage('ACTIVATE'); });
     });
     const worker = reg.installing;
     if (worker && !hadController) worker.addEventListener('statechange', () => {
@@ -82,3 +87,9 @@ checkSaved(); checkNet();
 addEventListener('online', checkNet); addEventListener('offline', checkNet);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkSaved(); checkNet(); } });
 setInterval(() => { if (!document.hidden) checkNet(); }, 30000);
+ATLAS.start(async () => {
+  try {
+    const s = await ATLAS.status();
+    set('uploads', s.waiting ? 'wait' : 'good', s.waiting + (s.on && !s.tablet ? ' (not linked yet)' : ''));
+  } catch { set('uploads', 'bad', 'Storage problem. Close and reopen.'); }
+});

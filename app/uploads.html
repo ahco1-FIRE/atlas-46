@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Uploads - ATLAS 46</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0f12">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="page">
+<main>
+  <header class="bar"><a class="back" href="./">Back</a><h2>Uploads</h2></header>
+  <section class="status" aria-live="polite">
+    <div class="row" id="wait" data-state="wait"><span class="label">Waiting to upload</span><span class="value">Checking</span></div>
+    <div class="row"><span class="label" id="detail"></span></div>
+  </section>
+  <form id="setup" hidden>
+    <h3>Link this tablet to the company Drive</h3>
+    <p>Do this once, on Wi-Fi.</p>
+    <label>Who this tablet is for<input id="tablet" maxlength="40" required autocomplete="off" placeholder="Example: Test Tablet"></label>
+    <label>Setup code<input id="code" required autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+    <button>Link this tablet</button>
+    <p class="msg" id="setupmsg" role="status"></p>
+  </form>
+  <form id="entry">
+    <h3>Test entry</h3>
+    <label>Your name<input id="by" maxlength="60" autocomplete="off"></label>
+    <label>Note<textarea id="text" rows="3"></textarea></label>
+    <label class="pick"><span id="picked">Add a photo</span><input id="photo" type="file" accept="image/*" multiple></label>
+    <button>Save on this tablet</button>
+    <p class="msg" id="savemsg" role="status"></p>
+  </form>
+  <section id="listbox" hidden><h3>Waiting on this tablet</h3><ul id="list"></ul></section>
+</main>
+<script src="sync.js"></script>
+<script src="uploads.js"></script>
+</body>
+</html>
