@@ -9,12 +9,15 @@ App: https://atlas46.ahco1.com  Install page: https://atlas46.ahco1.com/install
 | Folder | What it holds |
 | --- | --- |
 | `app/` | Everything the tablet downloads. GitHub Pages publishes this folder. |
+| `app/sync.js` | ATLAS Sync. Every app saves through `ATLAS.save()`. It uploads by itself and clears the tablet only after Drive confirms. |
+| `receiver/` | The Google Apps Script that files uploads into the company Drive. Pasted into script.google.com, not published by GitHub. |
 | `tools/build.mjs` | Run after any change. Lists and fingerprints each file the tablet stores. |
 | `tools/icons.py` | Redraws the icons. |
 | `tests/smoke.py` | Proves the app opens with the server off. Must pass before publishing. |
 | `tests/fleet.py` | Proves one publish updates several tablets, including one that was offline. Must also pass. |
+| `tests/sync.py` | Proves entries saved offline survive a crash and reach Drive once, byte for byte. Must also pass. |
 
-To release: change `VERSION`, run `node tools/build.mjs`, run `python3 tests/smoke.py`, commit, push to `main`.
+To release: change `VERSION`, run `node tools/build.mjs`, run all three tests, commit, push to `main`.
 Tablets check for a new version when opened, when Wi-Fi returns, and every 5 minutes while open. They switch when the app is put away or closed.
 
 Fonts: Barlow and Barlow Condensed, SIL Open Font License (`app/fonts/LICENSE.txt`).
