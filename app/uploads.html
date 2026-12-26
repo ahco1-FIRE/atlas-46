@@ -25,11 +25,15 @@
     <button>Link this tablet</button>
     <p class="msg" id="setupmsg" role="status"></p>
   </form>
-  <form id="entry">
+  <form id="entry" hidden>
     <h3>Test entry</h3>
     <label>Your name<input id="by" maxlength="60" autocomplete="off"></label>
     <label>Note<textarea id="text" rows="3"></textarea></label>
-    <label class="pick"><span id="picked">Add a photo</span><input id="photo" type="file" accept="image/*" multiple></label>
+    <div class="pair">
+      <label class="pick">Take a photo<input id="camera" type="file" accept="image/*" capture="environment"></label>
+      <label class="pick">Choose a photo<input id="photo" type="file" accept="image/*" multiple></label>
+    </div>
+    <p class="msg" id="picked" role="status" hidden></p>
     <button>Save on this tablet</button>
     <p class="msg" id="savemsg" role="status"></p>
   </form>

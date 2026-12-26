@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Report Prep - ATLAS 46</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0f12">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="page">
+<main id="all">
+  <header class="bar"><a class="back" href="./">Back</a><h2>Report Prep</h2></header>
+  <button class="big" id="new">New call</button>
+  <ul id="list"></ul>
+  <p id="none" hidden>No calls on this tablet yet.</p>
+</main>
+<main id="one" hidden>
+  <header class="bar"><a class="back" href="#">Done</a><h2>Report Prep</h2></header>
+  <p class="msg" id="state" role="status"></p>
+  <div class="pair">
+    <label class="pick go">Take a photo<input id="camera" type="file" accept="image/*" capture="environment"></label>
+    <button class="big" id="addnote">Add a note</button>
+    <label class="pick">Choose a photo<input id="photo" type="file" accept="image/*" multiple></label>
+    <button class="pick" id="addplace">Mark a location</button>
+  </div>
+  <section class="panel" id="labels" hidden>
+    <h3 id="labeltitle"></h3>
+    <label>Type a note about it<textarea id="phototext" rows="2"></textarea></label>
+    <div class="chips" id="chips"></div>
+    <button class="small" id="photogps">Add GPS position</button>
+    <p id="photofix" role="status" hidden></p>
+    <button class="small" id="labeldone">Close</button>
+  </section>
+  <form class="panel" id="noteform" hidden>
+    <label>Note<textarea id="note" rows="5"></textarea></label>
+    <p>To talk instead of type, tap the microphone on the keyboard.</p>
+    <button>Save note</button>
+  </form>
+  <form class="panel" id="placeform" hidden>
+    <h3>Mark this location</h3>
+    <p id="fix" role="status"></p>
+    <label>What is here?<input id="placename" maxlength="120" autocomplete="off" placeholder="Example: Hydrant, 12 Main St"></label>
+    <button>Save location</button>
+  </form>
+  <section id="quick">
+    <div id="types"></div>
+    <div id="quickasks"></div>
+  </section>
+  <section id="moreasks">
+    <h3>More, if you have time</h3>
+    <div id="crew"></div>
+    <div id="groups"></div>
+  </section>
+  <div class="pair">
+    <label>Case number<input id="number" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Add it later if needed"></label>
+    <label>Your name<input id="by" maxlength="60" autocomplete="off"></label>
+  </div>
+  <ol id="items"></ol>
+  <details class="group"><summary>Email this to me</summary><form id="mailform">
+    <label>Your company email<input id="to" type="email" autocomplete="off" placeholder="name@ahco1.com"></label>
+    <button>Email it</button>
+    <p class="msg" id="mailmsg" role="status"></p>
+  </form></details>
+</main>
+<script src="sync.js"></script>
+<script src="jspdf.js" defer></script>
+<script src="neris.js" defer></script>
+<script src="questions.js" defer></script>
+<script src="reports.js" defer></script>
+</body>
+</html>

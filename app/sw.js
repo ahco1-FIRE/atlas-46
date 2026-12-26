@@ -1,14 +1,14 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const FILES = [
  [
   "app.css",
-  "sha256-/1HcCIka46ZHAy8J+M+XNYLkgnyeyEjTK5OzlL1aRZw="
+  "sha256-Uq1FSo65cwnlxd5ahkb88JJhDAsZFtr5j7co+8Cd12M="
  ],
  [
   "app.js",
-  "sha256-Hk1X78b2UZ5pD2NY/7wlnWA5e/vN73vPsh3iuWyZ2+o="
+  "sha256-4rMCuKghHI7PtPRrRVC0DRPsCNDHey53u5ZUa1XJUSg="
  ],
  [
   "fonts/barlow-condensed-latin-600-normal.woff2",
@@ -44,27 +44,47 @@ const FILES = [
  ],
  [
   "./",
-  "sha256-/anII4pBoMnEVWWvRoUj8Wet59PBYPTitEpFP/R5k3o="
+  "sha256-8/zdGF8fp340Ph87XKxEncYyvh1UlcgVaNApnQ5yOkE="
+ ],
+ [
+  "jspdf.js",
+  "sha256-l8/xU8l2XyW1uvtpOPMyOfuY8yEXWeGqVv+aUYbIFkk="
  ],
  [
   "manifest.webmanifest",
   "sha256-+sie3qU9z3rOiqwMiDIK2XKFkfR6SsfKzcuHYDnjsBM="
  ],
  [
+  "neris.js",
+  "sha256-Yj6O6wttImhW+IyfZL17+qTH2MntRZNvAPoqmrjiTI4="
+ ],
+ [
+  "questions.js",
+  "sha256-IvaxhsNuqZbS143M+tkI4+XQ0W68ctAOK4FjmpHZY5s="
+ ],
+ [
+  "reports.html",
+  "sha256-U9XtnDDgurUk11QHzy42fDFmuv2pVsUHcRF5D2NxGAc="
+ ],
+ [
+  "reports.js",
+  "sha256-/6Ay+Q45en6mXEPAxnVvV+oMbTl+C2ZX08xBAODw+qA="
+ ],
+ [
   "sync.js",
-  "sha256-13JwRG7aCTc/i+eZyJeI9tv6aRpFXSuqcddBAi9NW2s="
+  "sha256-cQoisGyZeexH4FbGfzfMYiXRDK66Fup2e55FlR+899I="
  ],
  [
   "uploads.html",
-  "sha256-sUy0bS7SJlPjnciZzXTl3rj3PyMIbLQ010ZK41Aksa8="
+  "sha256-+cOTTYCnzsOqY8geKQhE8EGCYpKPl/rl+W1D9njk14M="
  ],
  [
   "uploads.js",
-  "sha256-hxZXoEP+vlyYYhNY+Sv3yX/GXfZ/5SSPTKOBamseiwA="
+  "sha256-Jk2nQ7PN16RGfdxCfu8AVh3Lv3wXhgeP3vcS6Q4LPdE="
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.1.0-8d40794c';
+const CACHE = PREFIX + '1.2.0-62717b53';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away
@@ -171,10 +191,22 @@ self.ATLAS = (() => {
     const note = `ATLAS 46: ${app}\r\nWritten: ${now.toLocaleString('en-US')}\r\nWritten by: ${by || 'not given'}\r\nPhotos: ${n}\r\nEntry number: ${id}\r\n\r\n${text}\r\n`;
     /* The note goes last, so a note in Drive means its photos are already there. */
     parts.push({ name: `${stem}.txt`, mime: 'text/plain', bytes: new TextEncoder().encode(note).buffer });
-    for (const p of parts) p.sha = await sha(p.bytes);
+    return queue({ id, app, by, title: text.slice(0, 80), files: parts });
+  }
+
+  /* Put files in the waiting list. Using the same id again replaces what is still waiting, so only the newest copy is sent.
+     folder: { id, name } files them in a folder of their own and keeps its name up to date. replace: true overwrites the file in Drive.
+     mail: an address to email that folder's report to. */
+  async function queue({ id, app, by = '', title = '', files = [], folder = null, replace = false, mail = '' }) {
+    const rev = crypto.randomUUID(), list = [];
+    for (let i = 0; i < files.length; i++) list.push({ key: `${id}/${rev}/${i}`, name: files[i].name, mime: files[i].mime, sha: await sha(files[i].bytes), sent: false });
     await tx(['entries', 'files'], 'readwrite', t => {
-      t.objectStore('entries').put({ id, app, by, created: now.getTime(), title: text.slice(0, 80), files: parts.map((p, i) => ({ key: `${id}/${i}`, name: p.name, mime: p.mime, sha: p.sha, sent: false })) });
-      parts.forEach((p, i) => t.objectStore('files').put({ key: `${id}/${i}`, bytes: p.bytes }));
+      const entries = t.objectStore('entries'), bytes = t.objectStore('files'), old = entries.get(id);
+      old.onsuccess = () => {
+        if (old.result) old.result.files.forEach(f => bytes.delete(f.key));
+        entries.put({ id, rev, app, by, title, created: Date.now(), folder, replace, mail, files: list });
+        list.forEach((f, i) => bytes.put({ key: f.key, bytes: files[i].bytes }));
+      };
     });
     tell();
     askAndroid();
@@ -215,26 +247,41 @@ self.ATLAS = (() => {
   async function sendAll() {
     const link = await getConfig('link');
     if (!link) return 'setup';
-    const list = (await tx('entries', 'readonly', t => t.objectStore('entries').getAll())).sort((a, b) => a.created - b.created);
+    const list = (await tx('entries', 'readonly', t => t.objectStore('entries').getAll())) .sort((a, b) => !!a.mail - !!b.mail || a.created - b.created); /* emails last, after the reports they carry */
     let problem = null;
+    const stuck = new Set(); /* If part of a report did not arrive, do not email that report yet. */
+    /* A newer copy may have been saved while this one was going out. Only touch the list if it is still the same copy. */
+    const ifSame = (entry, work) => tx(['entries', 'files', 'config'], 'readwrite', t => {
+      const now = t.objectStore('entries').get(entry.id);
+      now.onsuccess = () => { if (now.result && now.result.rev === entry.rev) work(t); };
+    });
     for (const entry of list) {
+      const place = entry.folder && entry.folder.id;
       try {
+        if (entry.mail) {
+          if (stuck.has(place)) continue;
+          await call({ do: 'mail', key: link.key, id: entry.id, folder: entry.folder, to: entry.mail });
+        }
+        let old = false;
         for (const f of entry.files) {
           if (f.sent) continue;
           const row = await tx('files', 'readonly', t => t.objectStore('files').get(f.key));
-          const a = await call({ do: 'put', key: link.key, id: entry.id, name: f.name, mime: f.mime, sha: f.sha, data: base64(row.bytes) });
+          if (!row) { old = true; break; } /* replaced by a newer copy, which goes out on the next round */
+          const a = await call({ do: 'put', key: link.key, id: entry.id, name: f.name, mime: f.mime, sha: f.sha, folder: entry.folder, replace: entry.replace, data: base64(row.bytes) });
           if (a.sha !== f.sha) throw Object.assign(new Error('The copy in Drive did not match. Trying again.'), { why: 'server' });
           f.sent = true;
-          await tx('entries', 'readwrite', t => { t.objectStore('entries').put(entry); });
+          await ifSame(entry, t => { t.objectStore('entries').put(entry); });
         }
-        await tx(['entries', 'files', 'config'], 'readwrite', t => {
+        if (old) continue;
+        await ifSame(entry, t => {
           t.objectStore('entries').delete(entry.id);
           entry.files.forEach(f => t.objectStore('files').delete(f.key));
-          t.objectStore('config').put({ time: Date.now(), name: entry.files[entry.files.length - 1].name }, 'last');
+          t.objectStore('config').put({ time: Date.now(), name: entry.title }, 'last');
         });
         tell();
       } catch (err) {
         problem = { why: err.why || 'server', message: err.message };
+        stuck.add(place);
         if (problem.why !== 'server') break; /* One bad entry must not hold up the rest. No signal stops everything. */
       }
     }
@@ -255,12 +302,30 @@ self.ATLAS = (() => {
         try {
           let why, more;
           /* Go round again for anything saved while the last batch was going out. */
-          do { const before = (await status()).list.map(x => x.id); why = await sendAll(); more = (await status()).list.some(x => !before.includes(x.id)); } while (!why && more);
+          do { const before = (await status()).list.map(x => x.rev); why = await sendAll(); more = (await status()).list.some(x => !before.includes(x.rev)); } while (!why && more);
+          if (!why) await getRoster();
           return why;
         } finally { sending = false; tell(); }
       });
     } catch { return 'server'; }
   }
+
+  /* The active member list. It comes only from the locked company Drive, only to a linked tablet, and is kept here for use with no internet.
+     It is never in the app's public files. A tablet that was turned off loses its copy the next time it asks. */
+  async function getRoster() {
+    const link = await getConfig('link'), tried = await getConfig('rosterTried');
+    if (!link || (tried && tried.key === link.key && Math.abs(Date.now() - tried.time) < 36e5)) return;
+    try {
+      const a = await call({ do: 'roster', key: link.key });
+      if (Array.isArray(a.list)) await setConfig('roster', a.list);
+    } catch (err) {
+      if (err.why === 'net') return; /* keep the copy we have and ask again next time */
+      if (err.why === 'key') await setConfig('roster', []);
+    }
+    await setConfig('rosterTried', { key: link.key, time: Date.now() });
+    tell();
+  }
+  const roster = async () => (await getConfig('roster')) || [];
 
   async function status() {
     const [list, link, last, problem] = await Promise.all([tx('entries', 'readonly', t => t.objectStore('entries').getAll()), getConfig('link'), getConfig('last'), getConfig('problem')]);
@@ -277,6 +342,6 @@ self.ATLAS = (() => {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) go(); });
     setInterval(async () => { if ((await status()).waiting) go(); }, 30000);
   }
-  return { save, upload, setup, status, start };
+  return { save, queue, upload, setup, status, start, roster };
 })();
 

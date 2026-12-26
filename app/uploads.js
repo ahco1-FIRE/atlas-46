@@ -26,17 +26,20 @@ async function show() {
 }
 
 /* What is typed is kept as it is typed, so leaving the page or a restart does not lose it. */
-for (const id of ['by', 'text']) { $(id).value = memory.get('atlas46-draft-' + id); $(id).addEventListener('input', () => memory.set('atlas46-draft-' + id, $(id).value)); }
-$('photo').addEventListener('change', () => { const n = $('photo').files.length; $('picked').textContent = n ? `${n} photo${n > 1 ? 's' : ''} added` : 'Add a photo'; });
+for (const id of ['by', 'text']) { $(id).value = memory.get('atlas46-draft-' + id); $(id).addEventListener('input', () => { memory.set('atlas46-draft-' + id, $(id).value); $('savemsg').textContent = ''; }); }
+/* Android's photo picker has no camera in it, so the camera gets its own button. Photos from both buttons add up. */
+let photos = [];
+function showPhotos() { const n = photos.length; $('picked').hidden = !n; $('picked').textContent = `${n} photo${n > 1 ? 's' : ''} added`; }
+for (const id of ['camera', 'photo']) $(id).addEventListener('change', () => { photos.push(...$(id).files); $(id).value = ''; $('savemsg').textContent = ''; showPhotos(); });
 
 $('entry').addEventListener('submit', async e => {
   e.preventDefault();
-  const b = $('entry').querySelector('button'), text = $('text').value.trim(), files = [...$('photo').files];
+  const b = $('entry').querySelector('button'), text = $('text').value.trim(), files = photos;
   if (!text && !files.length) { $('savemsg').textContent = 'Type a note or add a photo first.'; return; }
   b.disabled = true;
   try {
     await ATLAS.save({ app: 'Test', by: $('by').value.trim(), text, files });
-    $('text').value = ''; $('photo').value = ''; memory.set('atlas46-draft-text', ''); $('picked').textContent = 'Add a photo';
+    $('text').value = ''; photos = []; showPhotos(); memory.set('atlas46-draft-text', '');
     $('savemsg').textContent = 'Saved on this tablet at ' + new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
   } catch (err) { $('savemsg').textContent = 'NOT saved. ' + err.message; }
   b.disabled = false;
@@ -49,3 +52,6 @@ $('setup').addEventListener('submit', async e => {
   b.disabled = false;
 });
 ATLAS.start(show);
+/* The test form is only for checking a tablet: uploads.html#test */
+const testing = () => { $('entry').hidden = location.hash !== '#test'; };
+testing(); addEventListener('hashchange', testing);

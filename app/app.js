@@ -52,7 +52,7 @@ async function checkNet() {
 
 /* Moving to another ATLAS screen also hides this one. Do not swap versions in the middle of that. */
 let leaving = false;
-$('uploads').addEventListener('click', () => { leaving = true; });
+for (const id of ['uploads', 'reports']) $(id).addEventListener('click', () => { leaving = true; });
 addEventListener('pageshow', () => { leaving = false; });
 
 if ('serviceWorker' in navigator) {
