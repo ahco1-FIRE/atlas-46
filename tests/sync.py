@@ -10,7 +10,10 @@ def google(port=0):
     global g;g=subprocess.Popen(['node',root+'/tests/fake-google.mjs',str(port)],stdout=subprocess.PIPE,text=True);return int(g.stdout.readline())
 gp=google();G=f'http://127.0.0.1:{gp}'
 op=urllib.request.build_opener(urllib.request.ProxyHandler({}));get=lambda p:op.open(G+p,data=b'').read()
-peek=lambda:json.loads(get('/peek'));mode=lambda m:get('/mode/'+m)
+cards=lambda:[f for f in json.loads(get('/peek'))['files'] if f['name'].startswith('Tablet profile')]
+def peek(): # the card each tablet files about itself is checked on its own at the end
+    a=json.loads(get('/peek'));a['files']=[f for f in a['files'] if not f['name'].startswith('Tablet profile')];return a
+mode=lambda m:get('/mode/'+m)
 shutil.copytree(root,t+'/src',ignore=shutil.ignore_patterns('.git'));js=t+'/src/app/sync.js';s=open(js).read()
 s,n=re.subn(r"const RECEIVER = '.*?';",f"const RECEIVER = '{G}/exec';",s);assert n==1;s=s.replace("30000);\n  }","3000);\n  }");open(js,'w').write(s)
 subprocess.run(['node',t+'/src/tools/build.mjs'],check=True,capture_output=True)
@@ -87,6 +90,7 @@ with sync_playwright() as p:
     link(pg,'Test Tablet');v=count(pg,0);check('linking it again sends what was waiting',v=='0' and len(notes())==9,v)
     for n,w,h in [('portrait',667,1016),('landscape',1016,667),('phone',360,740)]:
         pg.set_viewport_size({'width':w,'height':h});o=pg.evaluate('document.documentElement.scrollWidth-innerWidth');check('uploads page fits '+n,o<=0,o)
+    pg.wait_for_timeout(1500);v=[(f['folder'],f['name']) for f in cards()];ids={n for _,n in v};check('one profile card per tablet, not one per upload, and the two tablets have different IDs',len(v)==2 and len(ids)==2 and {d for d,_ in v}=={'Test Tablet','Safety Officer'},v)
     c.set_offline(True)
     pg.goto(url);v=count(pg,0,5,'#uploads .value');check('home opens offline with the count',v=='0',v)
     if shots: pg.set_viewport_size({'width':667,'height':1016});pg.wait_for_timeout(500);pg.screenshot(path=shots+'/home.png')
