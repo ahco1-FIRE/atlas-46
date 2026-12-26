@@ -23,7 +23,7 @@ srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(H,director
 url=f'http://127.0.0.1:{srv.server_address[1]}/'
 png=open(root+'/app/icons/icon-512.png','rb').read()
 errs=[]
-def opened(p,prof,offline,page='uploads.html'):
+def opened(p,prof,offline,page='uploads.html#test'):
     c=p.chromium.launch_persistent_context(f'{t}/{prof}',viewport={'width':800,'height':1280},args=['--remote-debugging-port=0']);c.set_offline(offline)
     pg=c.new_page();pg.on('pageerror',lambda e:errs.append(str(e)));pg.goto(url+page);return c,pg
 def count(pg,want,sec=12,sel='#wait .value'):
@@ -33,6 +33,7 @@ def count(pg,want,sec=12,sel='#wait .value'):
         pg.wait_for_timeout(200)
     return v
 def saveone(pg,txt,photo=False):
+    pg.evaluate('location.hash="test"');pg.wait_for_selector('#entry:not([hidden])')
     pg.fill('#by','Lt. Test');pg.fill('#text',txt)
     if photo: pg.set_input_files('#photo',root+'/app/icons/icon-512.png')
     pg.click('#entry button');pg.wait_for_function('document.querySelector("#savemsg").textContent.startsWith("Saved")&&document.querySelector("#text").value===""')
@@ -66,6 +67,9 @@ with sync_playwright() as p:
     mode('slow')
     for i in range(3): saveone(pg,f'quick {i}')
     v=count(pg,0,30);n=len(notes());check('saving while another is uploading: all arrive once',v=='0' and n==4,f'count {v}, notes {n}');mode('ok')
+    cam=pg.get_attribute('#camera','capture');pg.fill('#text','two photos');v=pg.inner_text('#savemsg');check('old Saved message clears when a new note is started',v=='',repr(v));pg.set_input_files('#camera',root+'/app/icons/icon-192.png');pg.set_input_files('#photo',root+'/app/icons/icon-512.png');v=pg.inner_text('#picked');before=len(peek()['files'])
+    if shots: pg.screenshot(path=shots+'/two-photos.png',full_page=True)
+    pg.click('#entry button');pg.wait_for_function('document.querySelector("#text").value===""');count(pg,0);n=len(peek()['files'])-before;check('camera button asks for the back camera; a camera photo and a chosen photo both arrive',cam=='environment' and v=='2 photos added' and n==3,f'{cam}, {v}, {n} files arrived')
     # one page closed, background worker finishes
     c.set_offline(True);saveone(pg,'closed app entry');n0=len(notes());pg.goto('about:blank');c.set_offline(False)
     cdp=c.new_cdp_session(pg);regs=[];cdp.on('ServiceWorker.workerRegistrationUpdated',lambda e:regs.extend(e['registrations']));cdp.send('ServiceWorker.enable');pg.wait_for_timeout(500)
@@ -74,13 +78,13 @@ with sync_playwright() as p:
         if len(notes())>n0: break
         pg.wait_for_timeout(200)
     check('app closed: the background worker uploads by itself when Android wakes it',len(notes())==n0+1,f'notes {n0} then {len(notes())}')
-    pg.goto(url+'uploads.html');c.set_offline(True);saveone(pg,'two screens entry')
+    pg.goto(url+'uploads.html#test');c.set_offline(True);saveone(pg,'two screens entry')
     # two screens open together
-    c2pg=c.new_page();c2pg.goto(url+'uploads.html');c.set_offline(False);v=count(pg,0);pg.wait_for_timeout(1000);n=len(notes());check('two screens open: still sent only once',v=='0' and n==6,f'count {v}, notes {n}');c2pg.close()
+    c2pg=c.new_page();c2pg.goto(url+'uploads.html#test');c.set_offline(False);v=count(pg,0);pg.wait_for_timeout(1000);n=len(notes());check('two screens open: still sent only once',v=='0' and n==7,f'count {v}, notes {n}');c2pg.close()
     # second tablet for a different position
     d,pd=opened(p,'B',False,'');pd.wait_for_selector('#saved[data-state=good]');pd.click('#uploads');saveone(pd,'before linking');v=count(pd,1);check('unlinked tablet still saves',v=='1',v);link(pd,'Safety Officer');v=count(pd,0);fo=sorted({x['folder'] for x in notes()});check('each tablet files into its own folder',v=='0' and fo==['Safety Officer','Test Tablet'],fo);d.close()
-    get('/block');saveone(pg,'after block');pg.wait_for_selector('#setup:not([hidden])');v=pg.inner_text('#wait .value');check('blocked tablet cannot upload, and loses nothing',v=='1' and len(notes())==7,v+', '+pg.inner_text('#detail'))
-    link(pg,'Test Tablet');v=count(pg,0);check('linking it again sends what was waiting',v=='0' and len(notes())==8,v)
+    get('/block');saveone(pg,'after block');pg.wait_for_selector('#setup:not([hidden])');v=pg.inner_text('#wait .value');check('blocked tablet cannot upload, and loses nothing',v=='1' and len(notes())==8,v+', '+pg.inner_text('#detail'))
+    link(pg,'Test Tablet');v=count(pg,0);check('linking it again sends what was waiting',v=='0' and len(notes())==9,v)
     for n,w,h in [('portrait',667,1016),('landscape',1016,667),('phone',360,740)]:
         pg.set_viewport_size({'width':w,'height':h});o=pg.evaluate('document.documentElement.scrollWidth-innerWidth');check('uploads page fits '+n,o<=0,o)
     c.set_offline(True)
