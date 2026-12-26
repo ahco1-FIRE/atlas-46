@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 const root = new URL('../app/', import.meta.url).pathname;
-const skip = new Set(['sw.js', 'ping.txt', '.nojekyll', 'fonts/LICENSE.txt', 'install.html', 'install.js', 'install-qr.svg']);
+const skip = new Set(['sw.js', 'ping.txt', '.nojekyll', 'fonts/LICENSE.txt', 'fonts/JSPDF-LICENSE.txt', 'install.html', 'install.js', 'install-qr.svg']);
 const list = readdirSync(root, { recursive: true, withFileTypes: true }).filter(d => d.isFile())
   .map(d => (d.parentPath + '/' + d.name).replace(/\/+/g, '/').slice(root.length)).filter(p => !skip.has(p)).sort();
 const files = list.map(p => [p === 'index.html' ? './' : p, 'sha256-' + createHash('sha256').update(readFileSync(root + p)).digest('base64')]);
