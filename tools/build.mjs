@@ -9,5 +9,6 @@ const files = list.map(p => [p === 'index.html' ? './' : p, 'sha256-' + createHa
 const version = readFileSync(new URL('../VERSION', import.meta.url), 'utf8').trim();
 const stamp = version + '-' + createHash('sha256').update(JSON.stringify(files)).digest('hex').slice(0, 8);
 writeFileSync(root + 'sw.js', readFileSync(new URL('./sw.template.js', import.meta.url), 'utf8')
-  .replace('__VERSION__', version).replace('__STAMP__', stamp).replace('__FILES__', () => JSON.stringify(files, null, 1)));
+  .replace('__VERSION__', version).replace('__STAMP__', stamp).replace('__FILES__', () => JSON.stringify(files, null, 1))
+  .replace('__ENGINE__', () => readFileSync(root + 'sync.js', 'utf8').replace("'use strict';\n", '')));
 console.log(`Built ${stamp}: ${files.length} files stored on each tablet`);

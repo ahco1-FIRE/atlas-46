@@ -41,3 +41,12 @@ self.addEventListener('message', e => {
 });
 
 self.addEventListener('periodicsync', e => { if (e.tag === 'atlas46-update') e.waitUntil(self.registration.update().catch(() => {})); });
+
+/* Upload in the background when the connection returns, even with the app closed (Android only).
+   Failing on purpose tells Android to try again later. */
+self.addEventListener('sync', e => {
+  if (e.tag === 'atlas46-upload') e.waitUntil(ATLAS.upload().then(why => { if (why === 'net' || why === 'server') throw new Error(why); }));
+});
+
+/* ---- app/sync.js, copied in by the build ---- */
+__ENGINE__
