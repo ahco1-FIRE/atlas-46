@@ -93,3 +93,15 @@ ATLAS.start(async () => {
     set('uploads', s.waiting ? 'wait' : 'good', s.waiting + (s.on && !s.tablet ? ' (not linked yet)' : ''));
   } catch { set('uploads', 'bad', 'Storage problem. Close and reopen.'); }
 });
+
+/* A report that was cut off before it joined the upload line (dead battery, app swiped away) is finished from here, so nobody has to open Report Prep again.
+   Report Prep does the work, out of sight. Looking never creates or changes anything. */
+(() => {
+  const q = indexedDB.open('atlas46-reports', 1);
+  q.onupgradeneeded = () => q.transaction.abort(); /* no reports have ever been made here */
+  q.onerror = e => e.preventDefault();
+  q.onsuccess = () => {
+    const d = q.result, all = d.transaction('reports').objectStore('reports').getAll();
+    all.onsuccess = () => { d.close(); if (!all.result.some(r => r.dirty)) return; const f = document.createElement('iframe'); f.src = 'reports.html'; f.hidden = true; document.body.append(f); setTimeout(() => f.remove(), 60000); };
+  };
+})();

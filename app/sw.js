@@ -1,14 +1,14 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.5.1';
+const VERSION = '1.5.2';
 const FILES = [
  [
   "app.css",
-  "sha256-sAlL/j1jSxEBmTzAQbQLqZI63tYjkinKaWLrIgnzNbQ="
+  "sha256-tq57TfSKJ5ybMWdCrxyGhjIk1NEYsUGkumoKAB27i1g="
  ],
  [
   "app.js",
-  "sha256-4rMCuKghHI7PtPRrRVC0DRPsCNDHey53u5ZUa1XJUSg="
+  "sha256-Gq16oL7KPY11g9phg8vVOUEvcZaUR92m8gBwsYFCmDg="
  ],
  [
   "fonts/barlow-condensed-latin-600-normal.woff2",
@@ -64,11 +64,11 @@ const FILES = [
  ],
  [
   "reports.html",
-  "sha256-rP5Mhx+yHUoLda9IvPX2ukCMdMGcQg/vzencziqrxLw="
+  "sha256-+g4fFh28zzTNwWbwws5v+PEfYTONDZbUJKliqwMcx3w="
  ],
  [
   "reports.js",
-  "sha256-rT9KBVDq0tb60qkAPLuZohlIxpj/fIyore2hEGAdJqI="
+  "sha256-CsK+ZcLXcgZxPr0T2wkz+HTYbKx7sBNLEYnwo/6wx40="
  ],
  [
   "sync.js",
@@ -76,7 +76,7 @@ const FILES = [
  ],
  [
   "uploads.html",
-  "sha256-56YHYvmCZeC34iV0OQW/M6UWBolJHoVWz8dlrl+mv2U="
+  "sha256-kwQpAp/ZXscR48som7OQ90/lWuF7GpI/9wBxgCmGldw="
  ],
  [
   "uploads.js",
@@ -84,7 +84,7 @@ const FILES = [
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.5.1-98a1c7e2';
+const CACHE = PREFIX + '1.5.2-9cde0e90';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away

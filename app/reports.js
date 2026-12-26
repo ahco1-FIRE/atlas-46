@@ -633,6 +633,18 @@ $('mailform').onsubmit = async e => {
   say(`Set to send to ${names}. It goes out by itself on Wi-Fi.`);
 };
 
+/* Home, from anywhere. The page is about to close, so everything typed is saved and the finished report joins the upload line first. */
+let going = false;
+for (const h of document.querySelectorAll('.home')) h.onclick = async e => {
+  e.preventDefault(); if (going) return; going = true; const slow = setTimeout(() => { h.lastChild.textContent = 'Saving'; }, 300);
+  try {
+    await saveOpenNote(); await saveAnswers(); await savePhotoText(); stopSearches(); clearTimeout(timer);
+    if (report && !hasAny(report) && !report.sent) await db('reports', 'readwrite', s => s.delete(report.id));
+    await Promise.race([finishAll(), new Promise(ok => setTimeout(ok, 15000))]);
+  } catch { /* what was saved stays saved, and the home screen finishes the rest */ }
+  clearTimeout(slow); location.href = './';
+};
+addEventListener('pageshow', () => { going = false; for (const h of document.querySelectorAll('.home')) h.lastChild.textContent = 'Home'; });
 addEventListener('hashchange', route);
 document.addEventListener('visibilitychange', async () => { if (document.hidden) { clearTimeout(typing); if (report && !$('noteform').hidden) await writeNote(false); await savePhotoText(); await saveAnswers(); finishAll(); } });
 route().then(tidy).then(state);
