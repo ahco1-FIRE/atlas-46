@@ -16,7 +16,7 @@ const root = new Item('ATLAS 46 uploads'); items.delete(root.id); root.id = /UPL
 const byId = id => { if (!items.has(id)) throw new Error('not found'); return items.get(id) };
 const ctx = vm.createContext({ console: { log() {}, error: e => console.error(e) }, DriveApp: { getFolderById: byId, getFileById: byId },
   PropertiesService: { getScriptProperties: () => ({ getProperty: k => props.get(k) ?? null, setProperty: (k, v) => props.set(k, v) }) },
-  Drive: { Files: { update: (_, id, b) => { byId(id).bytes = Buffer.from(b.bytes.map(x => x & 255)); } } }, CacheService: { getScriptCache: () => ({ get: k => cache.get(k), put: (k, v) => cache.set(k, v) }) }, MailApp: { sendEmail: m => mails.push({ to: m.to, subject: m.subject, body: m.body, attached: m.attachments.map(a => a.mimeName) }) },
+  Drive: { Files: { update: (_, id, b) => { byId(id).bytes = Buffer.from(b.bytes.map(x => x & 255)); } } }, CacheService: { getScriptCache: () => ({ get: k => cache.get(k), put: (k, v) => cache.set(k, v) }) }, MailApp: { sendEmail: m => mails.push({ to: m.to, subject: m.subject, body: m.body, reply: m.replyTo || '', attached: m.attachments.map(a => a.mimeName) }) },
   LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
   ContentService: { MimeType: { JSON: 1 }, createTextOutput: t => ({ t, setMimeType() { return this } }) },
   Utilities: { DigestAlgorithm: { SHA_256: 1 }, sleep() {}, getUuid: randomUUID, base64Decode: s => signed(Buffer.from(s, 'base64')), newBlob: (bytes, mime, name) => ({ bytes, mime, name }),
