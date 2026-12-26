@@ -111,18 +111,18 @@ function put(q) {
 }
 
 /* The active member list, sent only to linked tablets. It is a Google Sheet named "ATLAS 46 active members" at the top of the uploads drive:
-   row 1 is headings, column A is the line number, column B is the name. Nothing else on the sheet is ever sent. */
+   row 1 is headings, column A is the line number, B is the name, C is the company email, D says Yes for a line officer. Nothing else on the sheet is ever sent. */
 function roster(q) {
   if (!tabletFor(q)) return { ok: false, why: 'key', message: 'This tablet is not allowed to upload.' };
-  const list = members();
+  const list = members(q.mail === true);
   return list ? { ok: true, list: list } : { ok: false, why: 'server', message: 'There is no member list yet.' };
 }
-function members() {
+function members(mail) {
   const found = DriveApp.getFolderById(UPLOADS).getFilesByName('ATLAS 46 active members');
   while (found.hasNext()) {
     const f = found.next(); if (f.isTrashed()) continue;
-    const rows = Sheets.Spreadsheets.Values.get(f.getId(), 'A2:B300').values || [];
-    return rows.map(r => [r[0], r[1]].map(x => String(x == null ? '' : x).trim().slice(0, 60))).filter(r => r[1]);
+    const rows = Sheets.Spreadsheets.Values.get(f.getId(), 'A2:D300').values || [];
+    return rows.map(r => (mail ? [r[0], r[1], r[2], r[3]] : [r[0], r[1]]).map(x => String(x == null ? '' : x).trim().slice(0, 60))).filter(r => r[1]);
   }
   return null;
 }
@@ -131,7 +131,7 @@ function members() {
 function check() {
   const test = (what, work) => { try { console.log('OK    ' + what + ': ' + work()); } catch (err) { console.log('FAIL  ' + what + ': ' + err.message); } };
   const one = found => found.hasNext() ? found.next() : null;
-  test('Member list', () => members().length + ' names');
+  test('Member list', () => { const l = members(true); return l.length + ' names, ' + l.filter(r => isMail(r[2])).length + ' with email, ' + l.filter(r => /^y/i.test(r[3])).length + ' officers'; });
   test('Emails left today', () => MailApp.getRemainingDailyQuota());
   const top = folderFor('ATLAS self test');
   let folder = null, file = null;
@@ -146,19 +146,24 @@ function check() {
   });
 }
 
-/* An officer tapped "Email this report to me". Sends that report only, and only to a company address. */
+const isMail = s => { const t = String(s || '').trim().toLowerCase(); return t.endsWith(COMPANY) && /^[a-z0-9._+-]+$/.test(t.slice(0, -COMPANY.length)); };
+
+/* An officer sent a report to another officer or to themselves. Sends that report only, and only to a company address. */
 function mail(q) {
   const tablet = tabletFor(q);
   if (!tablet) return { ok: false, why: 'key', message: 'This tablet is not allowed to upload.' };
   const to = String(q.to || '').trim().toLowerCase();
-  if (!to.endsWith(COMPANY) || !/^[a-z0-9._+-]+$/.test(to.slice(0, -COMPANY.length)) || !isId(q.id) || !q.folder || !isId(q.folder.id)) return { ok: false, why: 'server', message: 'The email address is not a company address.' };
+  if (!isMail(to) || !isId(q.id) || !q.folder || !isId(q.folder.id)) return { ok: false, why: 'server', message: 'The email address is not a company address.' };
   const sent = CacheService.getScriptCache();
   if (sent.get('mail ' + q.id)) return { ok: true, again: true };
   const folder = reportFolder(tablet, q.folder), found = folder.getFilesByName('Report.pdf');
   if (!found.hasNext()) return { ok: false, why: 'server', message: 'The report has not reached Drive yet.' };
   const pdf = found.next().getBlob().setName(folder.getName() + '.pdf'), fits = pdf.getBytes().length < 20 * 1024 * 1024;
-  MailApp.sendEmail({ to: to, name: 'ATLAS 46', subject: 'ATLAS 46 report: ' + folder.getName(), attachments: fits ? [pdf] : [],
-    body: (fits ? 'The report is attached.' : 'The report is too large to attach.') + '\r\n\r\nFull-size photos are in the company Drive:\r\n' + folder.getUrl() + '\r\n' });
+  const mail = { to: to, name: 'ATLAS 46', subject: 'ATLAS 46 report: ' + folder.getName(), attachments: fits ? [pdf] : [],
+    body: (fits ? 'The report is attached.' : 'The report is too large to attach.') + '\r\n\r\nOfficer in charge of report: ' + (clean(q.by, 60) || 'not given') +
+      '\r\n\r\nThese are working notes for the RMS report. They are not the official report.\r\n\r\nFull-size photos are in the company Drive, for those with access:\r\n' + folder.getUrl() + '\r\n' };
+  if (isMail(q.reply)) mail.replyTo = String(q.reply).trim().toLowerCase();
+  MailApp.sendEmail(mail);
   sent.put('mail ' + q.id, '1', 21600);
   return { ok: true };
 }
