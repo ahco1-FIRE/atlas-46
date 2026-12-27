@@ -36,6 +36,7 @@ function doPost(e) {
     if (q.do === 'log') return reply(log(q));
     if (q.do === 'rename') return reply(rename(q));
     if (q.do === 'roster') return reply(roster(q));
+    if (q.do === 'pin') return reply(pin(q));
     if (q.do === 'plans' || q.do === 'plan') return reply(plans(q));
     return reply({ ok: false, why: 'server', message: 'Unknown request.' });
   } catch (err) {
@@ -139,12 +140,61 @@ function plans(q) {
   if (!tabletFor(q)) return { ok: false, why: 'key', message: 'This tablet is not allowed to see preplans.' };
   const live = found => { while (found.hasNext()) { const f = found.next(); if (!f.isTrashed()) return f; } return null; };
   const folder = live(DriveApp.getFolderById(UPLOADS).getFoldersByName('ATLAS 46 preplans')), list = folder && live(folder.getFilesByName('manifest.json'));
-  if (!list) return { ok: true, files: [] };
+  if (!list) return { ok: true, files: [], pins: pinList() };
   const files = JSON.parse(list.getBlob().getDataAsString()).files;
-  if (q.do === 'plans') return { ok: true, files: files };
+  if (q.do === 'plans') return { ok: true, files: files, pins: pinList() };
   const want = files.filter(f => f.name === q.name)[0], file = want && live(folder.getFilesByName(want.name));
   if (!file) return { ok: false, why: 'server', message: 'That preplan file is not in Drive.' };
   return { ok: true, name: want.name, data: Utilities.base64Encode(file.getBlob().getBytes()) };
+}
+/* Pins officers add with a tablet. Each one is a line in a sheet. A person can set Status to Checked or Remove, and every tablet follows. Nothing is ever deleted by the tablets. */
+const PINS = 'ATLAS 46 map additions', PIN_HEADS = ['Status', 'Date', 'What', 'Note', 'Address', 'Near', 'Flow', 'Added by', 'Tablet', 'Photo', 'Map link', 'Latitude', 'Longitude', 'Position', 'Pin ID'];
+const PIN_KINDS = ['Hydrant', 'Fill site', 'Helicopter Landing Zone', 'Knox Box', 'FDC', 'Fire Alarm Control Panel', 'Gas Shutoff Valve', 'Floor and Roof Truss Construction', 'Solar Panel', 'Hazard', 'Locked Access Point', 'Something else'];
+function pinSheet(make) {
+  const p = PropertiesService.getScriptProperties(), known = p.getProperty('PIN_SHEET');
+  if (known) try { if (!DriveApp.getFileById(known).isTrashed()) return known; } catch (err) { /* looked for again below */ }
+  const found = DriveApp.getFolderById(UPLOADS).getFilesByName(PINS); let id = null;
+  while (found.hasNext() && !id) { const f = found.next(); if (!f.isTrashed()) id = f.getId(); }
+  if (!id && !make) return null;
+  if (!id) {
+    id = Drive.Files.create({ name: PINS, mimeType: 'application/vnd.google-apps.spreadsheet', parents: [UPLOADS] }, null, { supportsAllDrives: true }).id;
+    const tab = tabOf(id).sheetId, all = { sheetId: tab, startColumnIndex: 0, endColumnIndex: PIN_HEADS.length }, wide = [110, 100, 190, 300, 240, 260, 190, 160, 120, 260, 260, 100, 100, 200, 110];
+    Sheets.Spreadsheets.Values.update({ values: [PIN_HEADS] }, id, tabName(id) + 'A1:' + A1(PIN_HEADS.length - 1) + '1', { valueInputOption: 'RAW' });
+    Sheets.Spreadsheets.batchUpdate({ requests: [
+      { updateSheetProperties: { properties: { sheetId: tab, gridProperties: { frozenRowCount: 1 } }, fields: 'gridProperties.frozenRowCount' } },
+      { repeatCell: { range: all, cell: { userEnteredFormat: { wrapStrategy: 'WRAP', verticalAlignment: 'MIDDLE', textFormat: { fontFamily: 'Arial', fontSize: 10 } } }, fields: 'userEnteredFormat(wrapStrategy,verticalAlignment,textFormat)' } },
+      { repeatCell: { range: { sheetId: tab, startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: PIN_HEADS.length }, cell: { userEnteredFormat: { backgroundColor: { red: .7, green: .07, blue: .1 }, textFormat: { fontFamily: 'Arial', fontSize: 10, bold: true, foregroundColor: { red: 1, green: 1, blue: 1 } } } }, fields: 'userEnteredFormat(backgroundColor,textFormat)' } },
+      { setDataValidation: { range: { sheetId: tab, startRowIndex: 1, startColumnIndex: 0, endColumnIndex: 1 }, rule: { condition: { type: 'ONE_OF_LIST', values: [{ userEnteredValue: 'Checked' }, { userEnteredValue: 'Remove' }] }, showCustomUi: true, strict: false } } },
+    ].concat(wide.map((w, n) => ({ updateDimensionProperties: { range: { sheetId: tab, dimension: 'COLUMNS', startIndex: n, endIndex: n + 1 }, properties: { pixelSize: w }, fields: 'pixelSize' } }))) }, id);
+  }
+  p.setProperty('PIN_SHEET', id); return id;
+}
+function readPins(id) {
+  const all = Sheets.Spreadsheets.Values.get(id, tabName(id) + 'A1:AZ6000', { valueRenderOption: 'UNFORMATTED_VALUE' }).values || [], top = all[0] || [], at = {};
+  top.forEach((h, n) => { if (h && !(h in at)) at[h] = n; }); const lost = PIN_HEADS.filter(h => !(h in at)); if (lost.length) throw new Error('The map additions sheet is missing the column ' + lost.join(', '));
+  return { at: at, next: all.length + 1, rows: all.slice(1).map((r, n) => { const o = { row: n + 2 }; PIN_HEADS.forEach(h => { o[h] = r[at[h]] == null ? '' : r[at[h]]; }); return o; }).filter(o => o['Pin ID']) };
+}
+function pinList() {
+  try {
+    const id = pinSheet(false); if (!id) return [];
+    return readPins(id).rows.map(r => /^remove/i.test(r['Status']) ? { id: r['Pin ID'], gone: true } : { id: r['Pin ID'], checked: /^checked/i.test(r['Status']), date: String(r['Date']), kind: r['What'], note: String(r['Note']), address: String(r['Address']), near: String(r['Near']), flow: String(r['Flow']), by: String(r['Added by']), tablet: String(r['Tablet']), lat: Number(r['Latitude']), lng: Number(r['Longitude']) }).filter(p => p.gone || (PIN_KINDS.indexOf(p.kind) >= 0 && p.lat && p.lng));
+  } catch (err) { console.error(err); return null; } /* the tablet keeps the pins it has */
+}
+function pin(q) {
+  const tablet = tabletFor(q), w = q.pin || {}; if (!tablet) return { ok: false, why: 'key', message: 'This tablet is not allowed to add to the map.' };
+  if (!isId(q.id) || (!w.gone && (PIN_KINDS.indexOf(w.kind) < 0 || !(w.lat > 38 && w.lat < 42) || !(w.lng > -76 && w.lng < -73)))) return { ok: false, why: 'server', message: 'The pin was not complete.' };
+  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    const id = pinSheet(!w.gone); if (!id) return { ok: true };
+    const book = readPins(id), had = book.rows.filter(r => r['Pin ID'] === q.id)[0], tab = tabName(id), cell = h => tab + A1(book.at[h]);
+    if (w.gone) { if (had && String(had['Tablet']) === tablet.getName()) Sheets.Spreadsheets.Values.update({ values: [['Remove']] }, id, cell('Status') + had.row, { valueInputOption: 'RAW' }); return { ok: true }; }
+    if (had) return { ok: true, again: true };
+    const size = (tabOf(id).gridProperties || { rowCount: 1e9 }).rowCount; if (book.next > size) Sheets.Spreadsheets.batchUpdate({ requests: [{ appendDimension: { sheetId: tabOf(id).sheetId, dimension: 'ROWS', length: 500 } }] }, id);
+    const photo = w.photo ? tablet.getFilesByName(clean(w.photo, 150)) : null;
+    const v = { 'Status': '', 'Date': words(w.date, 10), 'What': w.kind, 'Note': words(w.note, 300), 'Address': words(w.address, 120), 'Near': words(w.near, 160), 'Flow': words(w.flow, 60), 'Added by': words(w.by, 60), 'Tablet': tablet.getName(), 'Photo': photo && photo.hasNext() ? photo.next().getUrl() : '', 'Map link': 'https://www.google.com/maps?q=' + Number(w.lat) + ',' + Number(w.lng), 'Latitude': Number(w.lat), 'Longitude': Number(w.lng), 'Position': words(w.how, 80), 'Pin ID': q.id };
+    Sheets.Spreadsheets.Values.batchUpdate({ valueInputOption: 'RAW', data: PIN_HEADS.map(h => ({ range: cell(h) + book.next, values: [[v[h]]] })) }, id);
+    return { ok: true };
+  } finally { lock.releaseLock(); }
 }
 function members(mail) {
   const found = DriveApp.getFolderById(UPLOADS).getFilesByName('ATLAS 46 active members');
@@ -348,6 +398,7 @@ function check() {
     const now = readLog(id); checks(id, now); return now.rows.length + ' reports, ' + HEADS.length + ' columns found';
   });
   test('Preplans', () => { const f = one(DriveApp.getFolderById(UPLOADS).getFoldersByName('ATLAS 46 preplans')), m = f && one(f.getFilesByName('manifest.json')); if (!m) return 'none in Drive yet'; const l = JSON.parse(m.getBlob().getDataAsString()), gone = l.files.filter(x => !f.getFilesByName(x.name).hasNext()); if (gone.length) throw new Error(gone.length + ' files on the list are missing: ' + gone[0].name); return l.files.length + ' files, made ' + l.made; });
+  test('Map additions', () => { const l = readPins(pinSheet(true)).rows, n = l.filter(r => !r['Status']).length; return l.length + ' pins, ' + n + ' waiting to be checked'; });
   test('Allowed to delete', () => { const f = top.createFolder('Delete test'); f.setTrashed(true); if (!DriveApp.getFolderById(f.getId()).isTrashed()) throw new Error('still there'); return 'yes, a throwaway folder went to the Trash'; });
   test('Deleting expired reports', () => PropertiesService.getScriptProperties().getProperty('DELETE_EXPIRED') === 'yes' ? 'ON' : 'off, they are only marked');
 }
