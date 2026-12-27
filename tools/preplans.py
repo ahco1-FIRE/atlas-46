@@ -179,6 +179,18 @@ if foot:
         k=tree.nearest(Point(x,y))
         if foot[k][0].buffer(0).distance(Point(x,y))<21: P['a'][j]=foot[k][1]
 rings=lambda g:[steps(q) for q in g['rings'] if len(q)>3]
+# Which addresses are on public water? Where they are and we have no hydrant close by, the map is missing one. Care homes and other tiny systems do not count: they rarely have hydrants.
+P['w']=[-1]*len(P['n']);systems=[]
+for r in O('purv'):
+    a=r['attributes']['SYS_NAME'].strip()
+    if re.search(r'Care|Nursing|Hospital|Challenge',a): continue
+    from shapely.prepared import prep
+    g=Polygon()
+    for q in r['geometry']['rings']: g=g.symmetric_difference(Polygon([(X(x),Y(y)) for x,y in q]).buffer(0))
+    b=g.bounds;g=prep(g);n=len(systems);systems.append(re.sub(r'\bWD$','Water Department',a));k=0
+    for j,(x,y) in enumerate(zip(P['x'],P['y'])):
+        if b and b[0]<=x<=b[2] and b[1]<=y<=b[3] and g.contains(Point(x,y)): P['w'][j]=n;k+=1
+    say('Public water:',systems[-1],k,'addresses')
 ponds=[]
 for r in O('ponds'):
     a=r['attributes'];ac=(a['AREASQKM'] or 0)*247.105
@@ -238,6 +250,21 @@ if walk:
         g=Polygon([(X(x)*.76,Y(y)) for x,y in max(r['geometry']['rings'],key=len)]).buffer(0);k=tree.nearest(g);d=walk[k][0].distance(g)*1.11
         if d<=25:
             p=nearest_points(walk[k][0],g)[1];pub('Possible draft spot',(a['WATERBODY_NAME'] or a['GNIS_NAME'] or '').strip(),f"{ac:,.1f} acres, about {round(d*3.28/5)*5} ft from {walk[k][1] or 'a road'}. Found on a map. Nobody has checked depth, bank or access",'',W+p.x/.76/1e5,S+p.y/1e5,'State water map, 2020')
+# Power, exits and chemicals from public lists.
+main=[LineString([(X(x)*.76,Y(y)) for x,y in q]) for r in O('roads') if r['attributes']['ROADCLASS']=='S1100' for q in r['geometry']['paths'] if len(q)>1];mainname=[(r['attributes']['PRIMENAME'] or '').strip() for r in O('roads') if r['attributes']['ROADCLASS']=='S1100' for q in r['geometry']['paths'] if len(q)>1]
+exits=[]
+for e in (O('ov_infrastructure') or {'features':[]})['features']:
+    a=e['properties'];c=shape(e['geometry']).centroid;tags=dict(a.get('source_tags') or {});src='OpenStreetMap volunteers, '+a['sources'][0]['update_time'][:4]
+    if a['class']=='substation' and 'Jersey Central' in tags.get('operator',''): pub('Electric substation',(a.get('names') or {}).get('primary') or 'Substation','JCP&L. Stay out until JCP&L says it is off',"",c.x,c.y,src)
+    if a['class']=='motorway_junction' and tags.get('ref') and main:
+        k=min(range(len(main)),key=lambda k:main[k].distance(Point(X(c.x)*.76,Y(c.y))));exits.append((tags['ref'],mainname[k],c.x,c.y,src))
+for n,road,x,y,src in exits: pub('Highway exit','Exit '+n,road,'',x,y,src)
+seen=set()
+for f,what in [('rcra','Makes a large amount of hazardous waste'),('tri','Reports toxic chemicals')]:
+    for r in O(f):
+        a=r['attributes']
+        if f=='rcra' and a['INTEREST_TYPE'] not in('LQG','TSD') or re.search('CLOSED',str(a['ACTIVE_STATUS'])) or (a['REGISTRY_ID'],f) in seen: continue
+        seen.add((a['REGISTRY_ID'],f));pub('Chemicals on site',a['PRIMARY_NAME'].strip(),what+'. The list keeps old and one-time entries, so it may be gone',f"{a['LOCATION_ADDRESS'].strip()}, {(a['CITY_NAME'] or '').strip().title()}",r['geometry']['x'],r['geometry']['y'],'EPA list, December 2026')
 say('Community hydrants added:',sum(1 for h in hyd if h.get('src')))
 say('From public lists:',dict(collections.Counter(kinds[m['k']] for m in items if m.get('src'))),'Open water:',len(ponds),'Flood areas:',len(flood),'High-voltage lines:',len(hv),'Addresses with a building size:',sum(1 for v in P['a'] if v))
 water=[] if ponds else shp('tl_2025_34019_areawater',.00003);streams=shp('tl_2025_34*_linearwater',.00003);rail=shp('tl_2025_us_rails',.00003)
@@ -253,7 +280,10 @@ for d in sorted(docs,key=lambda d:d['h']):
     while os.path.exists(f"{A.out}/{d['f']}") and os.path.getsize(f"{A.out}/{d['f']}")+len(bodies[d['h']])>7000000: part+=1;d['f']=f"docs-{d['h'][0]}{part}.bin"
     with open(f"{A.out}/{d['f']}",'ab') as o: d['o']=o.tell();o.write(bodies[d['h']])
 today=datetime.date.today().isoformat();put=lambda n,o:open(f'{A.out}/{n}','w').write(json.dumps(o,separators=(',',':')))
-put('index.json',{'v':1,'made':today,'from':[W,S],'size':[X(E),Y(N)],'iar':datetime.datetime.fromisoformat(iar['readAt'].replace('Z','+00:00')).astimezone(zoneinfo.ZoneInfo('America/New_York')).date().isoformat() if iar.get('readAt') else '','tax':newest,'kinds':kinds,'towns':towns,'streets':streets,'facts':facts,'places':P,'items':items,'hydrants':hyd,'zones':zones,'plans':plans,'docs':docs,'ponds':ponds,'flood':flood,'hv':hv})
+put('index.json',{'v':1,'made':today,'from':[W,S],'size':[X(E),Y(N)],'iar':datetime.datetime.fromisoformat(iar['readAt'].replace('Z','+00:00')).astimezone(zoneinfo.ZoneInfo('America/New_York')).date().isoformat() if iar.get('readAt') else '','tax':newest,'kinds':kinds,'towns':towns,'streets':streets,'facts':facts,'places':P,'items':items,'hydrants':hyd,'zones':zones,'plans':plans,'docs':docs,'ponds':ponds,'flood':flood,'hv':hv,'systems':systems})
+# Business names go on the addresses they match. The app's own address reader does the matching, so both always agree.
+b=f'{A.open}/ov_place.json'
+if os.path.exists(b): say(subprocess.run(['node',os.path.dirname(os.path.abspath(__file__))+'/names.mjs',f'{A.out}/index.json',b],check=True,capture_output=True,text=True).stdout.strip())
 put('map.json',{'v':1,'names':rn,'roads':roads,'buildings':bld,'water':water,'streams':streams,'rail':rail,'border':border,'towns':lab})
 files=[]
 for f in ['index.json','map.json',*sorted({d['f'] for d in docs})]: b=open(f'{A.out}/{f}','rb').read();files.append({'name':f,'size':len(b),'sha':hashlib.sha256(b).hexdigest()})
