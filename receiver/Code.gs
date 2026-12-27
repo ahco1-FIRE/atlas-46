@@ -6,8 +6,8 @@
    Needs the Drive API and Sheets API turned on under Services (already listed in appsscript.json).
    After an update: run check and read the log before deploying.
    The report log is a Google Sheet named "ATLAS 46 report log" at the top of the uploads drive. It is made and kept up to date here.
-   Reports are marked expired 60 days after their last change. Nothing is deleted unless Script Properties has DELETE_EXPIRED set to yes,
-   and then only into the Trash. Ask the Chief first: New Jersey's fire department record schedule (M180000) lists field incident reports at 6 years.
+   Reports expire 60 days after their last change. Run turnOnDeleting or turnOffDeleting to choose whether expired ones go to the Trash or are only marked.
+   Approved 26 December 2026, as reported by Lt. Beim: these are working notes, and the RMS holds the official report. To save one, type Yes under Keep in the log.
    Change the setup code: delete the SETUP_CODE line there, then run setUp again. Linked tablets keep working. */
 const COMPANY = '@ahco1.com'; /* Reports can only be emailed to company addresses. */
 const UPLOADS = '0AGwtbw8pIFXLUk9PVA';
@@ -208,6 +208,9 @@ function sweep() {
   } finally { lock.releaseLock(); }
 }
 
+function turnOnDeleting() { PropertiesService.getScriptProperties().setProperty('DELETE_EXPIRED', 'yes'); console.log('Expired reports now go to the Trash.'); }
+function turnOffDeleting() { PropertiesService.getScriptProperties().setProperty('DELETE_EXPIRED', 'no'); console.log('Expired reports are only marked.'); }
+
 /* Run this in the editor after any update, before deploying. It proves each step on the real Drive and shows counts only, never names. */
 function check() {
   const test = (what, work) => { try { console.log('OK    ' + what + ': ' + work()); } catch (err) { console.log('FAIL  ' + what + ': ' + err.message); } };
@@ -232,6 +235,7 @@ function check() {
     const r = logRows(id)[at()]; if (r[COL.ahco] !== '=1+1') throw new Error('words did not stay words'); checks(id, logRows(id));
     return before + ' lines before, ' + logRows(id).length + ' now';
   });
+  test('Allowed to delete', () => { const f = top.createFolder('Delete test'); f.setTrashed(true); if (!DriveApp.getFolderById(f.getId()).isTrashed()) throw new Error('still there'); return 'yes, a throwaway folder went to the Trash'; });
   test('Deleting expired reports', () => PropertiesService.getScriptProperties().getProperty('DELETE_EXPIRED') === 'yes' ? 'ON' : 'off, they are only marked');
 }
 
