@@ -264,6 +264,17 @@ for r in O('parkpoi'):
     a=r['attributes'];k=PARK.get(a['FEATURE_TYPE'])
     if k and a['OPNS_STAT']!='Closed':
         n=re.sub(r'\s+',' ',a['FEATURE_NAME'] or '').strip();y=(a['SCRCE_DATE'] or '')[-2:];pub('Park access',k+('' if not n or n.lower() in k.lower() else ': '+n),(a['FACILITY_LABEL'] or '').strip(),'',r['geometry']['x'],r['geometry']['y'],'NJ DEP parks list'+(', 20'+y if y.isdigit() else ''))
+# Gates, towers, charging and propane. Then the places that have something live: river gauges and state cameras. Only cameras that were seen working are on that list.
+for e in (O('ov_infrastructure') or {'features':[]})['features']:
+    a=e['properties'];k=a['class'];tags=dict(a.get('source_tags') or {});c=shape(e['geometry']).centroid;src='OpenStreetMap volunteers, '+a['sources'][0]['update_time'][:4]
+    if k in('gate','lift_gate'): pub('Gate',{'lift_gate':'Lift gate'}.get(k,'Gate'),'. '.join(x for x in [{'yes':'Locked','no':'Not locked'}.get(tags.get('locked'),''),'Private' if tags.get('access') in('private','no') else '',tags.get('description','').strip()] if x),'',c.x,c.y,src)
+    if k in('mobile_phone_tower','communication_tower'): pub('Radio or cell tower','Radio tower' if k=='communication_tower' or tags.get('communication:radio')=='yes' else 'Cell tower','. '.join(x for x in [{'monopole':'Single pole','lattice':'Steel lattice','guyed_lattice':'Steel lattice with guy wires','concealed':'Hidden inside something else'}.get(tags.get('tower:construction'),''),tags.get('operator','')] if x),'',c.x,c.y,src)
+for r in O('altfuel'):
+    a=r['attributes'];n=[f"{a[c]} {l}" for c,l in [('EV_DC_FAST','fast'),('EV_LEVEL_2','regular')] if a[c]];src='US DOE station list, '+(a['UPDATED_AT'] or '')[:7]
+    if a['STATUS_CODE']=='E' and a['FUEL_TYPE'] in('ELEC','LPG'): pub('EV charging' if a['FUEL_TYPE']=='ELEC' else 'Propane fuel station',a['STATION_NAME'].strip(),'Chargers: '+', '.join(n) if n else '',f"{a['STREET_ADDRESS'].strip()}, {a['CITY'].strip()}",r['geometry']['x'],r['geometry']['y'],src)
+for g in (O('nwps') or {'gauges':[]})['gauges']:
+    if 'Reservoir' not in g['name']: pub('River gauge',g['name'].strip(),g['lid'],'',g['longitude'],g['latitude'],'National Weather Service')
+for c in O('cams'): pub('Traffic camera',c['name'],c['tour'],c['where'],c['lng'],c['lat'],'NJDOT, 511NJ')
 say('Trail pieces:',len(trails),'on',len({(t[0],t[3]) for t in trails}),'trails')
 say('Community hydrants added:',sum(1 for h in hyd if h.get('src')))
 say('From public lists:',dict(collections.Counter(kinds[m['k']] for m in items if m.get('src'))),'Open water:',len(ponds),'Flood areas:',len(flood),'High-voltage lines:',len(hv),'Addresses with a building size:',sum(1 for v in P['a'] if v))
