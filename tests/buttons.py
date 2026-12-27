@@ -35,7 +35,7 @@ with sync_playwright() as p:
         for t in kinds:
             pg.goto(url);pg.wait_for_timeout(500);pg.evaluate('r=>{ATLAS.roster=async()=>r}',R);pg.click('#new');pg.wait_for_selector('#one:not([hidden])');pg.wait_for_timeout(200);pg.fill('#address','1 Example Rd');pg.fill('#number','26-00001')
             if t: pg.evaluate("async t=>{await change(r=>{r.types=[QUESTIONS.ALL.find(p=>p.join('|')===t||p[p.length-1]===t)]});drawTypes();drawAsks()}",t)
-            o=pg.evaluate(CRAWL,[['media','typestep','actstep','crewstep','finish'],f'{w}px']);pressed+=o['pressed']
+            o=pg.evaluate(CRAWL,[['media','typestep','actstep','crewstep','finish','call'],f'{w}px']);pressed+=o['pressed']
             for k in all: all[k]+=[x for x in o[k] if x not in all[k]]
         c.close()
     check('every button does something',not all['dead'],f'{pressed} presses; dead: {all["dead"]}');check('no button is covered by something else',not all['hidden'],all['hidden'][:12])
