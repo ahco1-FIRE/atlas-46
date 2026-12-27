@@ -91,7 +91,7 @@ self.PLANS = (() => {
       const nameWords = norm(text).split(' ').filter(Boolean);
       if (nameWords.join('').length > 1) for (const n of named) if (fits(nameWords, n.w)) out.push({ ...n, title: n.t, rank: (n.w.startsWith(nameWords[0]) ? 6 : 16) + (n.plan ? -3 : 0) + (n.minor || 0) + (n.place >= 0 ? ours(townOf(n.place)) : 0) });
       out.sort((a, b) => a.rank - b.rank);
-      const seen = new Set(); return out.filter(r => { const k = [r.place, r.street, r.hydrant && (r.hydrant.i || r.hydrant.x), r.sign && r.sign.t + r.sign.x, r.zone && r.zone.n, r.item && r.title, r.plan && r.plan.name].join('|'); return !seen.has(k) && seen.add(k); }).slice(0, most);
+      const seen = new Set(); return out.filter(r => { const k = [r.place, r.street, r.hydrant && (r.hydrant.i || r.hydrant.x), r.sign && r.sign.t + r.sign.x, r.trail && r.trail.t + r.trail.park, r.zone && r.zone.n, r.item && r.title, r.plan && r.plan.name].join('|'); return !seen.has(k) && seen.add(k); }).slice(0, most);
     }
 
     const inRing = (p, x, y) => { let c = false; for (let a = 0, b = p.length - 2; a < p.length; b = a, a += 2) if (p[a + 1] > y !== p[b + 1] > y && x < (p[b] - p[a]) * (y - p[a + 1]) / (p[b + 1] - p[a + 1]) + p[a]) c = !c; return c; };
@@ -100,10 +100,22 @@ self.PLANS = (() => {
     function closest(x, y, far = 45) { let best = -1, b = far; for (let j = 0; j < N; j++) { if (Math.abs(P.y[j] - y) > 60) continue; const m = meters(x, y, P.x[j], P.y[j]); if (m < b) { b = m; best = j; } } return best; }
     /* How far to a line or a shore: the closest point on any of its edges, not just its corners. */
     const chain = s => { const o = []; let x = 0, y = 0; for (let i = 0; i < s.length; i += 2) o.push(x += s[i], y += s[i + 1]); return o; };
-    const ponds = (D.ponds || []).filter(p => p[1] >= .25).map(p => ({ t: p[0], acres: p[1], r: p[2].map(chain) })), lines = (D.hv || []).map(h => ({ volts: h[0], r: [chain(h[1])] })), flood = (D.flood || []).map(f => ({ z: f[0], r: f[1].map(chain) }));
+    const ponds = (D.ponds || []).filter(p => p[1] >= .25).map(p => ({ t: p[0], acres: p[1], r: p[2].map(chain) })), lines = (D.hv || []).map(h => ({ volts: h[0], r: [chain(h[1])] })), trails = (D.trails || []).map(t => ({ t: t[0], color: t[1], ground: t[2], park: t[3], r: [chain(t[4])] })), flood = (D.flood || []).map(f => ({ z: f[0], r: f[1].map(chain) }));
     function edge(shape, x, y) { let b = 1e9, bx = 0, by = 0; for (const p of shape.r) for (let i = 2; i < p.length; i += 2) { const x1 = p[i - 2] * squeeze, y1 = p[i - 1], dx = p[i] * squeeze - x1, dy = p[i + 1] - y1, t = Math.max(0, Math.min(1, ((x * squeeze - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy || 1))), qx = x1 + t * dx, qy = y1 + t * dy, d = Math.hypot(qx - x * squeeze, qy - y); if (d < b) { b = d; bx = qx / squeeze; by = qy; } } return { m: b * YARD, feet: Math.round(b * YARD * FEET / 10) * 10, way: compass(x, y, bx, by), h: shape }; }
+    { const seen = new Set(); trails.forEach(t => { const k = t.t + t.park; if (seen.has(k)) return; seen.add(k); named.push({ w: norm(t.t), t: t.t, trail: t, minor: 1 }); }); }
+    /* The closest trails, each one named once. */
+    function trailsNear(x, y, far, n) { const by = new Map(); for (const t of trails) { const e = edge(t, x, y), k = t.t + t.park; if (e.m <= far && (!by.has(k) || by.get(k).m > e.m)) by.set(k, e); } return [...by.values()].sort((a, b) => a.m - b.m).slice(0, n); }
+    /* Who and what is inside a circle: addresses by street, places with people who may need help, and the roads that cross its edge. */
+    function inside(x, y, feet) {
+      const r = feet / FEET, by = new Map(), use = {}; let count = 0, units = 0;
+      for (let j = 0; j < N; j++) { if (Math.abs(P.y[j] - y) * YARD > r || meters(x, y, P.x[j], P.y[j]) > r) continue; count++; units += Math.max(1, P.u[j] || 1); const k = P.s[j] + '|' + P.t[j]; by.has(k) ? by.get(k).push(j) : by.set(k, [j]); const f = P.f[j] >= 0 ? D.facts[P.f[j]][0] : ''; if (/^(Commercial|Industrial)/.test(f)) use.business = (use.business || 0) + 1; }
+      const door = j => parseInt(P.n[j].replace(/^\D+/, ''), 10) || 0, streets = [...by.values()].map(l => { l.sort((a, b) => door(a) - door(b)); return { street: D.streets[P.s[l[0]]], town: spoken(townOf(l[0])), from: P.n[l[0]], to: P.n[l[l.length - 1]], count: l.length }; }).sort((a, b) => b.count - a.count);
+      const edgeRoads = new Map(); for (const q of roads || []) { const e = edge(q, x, y); if (e.m <= r && q.r.some(p => { for (let i = 0; i < p.length; i += 2) if (meters(x, y, p[i], p[i + 1]) > r) return true; return false; })) edgeRoads.set(q.key, { name: q.n }); } /* it comes inside, and it also goes outside */
+      const near = l => nearest(l, x, y, 99, r); return { count, units, business: use.business || 0, streets, people: near(people), stations: near(power), tanks: near([...tanks, ...chemicals]), roads: [...edgeRoads.values()].sort((a, b) => a.name.localeCompare(b.name)) };
+    }
     const inShape = (shape, x, y) => shape.r.filter(p => inRing(p, x, y)).length % 2 === 1;
-    const sets = [], kinds = (...k) => { const l = D.items.filter(m => k.includes(m.kind)); sets.push([k, l]); return l; }, drafts = kinds('Possible draft spot'), landing = kinds('Helicopter Landing Zone', 'Airport or heliport'), marks = kinds('Mile/Road', 'Highway exit'), limits = kinds('Weight or height limit', 'Bridge Height Restriction', 'Road/Bridge Weight Restriction', 'Road/Bridge Closure'), tracks = kinds('Railroad crossing ID', 'Railroad Crossing'), people = kinds('School or day care', 'Nursing home'), tanks = kinds('Underground fuel tanks'), power = kinds('Electric substation');
+    const sets = [], kinds = (...k) => { const l = D.items.filter(m => k.includes(m.kind)); sets.push([k, l]); return l; }, drafts = kinds('Possible draft spot'), landing = kinds('Helicopter Landing Zone', 'Airport or heliport'), marks = kinds('Mile/Road', 'Highway exit'), limits = kinds('Weight or height limit', 'Bridge Height Restriction', 'Road/Bridge Weight Restriction', 'Road/Bridge Closure'), tracks = kinds('Railroad crossing ID', 'Railroad Crossing'), people = kinds('School or day care', 'Nursing home'), tanks = kinds('Underground fuel tanks'), power = kinds('Electric substation'), parks = kinds('Park access');
+    const chemicals = kinds('Chemicals on site');
     const water = kinds('Non-Hydrant Water Source', 'Fill site').filter(m => !/OUT OF SERVICE|\bOOS\b/i.test(m.t + m.n));
 
     /* ---- cross streets: where the state's road pieces of two different names meet ---- */
@@ -137,12 +149,12 @@ self.PLANS = (() => {
       if (j >= 0) { x = P.x[j]; y = P.y[j]; }
       const here = (j >= 0 && at.get(j)) || [], beside = D.items.filter(m => !here.includes(m) && !['Building/House Number', 'Mile/Road', 'Solar Panel', 'School or day care', 'Underground fuel tanks', 'Possible draft spot'].includes(m.kind)).map(m => ({ m, d: meters(x, y, m.x, m.y) })).filter(r => r.d < 60).sort((a, b) => a.d - b.d).map(r => ({ item: r.m, feet: Math.round(r.d * FEET / 10) * 10, way: compass(x, y, r.m.x, r.m.y) }));
       const f = j >= 0 && P.f[j] >= 0 ? D.facts[P.f[j]] : null;
-      return { signs: signs.get(j) || [], station: nearest(power, x, y, 1, 150)[0] || null, j, x, y, title: j >= 0 ? address(j) : '', town: j >= 0 ? spoken(townOf(j)) : '', units: P.u[j] || 0, landmark: P.l[j] || '', here, beside, plans: planAt.get(j) || [], zones: zonesAt(x, y), hydrants: nearest(D.hydrants.filter(h => h.ok), x, y, 3, 1610), dead: nearest(D.hydrants.filter(h => !h.ok), x, y, 3, 300), water: nearest(water, x, y, 1, 5000), area: (j >= 0 && P.a && P.a[j]) || 0,
+      return { trails: trailsNear(x, y, 610, 3), parks: nearest(parks, x, y, 4, 805), signs: signs.get(j) || [], station: nearest(power, x, y, 1, 150)[0] || null, j, x, y, title: j >= 0 ? address(j) : '', town: j >= 0 ? spoken(townOf(j)) : '', units: P.u[j] || 0, landmark: P.l[j] || '', here, beside, plans: planAt.get(j) || [], zones: zonesAt(x, y), hydrants: nearest(D.hydrants.filter(h => h.ok), x, y, 3, 1610), dead: nearest(D.hydrants.filter(h => !h.ok), x, y, 3, 300), water: nearest(water, x, y, 1, 5000), area: (j >= 0 && P.a && P.a[j]) || 0,
         pond: ponds.map(p => edge(p, x, y)).filter(r => r.m < 1610).sort((a, b) => a.m - b.m)[0] || null, power: lines.map(l => edge(l, x, y)).filter(r => r.m < 92).sort((a, b) => a.m - b.m)[0] || null, flood: (flood.find(f => inShape(f, x, y)) || {}).z || '',
         landing: nearest(landing, x, y, 3, 16000), marks: nearest(marks, x, y, 2, 3300), draft: nearest(drafts, x, y, 2, 3300), limits: nearest(limits, x, y, 4, 2500), tracks: nearest(tracks, x, y, 2, 1000), people: nearest(people.filter(m => !here.includes(m)), x, y, 4, 805), tanks: nearest(tanks.filter(m => !here.includes(m)), x, y, 3, 305),
         facts: f && { exact: f[5] || '', use: f[0], stories: f[1], wall: f[2], code: f[3], year: f[4] } };
     }
-    return { place, unplace, pinned, streets, cross, ponds, lines, flood, chain, D, N, squeeze, meters, compass, door, search, about, closest, address, townOf: j => spoken(townOf(j)), known, zonesAt, nearest, rows, names, at };
+    return { inside, trails, trailsNear, place, unplace, pinned, streets, cross, ponds, lines, flood, chain, D, N, squeeze, meters, compass, door, search, about, closest, address, townOf: j => spoken(townOf(j)), known, zonesAt, nearest, rows, names, at };
   }
 
   /* A document is stored as one file: how many pages, how long each one is, then the pages as pictures. */
