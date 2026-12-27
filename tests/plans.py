@@ -27,6 +27,23 @@ shutil.copytree(root,t+'/src',ignore=shutil.ignore_patterns('.git'));js=t+'/src/
 g_=t+'/src/app/gate.js';x_=open(g_).read();assert 'const LOCK = true' in x_;open(g_,'w').write(x_.replace('const LOCK = true','const LOCK = false')) # the lock screen has its own test: tests/access.py
 
 s,n=re.subn(r"const RECEIVER = '.*?';",f"const RECEIVER = '{G}/exec';",s);assert n==1;open(js,'w').write(s)
+import datetime
+live_={'on':False,'asked':[]}
+def answer(u): # stand-in for the two weather services. Off means no internet.
+    live_['asked'].append(u);now=datetime.datetime.now(datetime.timezone.utc);iso=lambda h:(now+datetime.timedelta(hours=h)).isoformat()
+    if not live_['on']: return None
+    if live_['on']=='portal': return '<html>Sign in to Wi-Fi</html>'
+    al=lambda e,end,st='Actual',mt='Alert':{'properties':{'event':e,'status':st,'messageType':mt,'severity':'Severe','ends':iso(end),'expires':iso(end),'headline':'x','description':'* WHAT...Sample water\nis rising.\n\n* WHEN...Until tonight.\n','instruction':''}}
+    o={'alerts':{'features':[al('Flood Watch',9),al('Old Warning',-1),al('Test Message',9,'Test'),al('Cancelled Warning',9,mt='Cancel')]},'observations':{'properties':{'timestamp':iso(-.3),'windSpeed':{'value':24.14},'windDirection':{'value':315},'windGust':{'value':48.28},'temperature':{'value':5},'relativeHumidity':{'value':61.2}}},'gauges':{'gauges':[{'lid':'SMPN4','name':'Sample Creek at Sampleton','latitude':40.608,'longitude':-74.88,'status':{'observed':{'primary':9.25,'primaryUnit':'ft','floodCategory':'minor','validTime':iso(-.5)}}},{'lid':'OLDN4','name':'Dead Gauge','latitude':40.6,'longitude':-74.88,'status':{'observed':{'primary':3,'primaryUnit':'ft','floodCategory':'no_flooding','validTime':iso(-90)}}},{'lid':'BADN4','name':'Broken Gauge','latitude':40.6,'longitude':-74.88,'status':{'observed':{'primary':-999,'primaryUnit':'ft','floodCategory':'no_flooding','validTime':iso(-.5)}}}]}}
+    return json.dumps(next(v for k,v in o.items() if k in u))
+class Live(http.server.BaseHTTPRequestHandler):
+    def log_message(s,*a):pass
+    def do_GET(s):
+        a=answer(s.path)
+        if a is None: s.close_connection=True;return
+        a=a.encode();s.send_response(200);s.send_header('Access-Control-Allow-Origin','*');s.send_header('Content-Length',str(len(a)));s.end_headers();s.wfile.write(a)
+lsrv=http.server.ThreadingHTTPServer(('127.0.0.1',0),Live);lsrv.daemon_threads=True;threading.Thread(target=lsrv.serve_forever,daemon=True).start();LV=f'http://127.0.0.1:{lsrv.server_address[1]}'
+l_=t+'/src/app/live.js';x_=open(l_).read();assert x_.count('https://api.weather.gov')==2 and x_.count('https://api.water.noaa.gov')==1;open(l_,'w').write(x_.replace('https://api.weather.gov',LV).replace('https://api.water.noaa.gov',LV))
 subprocess.run(['node',t+'/src/tools/build.mjs'],check=True,capture_output=True)
 class H(http.server.SimpleHTTPRequestHandler):
     def log_message(s,*a):pass
@@ -126,6 +143,20 @@ with sync_playwright() as p:
     for w,h in [(800,1280),(1280,800),(960,540),(360,740)]:
         pg.set_viewport_size({'width':w,'height':h});pg.wait_for_timeout(150);pg.click('#toolbtn');small=pg.evaluate("[...document.querySelectorAll('button')].filter(e=>e.offsetParent&&e.getBoundingClientRect().height<44).map(e=>e.id)");r=pg.evaluate("(e=>[e.scrollWidth-e.clientWidth,e.getBoundingClientRect().right-innerWidth])(document.querySelector('#toolbox'))");pg.click('#measure');k=pg.evaluate("(e=>[e.scrollWidth-e.clientWidth,e.getBoundingClientRect().bottom-innerHeight])(document.querySelector('#ruler'))");pg.click('#ruledone');wide.append([*r,*k,small])
     check('the tools fit every screen',all(max(x[:4])<=0 and not x[4] for x in wide),wide);pg.set_viewport_size({'width':800,'height':1280})
+    # live: an extra that needs internet, and never gets in the way without it
+    for x in ['200 far','11 main st']: go(x);pg.press('#q','Enter')
+    pg.click('#cardclose');bar=pg.is_hidden('#livebar');pg.click('#toolbtn');pg.click('#live');pg.wait_for_function("!document.querySelector('.livebox').innerText.includes('Checking')");v=pg.inner_text('#card');check('NO INTERNET: no warning bar, and Live says so in one line',bar and 'No internet right now' in v and 'Flood' not in v and 'ft' not in v,v)
+    live_['on']='portal';pg.reload();pg.wait_for_function('self.planMap');pg.wait_for_timeout(500);check('a Wi-Fi sign-in page shows nothing false',pg.is_hidden('#livebar'),'hidden')
+    live_['on']=True;pg.reload();pg.wait_for_function('self.planMap');pg.wait_for_selector('#livebar:not([hidden])');v=pg.inner_text('#livebar');check('WITH INTERNET: the bar shows only the warning in force, not old, test or cancelled ones',v=='Flood Watch',v)
+    if shots: pg.screenshot(path=shots+'/live-bar.png')
+    pg.click('#livebar');pg.wait_for_function("document.querySelector('#card').innerText.includes('Rivers and streams')");v=pg.inner_text('#card');want=['Flood Watch','Sample water is rising.','From the northwest, 15 mph, gusts 30','41\u00b0F, 61% humidity','Sample Creek at Sampleton: 9.3 ft','MINOR FLOODING','Traffic cameras','Route 99 at Main Street'];check('Live shows the warning, wind, river and cameras',not [w for w in want if w not in v],[w for w in want if w not in v]);check('a gauge that stopped or broke is left out','Dead Gauge' not in v and 'Broken Gauge' not in v and '-999' not in v,'left out')
+    if shots: pg.screenshot(path=shots+'/live-card.png')
+    pg.click('#card >> text="Route 99 at Main Street"');v=pg.inner_text('#card');a=pg.locator('#card a.away');check('a camera opens the state page in its own window, with the two taps to find it',a.get_attribute('href')=='https://511nj.org/camera' and a.get_attribute('target')=='_blank' and 'NJ-99 Tour' in v and 'NJ-99 @ Main #1' in v,v[:200])
+    go('sample creek');pg.press('#q','Enter');pg.wait_for_function("document.querySelector('#card').innerText.includes('MINOR')");check('a river gauge can be found by name and shows its level','9.3 ft' in pg.inner_text('#card') and 'SMPN4' not in pg.inner_text('#card'),pg.inner_text('#card')[:90])
+    go('10 main');pg.press('#q','Enter');pg.click('#dangerhere');pg.wait_for_selector('#air:not([hidden])');v=pg.inner_text('#air');check('the danger zone shows the wind when there is internet','From the northwest, 15 mph' in v and 'different where you are' in v,v);pg.click('#cardclose')
+    check('nothing about this tablet or what was typed is ever sent',all('40.61' not in u and 'main' not in u.lower() for u in live_['asked']) and len(set(live_['asked']))==3,sorted(set(live_['asked'])))
+    go('7 rt 99');pg.press('#q','Enter');v=pg.inner_text('#card');check('EV charging shows at its address','Sample Charging' in v and '4 fast' in v,[l for l in v.split('\n') if 'harg' in l]);src_=open(root+'/app/plans.js').read();check('gates, towers and live pins are off until asked for',"|| 'hydrants access hazard water plans')" in src_,'off')
+    live_['on']=False
     # from a report to the preplan and back
     pg.set_viewport_size({'width':800,'height':1280});pg.click('#home');pg.wait_for_selector('#reports');pg.click('#reports');pg.click('#new');pg.wait_for_selector('#one:not([hidden])');a=pg.is_visible('#preplan');pg.fill('#address','10 Main Street, Sampleton');pg.click('#tabs [data-step=typestep]');pg.click('#types >> text="Fire / Smoke Alarm"');pg.wait_for_timeout(300);pg.click('#tabs [data-step=call]');pg.click('#preplan');pg.wait_for_function('self.planMap');pg.wait_for_selector('#card:not([hidden])');v=pg.inner_text('#card');check('Field Notes opens the preplan for its address, set to the kind of call',not a and v.startswith('10 Main Street') and pg.get_attribute('[data-call=alarm]','aria-pressed')=='true',v[:60]);pg.click('#backnotes');pg.wait_for_selector('#one:not([hidden])');v=pg.input_value('#address');check('and back to the same report, nothing lost',v=='10 Main Street, Sampleton',v);pg.click('#one .home');pg.wait_for_selector('#plans');pg.click('#plans');pg.wait_for_function('self.planMap')
     # an update, then a lost tablet
