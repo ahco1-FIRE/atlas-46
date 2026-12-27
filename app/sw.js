@@ -1,10 +1,10 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.5.2';
+const VERSION = '1.6.0';
 const FILES = [
  [
   "app.css",
-  "sha256-tq57TfSKJ5ybMWdCrxyGhjIk1NEYsUGkumoKAB27i1g="
+  "sha256-d9UWsnoE24s6P9TInQtv2VV+mcNylfxfplLhyb71vjw="
  ],
  [
   "app.js",
@@ -64,15 +64,15 @@ const FILES = [
  ],
  [
   "reports.html",
-  "sha256-+g4fFh28zzTNwWbwws5v+PEfYTONDZbUJKliqwMcx3w="
+  "sha256-1i4Kr9/eMon2cCxuwZDNK3LVgaOO4ldxkZWpBlbCrRQ="
  ],
  [
   "reports.js",
-  "sha256-CsK+ZcLXcgZxPr0T2wkz+HTYbKx7sBNLEYnwo/6wx40="
+  "sha256-FjCvcs/01DJD21J58V/OKrnRbELiRRU3/eeQLAaWnTM="
  ],
  [
   "sync.js",
-  "sha256-MBJAcRb2VQ4IZjnqOHyQOAkWPZsrAWhYIw+Js2GTisc="
+  "sha256-cTDt79r7dlTBg9hvgfIoqd+jzaOSrWQ/rokRAqNx6BM="
  ],
  [
   "uploads.html",
@@ -84,7 +84,7 @@ const FILES = [
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.5.2-9cde0e90';
+const CACHE = PREFIX + '1.6.0-60a39da8';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away
@@ -212,6 +212,13 @@ self.ATLAS = (() => {
     askAndroid();
     upload();
     return id;
+  }
+
+  /* Take everything about one folder out of the waiting list, because its report was made private. Says which entries were still waiting and whether one may be on its way out right now. */
+  async function forget(place) {
+    const gone = [];
+    await tx(['entries', 'files'], 'readwrite', t => { const e = t.objectStore('entries'), q = e.getAll(); q.onsuccess = () => q.result.filter(x => x.folder && x.folder.id === place).forEach(x => { gone.push(x.id); x.files.forEach(f => t.objectStore('files').delete(f.key)); e.delete(x.id); }); });
+    tell(); return { gone, sending };
   }
 
   /* Android can finish an upload even if the app was closed. iPad cannot, and there this does nothing. */
@@ -369,6 +376,6 @@ self.ATLAS = (() => {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) go(); });
     setInterval(async () => { if ((await status()).waiting) go(); }, 30000);
   }
-  return { save, queue, upload, setup, status, start, roster, profile };
+  return { save, queue, upload, setup, status, start, roster, profile, forget };
 })();
 

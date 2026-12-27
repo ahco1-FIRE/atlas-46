@@ -36,6 +36,7 @@
       <label>POC name<input id="poc" maxlength="60" autocomplete="off" autocapitalize="words" placeholder="Point of contact"></label>
       <label>POC phone<input id="pocphone" type="tel" maxlength="30" autocomplete="off"></label>
     </div>
+    <button type="button" id="private" aria-pressed="false">Keep private<small></small></button>
     <p class="hint" id="from"></p>
   </section>
   <section class="block step" id="media">
@@ -50,9 +51,17 @@
     <h3 id="labeltitle"></h3>
     <label>Type a note about it<textarea id="phototext" rows="2"></textarea></label>
     <div class="chips" id="chips"></div>
+    <button class="small" id="drawopen">Draw on this photo</button>
     <button class="small" id="photogps">Add GPS position</button>
     <p id="photofix" role="status" hidden></p>
     <button class="small" id="labeldone">Close</button>
+  </section>
+  <section class="panel" id="drawpanel" hidden>
+    <h3 id="drawtitle"></h3>
+    <canvas id="canvas"></canvas>
+    <div class="chips" id="drawtools"><button id="pen">Draw</button><button id="arrow">Arrow</button><button id="undo">Undo</button><button id="wipe">Clear all</button></div>
+    <p class="hint">The original photo is never changed.</p>
+    <button class="big" id="drawdone">Done drawing</button>
   </section>
   <form class="panel" id="noteform" hidden>
     <label>Note<textarea id="note" rows="5"></textarea></label>
@@ -74,6 +83,7 @@
     <h3>More, if you have time</h3>
     <div id="groups"></div>
     <h3 class="next">Email this report</h3>
+    <div id="mailoff" hidden><p class="hint">This report is private, so it cannot be emailed. To send it, go to the Call tab and turn off Keep private.</p><button class="small" id="erase">Delete this report from the tablet</button></div>
     <form id="mailform">
       <p class="hint">Nothing is emailed unless you send it here. Pick up to 4 people, or all line officers.</p>
       <button type="button" id="mailall">All line officers</button>

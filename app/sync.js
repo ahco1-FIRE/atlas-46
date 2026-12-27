@@ -83,6 +83,13 @@ self.ATLAS = (() => {
     return id;
   }
 
+  /* Take everything about one folder out of the waiting list, because its report was made private. Says which entries were still waiting and whether one may be on its way out right now. */
+  async function forget(place) {
+    const gone = [];
+    await tx(['entries', 'files'], 'readwrite', t => { const e = t.objectStore('entries'), q = e.getAll(); q.onsuccess = () => q.result.filter(x => x.folder && x.folder.id === place).forEach(x => { gone.push(x.id); x.files.forEach(f => t.objectStore('files').delete(f.key)); e.delete(x.id); }); });
+    tell(); return { gone, sending };
+  }
+
   /* Android can finish an upload even if the app was closed. iPad cannot, and there this does nothing. */
   async function askAndroid() {
     try { const r = self.registration || await navigator.serviceWorker.ready; if (r.sync) await r.sync.register('atlas46-upload'); } catch { /* the app uploads by itself when open */ }
@@ -238,5 +245,5 @@ self.ATLAS = (() => {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) go(); });
     setInterval(async () => { if ((await status()).waiting) go(); }, 30000);
   }
-  return { save, queue, upload, setup, status, start, roster, profile };
+  return { save, queue, upload, setup, status, start, roster, profile, forget };
 })();

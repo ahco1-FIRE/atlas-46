@@ -64,7 +64,7 @@ async function buildPdf(r) {
   /* A heading always stays with at least the first lines under it. */
   const head = (text, side) => { room(66); y += 14; font(13, true); y += 12; doc.text(plain(text), L, y); if (side) { font(10, false, 80); doc.text(plain(side), L + W, y, { align: 'right' }); } y += 5; rule(60, 1); y += 6; };
   const row = (label, value) => {
-    const names = cut(label, 9.5, true, 122), lines = cut(value, 11, false, W - 132); room(Math.min(lines.length, 3) * 14.5 + 4); const top = y;
+    const names = cut(label, 9.5, true, 122), lines = cut(value, 11, false, W - 137); room(Math.min(lines.length, 3) * 14.5 + 4); const top = y;
     font(9.5, true, 80); names.forEach((t, n) => doc.text(t, L, top + 11 + n * 12));
     let under = top + names.length * 12; for (const t of lines) { if (y + 14.5 > END) { doc.addPage(); y = 54; under = 0; } font(11); y += 11; doc.text(t, IN, y); y += 3.5; }
     y = Math.max(y, under) + 4;
@@ -123,20 +123,34 @@ async function buildPdf(r) {
   room(122); head('Where this report came from');
   row('Report written by', signed); row('Tablet', `${me.name || 'Not linked to Drive yet'}   ID ${me.id}`); row('Tablet model', me.device || 'not known'); row('Report ID', reportNo(r)); row('Made with', `ATLAS 46${me.version ? ' version ' + me.version : ''}, last changed ${day(r.changed)}`);
 
+  /* RMS copy sheet: the same answers in the order of the RMS report itself, box by box, so whoever files it goes straight down the page. Section and box names are from the company's own NERIS report. */
+  if (types.length || main.length || groups.length || crew.length) {
+    doc.addPage(); y = 54; write('RMS copy sheet', 18, true); write('Same order and box names as the NERIS report in the RMS. Dispatch fills in the times. A line means the box is still blank.', 9.5, false, 80); y += 2;
+    const word = id => { const v = a[id]; return v == null || v === '' || Array.isArray(v) && !v.length ? '' : Array.isArray(v) ? v.join('\n') : String(v); }, box = (label, v) => row(label, v || '____________'), none = v => /^(Cancelled|Staged \/ Standby|No Incident Found)$/.test(v), acts = a.actions || [];
+    const official = p => p[1] === 'Medical Support' ? 'Medical: pick the exact type' : QUESTIONS.name(p), part = (title, list) => { if (list.some(x => x[1] || x[2])) { head(title); list.forEach(x => box(x[0], x[1])); } };
+    head('INCIDENT INFO'); box('People Present', word('people')); box('Displacement Count', word('displaced')); box('Incident Primary Type', types[0] && official(types[0])); if (types.length > 1) box('Incident Other Types', types.slice(1).map(official).join('\n')); box('Non-FD Aids', word('nonfd'));
+    box('Action / No Action', acts.length ? acts.every(none) ? 'No Action' : 'Action' : ''); box(acts.length && acts.every(none) ? 'No Action reason' : 'Actions', acts.join('\n')); box('Impediment Narrative', word('impede')); box('Outcome Narrative', word('outcome'));
+    head('MUTUAL AID INFO'); if (a.aid && a.aid !== 'None') { box('Name of Department', [word('aiddept'), word('aidother')].filter(Boolean).join('\n')); box('Aid Type', word('aidtype')); box('Aid Direction', a.aid); } else row('Mutual aid', a.aid ? 'None' : '____________');
+    head('LOCATION INFO'); box('Location', r.address); box('In Use', word('inuse')); box('Intended', word('intended')); box('Use Type', word('use')); if (a.vacancy) box('Vacancy Cause', word('vacancy'));
+    const from = ids => asks.filter(q => ids.includes(q.id)).map(q => [q.goes, word(q.id), q.need]);
+    part('FIRE INFO', from(['arrival', 'spread', 'damage', 'floor', 'room', 'causein', 'causeout', 'acres', 'water', 'invest']));
+    part('ALARM AND SUPPRESSION INFO', from(['smoke', 'smoketype', 'smokeworks', 'smokeop', 'firealarm', 'firealarmtype', 'firealarmop', 'otheralarm', 'sprinkler', 'sprinklertype', 'sprinklerop', 'cooking']));
+    head('UNIT RESPONSE INFO'); if (crew.length) for (const u of [...UNITS, '']) { const on = crew.filter(c => c.unit === u).map(c => c.who); if (on.length) row(u === STATION ? '46FIRE' : u || 'No unit yet', on.join('\n')); } else box('Units and people', '');
+    if (r.poc || r.pocphone) { head('PARTY(S) SECTION'); box('Name', r.poc); box('Phone #', r.pocphone); }
+    if ((a.vehicles || []).length) { head('VEHICLE INFO'); a.vehicles.forEach(c => { box('Plate #', c.plate); box('State', c.state); box('Description', [c.color, c.make, c.type].filter(Boolean).join(' ')); }); }
+    part('CASUALTY RESCUE INFO', [['Casualty / Rescue', word('hurt')]]);
+    part('HAZSIT INFO', from(['evacuated', 'disposition'])); part('CHEMICALS INFO', from(['released', 'chemical', 'amount', 'into', 'relcause']));
+    if (photos.length) { doc.addPage(); y = 54; }
+  }
+
   /* Pictures last, two across, each with its label, note and position under it. */
   const PW = 244, PH = 214;
   for (let n = 0; n < photos.length; n += 2) {
     const pair = [];
     for (const i of photos.slice(n, n + 2)) {
       const c = { i, text: [...cut(`Photo ${i.no}${i.label ? `: ${i.label}` : ''}`, 10.5, true, PW)], note: i.text ? cut(i.text, 10.5, false, PW) : [], spot: i.lat != null ? cut(where(i), 9.5, false, PW) : [], w: PW, h: 40 };
-      let pic = null;
-      try {
-        pic = await createImageBitmap(new Blob([await db('photos', 'readonly', s => s.get(i.id))], { type: i.mime }));
-        const k = Math.min(1, 1600 / Math.max(pic.width, pic.height)), v = document.createElement('canvas'); v.width = Math.round(pic.width * k); v.height = Math.round(pic.height * k);
-        const g = v.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, v.width, v.height); g.drawImage(pic, 0, 0, v.width, v.height);
-        const s = Math.min(PW / v.width, PH / v.height); c.w = v.width * s; c.h = v.height * s; c.img = v.toDataURL('image/jpeg', 0.8);
-      } catch { c.note = [...cut('This picture could not be shown here. The original is in the case folder.', 10.5, false, PW), ...c.note]; }
-      finally { if (pic) pic.close(); }
+      try { const v = await pictureOf(i), s = Math.min(PW / v.width, PH / v.height); c.w = v.width * s; c.h = v.height * s; c.img = v.toDataURL('image/jpeg', 0.8); }
+      catch { c.note = [...cut('This picture could not be shown here. The original is in the case folder.', 10.5, false, PW), ...c.note]; }
       /* A very long note would not fit beside its picture, so the rest goes underneath at full width. */
       c.rest = c.note.length > 8; if (c.rest) c.note = [];
       c.all = c.h + 18 + c.text.length * 13 + c.note.length * 13 + (c.spot.length ? c.spot.length * 12 + 14 : 0); pair.push(c);
@@ -161,20 +175,46 @@ let busy = null;
 function finishAll() { return busy = (busy || Promise.resolve()).catch(() => {}).then(async () => {
   for (const stored of await db('reports', 'readonly', s => s.getAll())) {
     if (!stored.dirty || !hasAny(stored)) continue;
-    const at = stored.changed;
-    await ATLAS.queue({ id: stored.id, app: 'Report', by: stored.by, title: `Report ${called(stored)}`, folder: folderOf(stored), replace: true,
-      files: [{ name: 'Report.pdf', mime: 'application/pdf', bytes: await buildPdf(stored) }] });
+    const at = stored.changed, bytes = stored.private ? null : await buildPdf(stored), marked = [];
+    if (!stored.private) for (const i of stored.items) if (i.redraw) marked.push([i, await markedCopy(i)]);
+    /* Building takes a moment. If the report was made private meanwhile, nothing may go. */
+    const now = await db('reports', 'readonly', s => s.get(stored.id)); if (!now) continue;
+    if (!now.private && !stored.private) {
+      for (const [i, copy] of marked) await ATLAS.queue({ id: i.markId, app: 'Report', by: stored.by, title: `Photo ${i.no} with drawing, report ${called(stored)}`, folder: folderOf(stored), replace: true, files: [{ name: `Photo ${i.no} marked.jpg`, mime: 'image/jpeg', bytes: copy }] });
+      await ATLAS.queue({ id: stored.id, app: 'Report', by: stored.by, title: `Report ${called(stored)}`, folder: folderOf(stored), replace: true, files: [{ name: 'Report.pdf', mime: 'application/pdf', bytes }] });
+    }
     /* Mark it done only if nothing changed meanwhile. One transaction, so a change cannot slip in between. */
-    await db('reports', 'readwrite', s => { const q = s.get(stored.id); q.onsuccess = () => { const now = q.result; if (now && now.changed === at) { now.dirty = false; now.sent = true; s.put(now); if (report && report.id === now.id) { report.dirty = false; report.sent = true; } } }; });
+    await db('reports', 'readwrite', s => { const q = s.get(stored.id); q.onsuccess = () => { const now = q.result; if (now && now.changed === at) { now.dirty = false; if (!now.private) { now.sent = true; now.items.forEach(i => { delete i.redraw; }); } s.put(now); if (report && report.id === now.id) { report.dirty = false; report.sent = now.sent; report.items = now.items; } } }; });
   }
   await state();
 }); }
+async function queuePhoto(r, i) {
+  await ATLAS.queue({ id: i.id, app: 'Report', by: r.by, title: `Photo ${i.no}, report ${called(r)}`, folder: folderOf(r), files: [{ name: `Photo ${i.no}.${i.ext || (i.mime || 'image/jpeg').split('/')[1].replace('jpeg', 'jpg')}`, mime: i.mime, bytes: await db('photos', 'readonly', s => s.get(i.id)) }] });
+}
+/* ---- drawings. Kept as lines beside the photo, so the original is never touched. Places are fractions of the picture, so they fit any size. ---- */
+function paintMarks(g, w, h, marks) {
+  const fat = Math.max(w, h) * 0.007; g.lineCap = g.lineJoin = 'round';
+  for (const [color, wide] of [['#fff', fat * 1.9], ['#e3121b', fat]]) for (const m of marks || []) {
+    const p = m.p.map(([x, y]) => [x * w, y * h]); g.strokeStyle = color; g.lineWidth = wide; g.beginPath(); g.moveTo(...p[0]);
+    if (m.t === 'arrow') { const a = p[0], b = p[p.length - 1], turn = Math.atan2(b[1] - a[1], b[0] - a[0]), len = Math.min(fat * 7, Math.hypot(b[0] - a[0], b[1] - a[1]) * 0.6); g.lineTo(...b); for (const s of [-0.5, 0.5]) { g.moveTo(...b); g.lineTo(b[0] - len * Math.cos(turn + s), b[1] - len * Math.sin(turn + s)); } }
+    else { p.slice(1).forEach(q => g.lineTo(...q)); if (p.length === 1) g.lineTo(p[0][0] + 0.1, p[0][1]); }
+    g.stroke();
+  }
+}
+/* The photo at a sensible size, with its drawing on top. */
+async function pictureOf(i, most = 1600) {
+  const pic = await createImageBitmap(new Blob([await db('photos', 'readonly', s => s.get(i.id))], { type: i.mime }));
+  try {
+    const k = Math.min(1, most / Math.max(pic.width, pic.height)), v = document.createElement('canvas'); v.width = Math.round(pic.width * k); v.height = Math.round(pic.height * k);
+    const g = v.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, v.width, v.height); g.drawImage(pic, 0, 0, v.width, v.height); paintMarks(g, v.width, v.height, i.marks); return v;
+  } finally { pic.close(); }
+}
+const markedCopy = async i => (await new Promise(async ok => (await pictureOf(i, 2400)).toBlob(ok, 'image/jpeg', 0.88))).arrayBuffer();
 
-/* A numbered report clears itself off the tablet a week after its last change, once Drive has all of it. */
 async function tidy() {
   const waiting = new Set((await ATLAS.status()).list.map(e => e.folder && e.folder.id));
   for (const r of await db('reports', 'readonly', s => s.getAll())) {
-    if (!(r.number || r.cad) || r.dirty || waiting.has(r.id) || Date.now() - r.changed < KEEP_DAYS * 864e5) continue;
+    if (r.private || !(r.number || r.cad) || r.dirty || waiting.has(r.id) || Date.now() - r.changed < KEEP_DAYS * 864e5) continue;
     for (const i of r.items) if (i.kind === 'photo') await db('photos', 'readwrite', s => s.delete(i.id));
     await db('reports', 'readwrite', s => s.delete(r.id));
   }
@@ -188,13 +228,13 @@ async function state() {
   const s = await ATLAS.status(), waiting = id => s.list.filter(e => e.folder && e.folder.id === id).length;
   if (report) {
     const n = waiting(report.id);
-    $('state').textContent = !s.tablet ? 'Saved on this tablet. This tablet is not linked to Drive yet.' : dirty || report.dirty || n ? 'Saved on this tablet. Uploads by itself on Wi-Fi.' : report.sent ? 'Saved on this tablet and in the company Drive.' : '';
+    $('state').textContent = report.private ? 'Private. Saved on this tablet only.' : !s.tablet ? 'Saved on this tablet. This tablet is not linked to Drive yet.' : dirty || report.dirty || n ? 'Saved on this tablet. Uploads by itself on Wi-Fi.' : report.sent ? 'Saved on this tablet and in the company Drive.' : '';
     return;
   }
   $('none').hidden = all.length > 0;
   $('list').replaceChildren(...all.map(r => {
     const li = make('li'), a = make('a'), n = r.items.length; a.href = '#' + r.id;
-    a.append(make('b', [r.number ? 'Call ' + r.number : r.cad ? 'CAD ' + r.cad : 'No call number yet', (r.types || []).map(p => QUESTIONS.said(r, p) || QUESTIONS.last(p))[0]].filter(Boolean).join(': ')), make('span', `${r.address ? r.address + '\n' : ''}${day(r.started)}, ${n} item${n === 1 ? '' : 's'}. ${(r.crew || []).length ? '' : 'Nobody listed yet. '}${r.dirty || waiting(r.id) || !s.tablet ? 'Waiting to upload' : 'In Drive'}`));
+    a.append(make('b', [r.number ? 'Call ' + r.number : r.cad ? 'CAD ' + r.cad : 'No call number yet', (r.types || []).map(p => QUESTIONS.said(r, p) || QUESTIONS.last(p))[0]].filter(Boolean).join(': ')), make('span', `${r.address ? r.address + '\n' : ''}${day(r.started)}, ${n} item${n === 1 ? '' : 's'}. ${(r.crew || []).length ? '' : 'Nobody listed yet. '}${r.private ? 'Private, only on this tablet' : r.dirty || waiting(r.id) || !s.tablet ? 'Waiting to upload' : 'In Drive'}`));
     li.append(a); return li;
   }));
 }
@@ -206,9 +246,11 @@ async function drawItems() {
     const li = make('li'), text = make('div');
     if (i.kind === 'photo') {
       const img = make('img'); img.alt = '';
-      const u = URL.createObjectURL(new Blob([await db('photos', 'readonly', s => s.get(i.id))], { type: i.mime })); shown.push(u); img.src = u; li.append(img);
-      text.append(make('b', `Photo ${i.no}`), make('span', [i.label, i.text, i.lat != null && where(i)].filter(Boolean).join('\n')));
-      const b = make('button', 'Note', 'small'); b.onclick = async () => { await savePhotoText(); askLabel([i.id]); }; li.append(text, b);
+      if (i.marks && i.marks.length) try { img.src = (await pictureOf(i, 300)).toDataURL('image/jpeg', 0.8); } catch { /* the words still show */ }
+      else { const u = URL.createObjectURL(new Blob([await db('photos', 'readonly', s => s.get(i.id))], { type: i.mime })); shown.push(u); img.src = u; }
+      li.append(img);
+      text.append(make('b', `Photo ${i.no}`), make('span', [i.label, i.marks && i.marks.length && 'With drawing', i.text, i.lat != null && where(i)].filter(Boolean).join('\n')));
+      const b = make('button', 'Note or draw', 'small'); b.onclick = async () => { await savePhotoText(); askLabel([i.id]); }; li.append(text, b);
     } else {
       text.append(make('b', i.kind === 'note' ? `Note ${i.no}` : `Location ${i.no}`), make('span', i.kind === 'note' ? i.text : `${i.text || 'No description'}\n${where(i)}`)); li.append(text);
       if (i.kind === 'note') { const b = make('button', 'Edit', 'small'); b.onclick = () => showNote(i); li.append(b); }
@@ -222,7 +264,7 @@ async function drawItems() {
   }
   $('items').replaceChildren(...rows);
 }
-const panels = ['labels', 'noteform', 'placeform'];
+const panels = ['labels', 'noteform', 'placeform', 'drawpanel'];
 function panel(id) { panels.forEach(p => { $(p).hidden = p !== id; }); if (id !== 'placeform') stopGps(); if (id !== 'labels') savePhotoText().then(saved => saved && drawItems()); if (id) $(id).scrollIntoView({ block: 'nearest' }); }
 
 /* One part of the report on the screen at a time. The tabs jump anywhere, in any order, and a check mark shows what is filled in. */
@@ -267,7 +309,7 @@ async function route() {
     const cars = Object.keys(old).filter(k => /^vehicle\d$/.test(k)).sort(); if (cars.length) { old.vehicles = [...(old.vehicles || []), ...cars.map(k => ({ notes: old[k] }))]; cars.forEach(k => delete old[k]); }
     for (const k of FIELDS) $(k).value = report[k] || '';
     roster = await ATLAS.roster(); $('bylist').hidden = true; sendTo = new Map(); sendAll = wholeRoster = false; $('to').value = '';
-    opened = finding = ''; everyone = false; extraType = false; typeCat = actCat = placeCat = ''; members = roster.map(whoIs).sort(byLine); before = (await db('reports', 'readonly', s => s.getAll())).sort((a, b) => b.started - a.started).flatMap(q => (q.crew || []).map(c => c.who).reverse()); seeAll.clear(); step = STEPS[0][0]; drawMail(); drawTypes(); drawAsks(); await drawItems(); }
+    opened = finding = ''; everyone = false; extraType = false; typeCat = actCat = placeCat = ''; members = roster.map(whoIs).sort(byLine); past = (await db('reports', 'readonly', s => s.getAll())).sort((a, b) => b.started - a.started); before = past.flatMap(q => (q.crew || []).map(c => c.who).reverse()); lastCall = past.find(q => q.id !== report.id && (q.crew || []).length); seeAll.clear(); step = STEPS[0][0]; drawPrivate(); drawMail(); drawTypes(); drawAsks(); await drawItems(); }
   else finishAll();
   if (report) ATLAS.profile().then(me => { $('from').textContent = `This report will be signed: ${me.name || 'Tablet not linked yet'}, ID ${me.id}`; }).catch(() => {});
   showStep(); await state(); scrollTo(0, 0);
@@ -307,8 +349,8 @@ async function addPhotos(files) {
     if (f.size > 30 * 1024 * 1024) { $('state').textContent = 'That photo is over 30 MB and was not added.'; continue; }
     const bytes = await f.arrayBuffer(), id = crypto.randomUUID(), ext = (/\.([a-z0-9]{1,5})$/i.exec(f.name || '') || [, (f.type || 'image/jpeg').split('/')[1]])[1].toLowerCase(), mime = f.type || 'image/jpeg';
     await db('photos', 'readwrite', s => s.put(bytes, id));
-    let item; await change(q => { item = add(q, 'photo', { id, mime, label: '', text: '' }); });
-    await ATLAS.queue({ id, app: 'Report', by: r.by, title: `Photo ${item.no}, report ${called(r)}`, folder: folderOf(r), files: [{ name: `Photo ${item.no}.${ext}`, mime, bytes }] });
+    let item; await change(q => { item = add(q, 'photo', { id, mime, ext, label: '', text: '' }); });
+    if (!r.private) await queuePhoto(r, item);
     ids.push(id);
   }
   if (report !== r) return;
@@ -331,7 +373,7 @@ function askLabel(ids) {
     };
     return b;
   }));
-  photoGps(); panel('labels');
+  $('drawopen').hidden = ids.length > 1; photoGps(); panel('labels');
 }
 /* Optional GPS on a photo. It is where the tablet is right now, so it is meant for photos taken on the spot.
    The search belongs to its photo: it keeps going, and saves by itself, even if the officer moves on to the next picture. */
@@ -503,6 +545,7 @@ const onUnit = (r, u) => (r.crew || []).filter(c => c.unit === u).map(c => c.who
 const lineOf = who => (/^(\S*\d\S*)\s+(.+)$/.exec(who) || [, '', who]).slice(1), byLine = (a, b) => { const [x, n] = lineOf(a), [y, m] = lineOf(b); return !x - !y || x.localeCompare(y, 'en', { numeric: true }) || n.localeCompare(m); };
 const people = n => `${n} ${n === 1 ? 'person' : 'people'}`;
 let finding = '', everyone = false, members = [];
+let past = [], lastCall = null; /* the newest other call on this tablet that has people on it */
 let before = []; /* people on the calls still on this tablet, in case the shortcut list was lost in a crash */
 const recent = () => { let l = []; try { l = JSON.parse(localStorage.getItem('atlas46-crew') || '[]'); } catch { /* use the calls */ } return [...new Set([...l, ...before])]; };
 const remember = who => { try { localStorage.setItem('atlas46-crew', JSON.stringify([who, ...recent().filter(x => x !== who)].slice(0, 40))); } catch { /* only a shortcut */ } };
@@ -511,6 +554,7 @@ async function pick(who) {
   const now = (report.crew || []).find(c => c.who === who);
   await change(r => { r.crew = (r.crew || []).filter(c => c.who !== who && !(lineOf(who)[0] && lineOf(c.who)[0] && lineOf(c.who)[1] === lineOf(who)[1])); /* someone with two numbers, like a member who is also a fire marshal, counts once */ if (!now || now.unit) r.crew.push({ unit: '', who }); });
   if (!now) remember(who);
+  if (!(report.crew || []).length) await change(r => { delete r.crewCopied; });
   finding = ''; drawCrew(); state();
 }
 async function assign(u) { await change(r => { r.crew.forEach(c => { if (!c.unit) c.unit = u; }); }); finding = ''; everyone = false; drawCrew(); state(); }
@@ -535,7 +579,13 @@ function drawCrew() {
   const head = make('p', 'Attendance log', 'head'); if (total) head.append(make('span', loose ? `${loose} need${loose === 1 ? 's' : ''} a unit` : people(total), loose ? 'due' : 'ok'));
   const box = make('div', '', 'q'), f = make('input'), list = make('div', '', 'chips wide'); list.id = 'people'; f.id = 'find'; f.autocomplete = 'off'; f.spellcheck = false; f.maxLength = 60; f.placeholder = 'Name or line number'; f.setAttribute('aria-label', 'Name or line number');
   f.oninput = () => { finding = f.value.trim(); drawPeople(); };
-  box.append(head, make('p', total ? '1. Tap everyone for the next unit' : '1. Tap everyone on the same unit'), f, list);
+  box.append(head);
+  if (!total && lastCall) {
+    const n = lastCall.crew.length, b = make('button', 'Same crew as last call', 'lastcrew'); b.append(make('small', `${people(n)}: ${[lastCall.number ? 'Call ' + lastCall.number : lastCall.cad ? 'CAD ' + lastCall.cad : '', lastCall.address, day(lastCall.started)].filter(Boolean).join(', ')}`));
+    b.onclick = async () => { await change(r => { r.crew = lastCall.crew.map(c => ({ ...c })); r.crewCopied = true; }); finding = ''; drawCrew(); state(); }; box.append(b);
+  }
+  if (total && report.crewCopied) box.append(make('p', 'Copied from the last call. Check every name, so credit goes only to who was here.', 'due'));
+  box.append(make('p', total ? '1. Tap everyone for the next unit' : '1. Tap everyone on the same unit'), f, list);
   if (loose) {
     const units = make('div', '', 'chips'); units.id = 'units';
     for (const u of UNITS) { const b = make('button', u); b.dataset.unit = u; b.onclick = () => assign(u); units.append(b); }
@@ -562,6 +612,57 @@ async function savePhotoText() {
 }
 $('phototext').addEventListener('input', () => { clearTimeout(captioning); captioning = setTimeout(() => savePhotoText().then(drawItems).then(state), 600); });
 $('labeldone').onclick = async () => { panel(null); await savePhotoText(); await drawItems(); state(); };
+
+/* ---- drawing with a finger. Every line saves as soon as the finger lifts. ---- */
+let drawing = null, tool = 'pen';
+const drawn = () => report && report.items.find(i => i.id === drawing);
+$('drawopen').onclick = async () => {
+  await savePhotoText(); drawing = labeling[0]; const i = drawn(); if (!i) return; const base = await pictureOf({ ...i, marks: [] }, 1400), c = $('canvas'), g = c.getContext('2d');
+  c.width = base.width; c.height = base.height; let line = null;
+  const show = () => { g.drawImage(base, 0, 0); paintMarks(g, c.width, c.height, [...((drawn() || {}).marks || []), ...(line ? [line] : [])]); };
+  const save = work => change(r => { const k = r.items.find(x => x.id === drawing); k.marks = work(k.marks || []); k.markId = k.markId || crypto.randomUUID(); k.redraw = true; }).then(() => { show(); state(); });
+  const at = e => { const b = c.getBoundingClientRect(), fit = v => Math.round(Math.min(1, Math.max(0, v)) * 1e4) / 1e4; return [fit((e.clientX - b.left) / b.width), fit((e.clientY - b.top) / b.height)]; };
+  c.onpointerdown = e => { if (line) return; e.preventDefault(); c.setPointerCapture(e.pointerId); line = { t: tool, p: [at(e)], by: e.pointerId }; show(); };
+  c.onpointermove = e => { if (!line || line.by !== e.pointerId) return; const q = at(e); if (line.t === 'arrow') line.p = [line.p[0], q]; else line.p.push(q); show(); };
+  const end = keep => e => { if (!line || line.by !== e.pointerId) return; const { t, p } = line; line = null; if (keep && !(t === 'arrow' && p.length < 2)) save(m => [...m, { t, p }]); else show(); };
+  c.onpointerup = end(true); c.onpointercancel = end(false);
+  $('undo').onclick = () => { if ((drawn().marks || []).length) save(m => m.slice(0, -1)); }; $('wipe').onclick = () => { if ((drawn().marks || []).length) save(() => []); };
+  $('drawtitle').textContent = `Photo ${i.no}`; pickTool(tool); show(); panel('drawpanel');
+};
+function pickTool(t) { tool = t; $('pen').setAttribute('aria-pressed', t === 'pen'); $('arrow').setAttribute('aria-pressed', t === 'arrow'); }
+$('pen').onclick = () => pickTool('pen'); $('arrow').onclick = () => pickTool('arrow');
+$('drawdone').onclick = async () => { panel(null); drawing = null; await drawItems(); state(); };
+
+/* ---- keep private. Nothing about the report leaves the tablet while this is on: no Drive, no email. It also means no backup, and the screen says so. ---- */
+function drawPrivate() {
+  const on = !!report.private; $('private').setAttribute('aria-pressed', on);
+  $('private').querySelector('small').textContent = !on ? 'Off. This report goes to the company Drive.' : 'On. Only on this tablet, with no backup. Anyone using this tablet can open it.' + (report.leaked ? ' Part of it may have reached Drive before you turned this on, and stays there until someone deletes it.' : '');
+  $('mailform').hidden = on; $('mailoff').hidden = !on;
+}
+let switching = false;
+$('private').onclick = async () => {
+  if (switching) return; switching = true; $('private').disabled = true; $('private').querySelector('small').textContent = 'One moment';
+  try {
+    const r = report; await saveAnswers(); await savePhotoText();
+    if (!r.private) {
+      await change(q => { q.private = true; });
+      await (busy || Promise.resolve()).catch(() => {}); /* a report being finished right now must not join the line afterwards */
+      const { gone, sending } = await ATLAS.forget(r.id), sent = r.items.filter(i => i.kind === 'photo').some(i => !gone.includes(i.id)) || r.sent && !gone.includes(r.id);
+      if (sent || sending && gone.length) await change(q => { q.leaked = true; });
+    } else {
+      await change(q => { q.private = false; q.leaked = false; q.items.forEach(i => { if (i.marks && i.marks.length) i.redraw = true; }); });
+      for (const i of r.items) if (i.kind === 'photo') await queuePhoto(r, i);
+    }
+    await state(); finishAll();
+  } finally { switching = false; $('private').disabled = false; if (report) drawPrivate(); }
+};
+$('erase').onclick = async () => {
+  const b = $('erase'), say = 'Delete this report from the tablet';
+  if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Tap again to delete it for good'; setTimeout(() => { delete b.dataset.sure; b.textContent = say; }, 4000); return; }
+  const r = report; delete b.dataset.sure; b.textContent = say; clearTimeout(typing); clearTimeout(timer); stopSearches(); await busy; report = null;
+  for (const i of r.items) if (i.kind === 'photo') await db('photos', 'readwrite', s => s.delete(i.id));
+  await db('reports', 'readwrite', s => s.delete(r.id)); location.hash = '';
+};
 
 /* A half-written note is kept as it is typed and becomes a real note if the officer leaves without tapping Save. */
 let editing = null;
