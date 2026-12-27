@@ -36,6 +36,7 @@ function doPost(e) {
     if (q.do === 'log') return reply(log(q));
     if (q.do === 'rename') return reply(rename(q));
     if (q.do === 'roster') return reply(roster(q));
+    if (q.do === 'plans' || q.do === 'plan') return reply(plans(q));
     return reply({ ok: false, why: 'server', message: 'Unknown request.' });
   } catch (err) {
     console.error(err);
@@ -52,6 +53,7 @@ function link(q) {
   if (!code || hash(String(q.code)) !== hash(code)) { Utilities.sleep(1500); return { ok: false, why: 'code', message: 'That setup code is not right.' }; }
   const name = clean(q.tablet, 40);
   if (!name) return { ok: false, why: 'code', message: 'Type who this tablet is for.' };
+  if (/^ATLAS/i.test(name)) return { ok: false, why: 'code', message: 'A tablet name cannot start with ATLAS.' };
   const key = Utilities.getUuid() + Utilities.getUuid();
   p.setProperty('tablet ' + hash(key), JSON.stringify({ name: name, folder: folderFor(name).getId(), linked: new Date().toISOString() }));
   return { ok: true, key: key, tablet: name };
@@ -129,6 +131,20 @@ function roster(q) {
   try { sweep(); } catch (err) { console.error(err); } /* tablets ask for names about once an hour, which is a handy time to do the daily check */
   const list = members(q.mail === true);
   return list ? { ok: true, list: list } : { ok: false, why: 'server', message: 'There is no member list yet.' };
+}
+
+/* The preplan directory, sent only to linked tablets. It is a folder named "ATLAS 46 preplans" at the top of the uploads drive, made by tools/preplans.py.
+   manifest.json in it lists every file and its fingerprint. Only files on that list are ever sent. */
+function plans(q) {
+  if (!tabletFor(q)) return { ok: false, why: 'key', message: 'This tablet is not allowed to see preplans.' };
+  const live = found => { while (found.hasNext()) { const f = found.next(); if (!f.isTrashed()) return f; } return null; };
+  const folder = live(DriveApp.getFolderById(UPLOADS).getFoldersByName('ATLAS 46 preplans')), list = folder && live(folder.getFilesByName('manifest.json'));
+  if (!list) return { ok: true, files: [] };
+  const files = JSON.parse(list.getBlob().getDataAsString()).files;
+  if (q.do === 'plans') return { ok: true, files: files };
+  const want = files.filter(f => f.name === q.name)[0], file = want && live(folder.getFilesByName(want.name));
+  if (!file) return { ok: false, why: 'server', message: 'That preplan file is not in Drive.' };
+  return { ok: true, name: want.name, data: Utilities.base64Encode(file.getBlob().getBytes()) };
 }
 function members(mail) {
   const found = DriveApp.getFolderById(UPLOADS).getFilesByName('ATLAS 46 active members');
@@ -331,6 +347,7 @@ function check() {
     if (got['Address'] !== '=1+1' || got['Date'] !== '2026-01-02') throw new Error('words or dates did not come back the same');
     const now = readLog(id); checks(id, now); return now.rows.length + ' reports, ' + HEADS.length + ' columns found';
   });
+  test('Preplans', () => { const f = one(DriveApp.getFolderById(UPLOADS).getFoldersByName('ATLAS 46 preplans')), m = f && one(f.getFilesByName('manifest.json')); if (!m) return 'none in Drive yet'; const l = JSON.parse(m.getBlob().getDataAsString()), gone = l.files.filter(x => !f.getFilesByName(x.name).hasNext()); if (gone.length) throw new Error(gone.length + ' files on the list are missing: ' + gone[0].name); return l.files.length + ' files, made ' + l.made; });
   test('Allowed to delete', () => { const f = top.createFolder('Delete test'); f.setTrashed(true); if (!DriveApp.getFolderById(f.getId()).isTrashed()) throw new Error('still there'); return 'yes, a throwaway folder went to the Trash'; });
   test('Deleting expired reports', () => PropertiesService.getScriptProperties().getProperty('DELETE_EXPIRED') === 'yes' ? 'ON' : 'off, they are only marked');
 }
