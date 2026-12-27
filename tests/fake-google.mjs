@@ -5,7 +5,7 @@ const signed = b => [...b].map(x => x > 127 ? x - 256 : x);
 const iter = a => ({ hasNext: () => a.length > 0, next: () => a.shift() });
 class Item {
   constructor(name, parent, bytes, mime) { Object.assign(this, { id: randomUUID(), name, parent, bytes, mime, desc: null, trash: false }); items.set(this.id, this); }
-  getId() { return this.id } getName() { return this.name } isTrashed() { return this.trash } getDescription() { return this.desc } setDescription(d) { this.desc = d } setName(n) { this.name = n } setTrashed(t) { if (contributor) throw new Error('not allowed'); this.trash = t } getUrl() { return 'https://drive.example/' + this.id }
+  getId() { return this.id } getName() { return this.name } isTrashed() { return this.trash } getDescription() { return this.desc } setDescription(d) { this.desc = d } setName(n) { this.name = n } setTrashed(t) { if (contributor) throw new Error('not allowed'); this.trash = t } getUrl() { return 'https://drive.google.com/drive/folders/' + this.id }
   getBlob() { return { mimeName: this.name, setName(n) { this.mimeName = n; return this }, getBytes: () => signed(this.bytes), getDataAsString: () => this.bytes.toString() } }
   kids(folder, n) { return iter([...items.values()].filter(x => x.parent === this && x.name === n && !x.bytes === folder)) }
   getFoldersByName(n) { return this.kids(true, n) } getFilesByName(n) { return this.kids(false, n) }
@@ -24,12 +24,14 @@ const ctx = vm.createContext({ console: { log() {}, error: e => console.error(e)
     computeDigest: (_, v) => signed(createHash('sha256').update(typeof v === 'string' ? v : Buffer.from(v.map(x => x & 255))).digest()) } });
 let people = [];
 // A small stand-in for Google Sheets: values only, by A1 range. The member list and the report log are separate sheets.
-const spot = a => { const m = /^([A-Z])(\d+)(?::([A-Z])(\d+))?$/.exec(a); return { c: m[1].charCodeAt() - 65, r: +m[2] - 1, c2: (m[3] || m[1]).charCodeAt() - 65, r2: +(m[4] || m[2]) - 1 } };
-const raw = o => { if (o.valueInputOption !== 'RAW') throw new Error('must be RAW') };
-ctx.Sheets = { Spreadsheets: { get: () => ({ sheets: [{ properties: { sheetId: 0 } }] }), batchUpdate() {}, Values: {
+const num = s => [...s].reduce((n, c) => n * 26 + c.charCodeAt() - 64, 0) - 1, spot = a => { const m = /^(?:'?[\w ]+'?!)?([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?$/.exec(a); return { c: num(m[1]), r: +m[2] - 1, c2: num(m[3] || m[1]), r2: +(m[4] || m[2]) - 1 } };
+const gridOf = id => byId(id).grid, title = new Map(), asked = [];
+const raw = (o, b) => { if (o.valueInputOption !== 'RAW' && !b.values.every(r => r.every(v => /^=HYPERLINK\("https:\/\/drive\.google\.com\/[\w\/?=.&-]+","Open folder"\)$/.test(v)))) throw new Error('must be RAW') };
+const putAll = (b, id, a) => { const g = gridOf(id), p = spot(a); b.values.forEach((row, n) => { while (g.length <= p.r + n) g.push([]); const line = g[p.r + n]; row.forEach((v, k) => { while (line.length <= p.c + k) line.push(''); line[p.c + k] = v; }); }); };
+ctx.Sheets = { Spreadsheets: { get: id => ({ sheets: [{ properties: { sheetId: 0, title: title.get(id) || 'Sheet1', gridProperties: { rowCount: 1000, columnCount: 26 } } }] }), batchUpdate: (b, id) => { b.requests.forEach(q => { asked.push(Object.keys(q)[0]); if (q.updateSheetProperties && q.updateSheetProperties.properties.title) title.set(id, q.updateSheetProperties.properties.title); }); }, Values: {
+  clear: (_, id) => { gridOf(id).length = 0 }, batchUpdate: (b, id) => { raw(b, { values: [] }); if (b.valueInputOption !== 'RAW') throw new Error('must be RAW'); b.data.forEach(d => putAll(d, id, d.range)); },
   get: (id, a) => { const g = byId(id).grid; if (!g) return { values: people }; const p = spot(a); return { values: g.slice(p.r, p.r2 + 1).map(x => x.slice(p.c, p.c2 + 1)) } },
-  update: (b, id, a, o) => { raw(o); const g = byId(id).grid, p = spot(a); b.values.forEach((row, n) => { const line = g[p.r + n] ||= []; row.forEach((v, k) => { line[p.c + k] = v; }); }); },
-  append: (b, id, a, o) => { raw(o); byId(id).grid.push(...b.values.map(x => [...x])); } } } };
+  update: (b, id, a, o) => { raw(o, b); putAll(b, id, a); } } } };
 vm.runInContext(src, ctx); vm.runInContext('setUp()', ctx);
 const answers = new Map();
 http.createServer((q, r) => {
@@ -40,6 +42,7 @@ http.createServer((q, r) => {
     if (q.url.startsWith('/mode/')) { mode = q.url.slice(6); return r.end(); }
     if (q.url === '/people') { people = JSON.parse(b); if (![...items.values()].some(x => x.name === 'ATLAS 46 active members')) new Item('ATLAS 46 active members', root, Buffer.from('x')).sheet = true; return r.end(); }
     if (q.url === '/log') { const x = [...items.values()].find(x => x.name === 'ATLAS 46 report log' && !x.trash); return r.end(JSON.stringify(x ? x.grid : [])); }
+    if (q.url === '/oldlog') { const x = [...items.values()].find(x => x.name === 'ATLAS 46 report log' && !x.trash); x.grid.length = 0; x.grid.push(...JSON.parse(b)); title.set(x.id, 'Sheet1'); props.set('LOG_LOOK', ''); return r.end(); }
     if (q.url.startsWith('/cell/')) { const [, , row, col, v] = q.url.split('/'); [...items.values()].find(x => x.name === 'ATLAS 46 report log').grid[+row][+col] = decodeURIComponent(v); return r.end(); }
     if (q.url.startsWith('/skip/')) { skip = +q.url.slice(6); return r.end(); }
     if (q.url.startsWith('/prop/')) { const [, , k, v] = q.url.split('/'); props.set(k, v); return r.end(); }

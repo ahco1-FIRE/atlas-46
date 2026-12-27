@@ -43,7 +43,7 @@ def saveone(pg,txt,photo=False):
 def kill(prof):
     subprocess.run(['pkill','-9','-f',f'{t}/{prof}']);time.sleep(1)
 def link(pg,name,code=None):
-    pg.fill('#tablet',name);pg.fill('#code',code or peek()['code']);pg.click('#setup button')
+    pg.fill('#tablet',name);pg.fill('#code',code or peek()['code']);pg.click('#setup > button')
 notes=lambda:[f for f in peek()['files'] if f['name'].endswith('.txt')]
 with sync_playwright() as p:
     c,pg=opened(p,'A',False,'');pg.wait_for_selector('#saved[data-state=good]')
