@@ -30,6 +30,7 @@ function doPost(e) {
     if (q.do === 'rename') return reply(rename(q));
     if (q.do === 'roster') return reply(roster(q));
     if (q.do === 'pin') return reply(pin(q));
+    if (q.do === 'pinphoto') return reply(pinPhoto(q));
     if (q.do === 'plans' || q.do === 'plan') return reply(plans(q));
     return reply({ ok: false, why: 'server', message: 'Unknown request.' });
   } catch (err) {
@@ -159,8 +160,17 @@ function readPins(id) {
 function pinList() {
   try {
     const id = pinSheet(false); if (!id) return [];
-    return readPins(id).rows.map(r => /^remove/i.test(r['Status']) ? { id: r['Pin ID'], gone: true } : { id: r['Pin ID'], checked: /^checked/i.test(r['Status']), date: String(r['Date']), kind: r['What'], note: String(r['Note']), address: String(r['Address']), near: String(r['Near']), flow: String(r['Flow']), by: String(r['Added by']), tablet: String(r['Tablet']), lat: Number(r['Latitude']), lng: Number(r['Longitude']) }).filter(p => p.gone || (PIN_KINDS.indexOf(p.kind) >= 0 && p.lat && p.lng));
+    return readPins(id).rows.map(r => /^remove/i.test(r['Status']) ? { id: r['Pin ID'], gone: true } : { id: r['Pin ID'], checked: /^checked/i.test(r['Status']), date: String(r['Date']), kind: r['What'], note: String(r['Note']), address: String(r['Address']), near: String(r['Near']), flow: String(r['Flow']), by: String(r['Added by']), tablet: String(r['Tablet']), photo: !!photoId(r['Photo']), lat: Number(r['Latitude']), lng: Number(r['Longitude']) }).filter(p => p.gone || (PIN_KINDS.indexOf(p.kind) >= 0 && p.lat && p.lng));
   } catch (err) { console.error(err); return null; } /* the tablet keeps the pins it has */
+}
+const photoId = v => (/^https:\/\/drive\.google\.com\/(?:file\/d\/|open\?id=)([\w-]{10,})/.exec(String(v || '')) || [])[1] || '';
+/* The photo on one pin, for the other tablets. Only a picture that is on the list, and not on a pin somebody took off. */
+function pinPhoto(q) {
+  if (!tabletFor(q)) return { ok: false, why: 'key', message: 'This tablet is not allowed to see map photos.' };
+  const id = isId(q.id) && pinSheet(false), row = id && readPins(id).rows.filter(r => r['Pin ID'] === q.id && !/^remove/i.test(r['Status']))[0], at = row && photoId(row['Photo']);
+  if (!at) return { ok: false, why: 'server', message: 'That pin has no photo.' };
+  const file = DriveApp.getFileById(at), mime = String(file.getMimeType()); if (file.isTrashed() || !/^image\//.test(mime) || file.getSize() > 31457280) return { ok: false, why: 'server', message: 'That photo cannot be sent.' };
+  return { ok: true, id: q.id, mime: mime, data: Utilities.base64Encode(file.getBlob().getBytes()) };
 }
 function pin(q) {
   const tablet = tabletFor(q), w = q.pin || {}; if (!tablet) return { ok: false, why: 'key', message: 'This tablet is not allowed to add to the map.' };
