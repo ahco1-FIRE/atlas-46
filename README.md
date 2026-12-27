@@ -12,10 +12,10 @@ App: https://atlas46.ahco1.com  Install page: https://atlas46.ahco1.com/install
 | `app/sync.js` | ATLAS Sync. Every app saves through `ATLAS.save()`. It uploads by itself and clears the tablet only after Drive confirms. |
 | `app/reports.js` | Field reports: notes, labeled photos, locations and the finished PDF. Uses jsPDF (`app/jspdf.js`, MIT license). |
 | `app/questions.js` | Which questions show for which type of call. `app/neris.js` holds the official NERIS answer lists, made by `tools/neris.py`. |
-| `app/plans*` | Size-Up: the offline map, address search, My location, Hydrants to find and Add to map. The building data is NOT here: it comes from the locked company Drive. |
+| `app/plans*` | Recon: the offline map, address search, My location, Hydrants to find and Add to map. The building data is NOT here: it comes from the locked company Drive. |
 | `tools/names.mjs` | Puts public business names on the addresses they match. Called by `preplans.py`. |
 | `tools/preplans.py` | Builds that data into a folder for the company Drive. Never commit its input or output. |
-| `tests/plans.py` | Proves Size-Up with a made-up town (`tests/faketown.py`), with everything switched off. Must also pass. |
+| `tests/plans.py` | Proves Recon with a made-up town (`tests/faketown.py`), with everything switched off. Must also pass. |
 | `receiver/` | The Google Apps Script that files uploads into the company Drive. Pasted into script.google.com, not published by GitHub. |
 | `tools/build.mjs` | Run after any change. Lists and fingerprints each file the tablet stores. |
 | `tools/icons.py` | Redraws the icons. |
@@ -27,7 +27,7 @@ App: https://atlas46.ahco1.com  Install page: https://atlas46.ahco1.com/install
 To release: change `VERSION`, run `node tools/build.mjs`, run all the tests, commit, push to `main`.
 Tablets check for a new version when opened, when Wi-Fi returns, and every 5 minutes while open. They switch when the app is put away or closed.
 
-Size-Up map: New Jersey Office of Information Technology, Office of GIS (NJOGIS); NJDEP; US Census Bureau; FEMA; US DOT; FAA; hydrants outside the district, substations and highway exits (c) OpenStreetMap contributors, ODbL; US EPA; business names from the Overture Maps Foundation, CDLA Permissive 2.0.
+Recon map: New Jersey Office of Information Technology, Office of GIS (NJOGIS); NJDEP; US Census Bureau; FEMA; US DOT; FAA; hydrants outside the district, substations and highway exits (c) OpenStreetMap contributors, ODbL; US EPA; business names from the Overture Maps Foundation, CDLA Permissive 2.0.
 
 Fonts: Barlow and Barlow Condensed, SIL Open Font License (`app/fonts/LICENSE.txt`).
 
