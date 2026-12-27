@@ -22,24 +22,38 @@ form{display:flex;flex-wrap:wrap;gap:14px;align-items:end}label{display:grid;gap
 #alloff{border:2px solid var(--red);padding:14px 18px;margin-top:18px;font-weight:600}
 .hint{color:var(--soft);font-size:14px;margin-top:8px;max-width:76ch}ul{list-style:none;padding:0}li{padding:6px 0;border-bottom:1px solid var(--line);color:var(--soft)}li b{color:var(--text)}
 dialog{background:var(--ground);color:var(--text);border:2px solid var(--line);padding:24px;max-width:460px;margin:auto}dialog::backdrop{background:#000a}dialog p{margin-bottom:18px}dialog div{display:flex;gap:10px;justify-content:flex-end}dialog input{width:100%;margin-bottom:18px}
+.lead{color:var(--soft);font-size:18px;margin-top:10px;max-width:62ch}
+#tasks{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}#tasks button{font-size:19px;text-align:left;padding:18px;min-height:74px}#tasks button[aria-expanded=true]{border-color:var(--go);background:#16241d}
+#panel{border:2px solid var(--go);padding:22px 24px 26px;margin-top:14px}#panel h2{margin:0 0 6px;font-size:25px}#panel h3{font-size:19px;margin:24px 0 8px}#panel p{max-width:66ch}
+.who{display:grid;gap:10px;margin-top:16px;max-width:520px}.who button{font-size:18px;text-align:left;padding:14px 16px}.who small{display:block;color:var(--soft);font-weight:400}
+.big{font-size:19px;padding:14px 22px}button.go{background:var(--go);border-color:var(--go);color:#0b0f12}
+fieldset{border:0;padding:0;display:flex;gap:18px;flex-wrap:wrap}legend{color:var(--soft);font-size:14px;margin-bottom:8px}fieldset label{display:flex;align-items:center;gap:8px;color:var(--text);font-size:17px}input[type=radio]{width:20px;height:20px;accent-color:var(--go)}
+#codetext{font:700 34px/1.3 Consolas,monospace;letter-spacing:.04em;user-select:all;display:block}
+#copied{color:var(--go);font-weight:600;margin-top:12px;min-height:25px}details{border-bottom:1px solid var(--line);padding:12px 0}summary{cursor:pointer;font-weight:600}details p,details ol{margin-top:8px;max-width:70ch}details ol{padding-left:24px}details li{border:0;color:var(--text);list-style:decimal}
+#mail{background:#fff;color:#111;padding:20px 24px;margin-top:12px;max-width:680px}#mail ol{list-style:decimal;padding-left:26px}#mail li{border:0;color:#111;list-style:decimal;padding:4px 0}#mail li b{color:#111}#mail p{margin:10px 0;color:#111}
 </style>
 </head>
 <body>
-<div class="top"><h1>ATLAS <b>46</b><span>Master Control</span></h1><div><button id="refresh">Refresh</button> <button id="everyone" class="red">Turn everyone off</button></div></div>
+<div class="top"><h1>ATLAS <b>46</b><span>Master Control</span></h1><button id="refresh">Refresh</button></div>
+<p class="lead">This page decides who can use ATLAS 46. Click what you want to do, and it walks you through it.</p>
 <p id="said" role="status">Loading the list</p>
-<p id="alloff" hidden>EVERYONE IS TURNED OFF. No device can use ATLAS 46 until you turn it back on.</p>
+<p id="alloff" hidden>EVERYONE IS TURNED OFF. No device can use ATLAS 46 until you turn everyone back on.</p>
 <main id="main" hidden>
-<h2>Turn on a new device</h2>
-<form id="add"><label>Device name<input id="name" maxlength="40" required placeholder="Like LT-2 or E461-A" autocomplete="off"></label><label>Who has it<input id="person" maxlength="60" required placeholder="Like Lt. Smith" autocomplete="off"></label><button class="red">Make a one-time code</button></form>
-<div id="code" hidden><p id="codefor"></p><strong id="codetext"></strong><p class="hint">Works once, on one device, for 7 days. It is shown only now. If it gets lost, cancel it below and make another.</p></div>
-<h2>Devices</h2>
-<div class="wide"><table><thead><tr><th>Device</th><th>Who has it</th><th>Status</th><th>Last checked in</th><th></th></tr></thead><tbody id="devices"></tbody></table></div>
-<p class="hint"><b>Turn off</b> waits until nobody has used the device for half an hour, 12 hours at most, so it never cuts off a call. <b>Lost or stolen</b> locks it at once. Either one takes effect the next time the device has internet. A device that never connects locks after 30 days. Notes that were not sent stay on the device, locked.</p>
-<section id="codebox" hidden><h2>Codes not used yet</h2><div class="wide"><table><tbody id="codes"></tbody></table></div></section>
-<h2>Master list in OneDrive</h2>
+<h2>I want to...</h2>
+<div id="tasks"></div>
+<section id="panel" hidden></section>
+<h2>Who has ATLAS 46 now</h2>
+<div class="wide"><table><thead><tr><th>Who has it</th><th>Device</th><th>Status</th><th>Last connected</th></tr></thead><tbody id="devices"></tbody></table></div>
+<h2>If something is not working</h2>
+<details><summary>Their code does not work</summary><p>A code works one time, on one device, for 7 days. Find them in the list above, click <b>Cancel this code</b>, then use <b>Give someone access</b> to make a new one.</p></details>
+<details><summary>I turned someone off, but it still opens</summary><p>It locks after the device connects to the internet and nobody has touched it for 30 minutes. That keeps it from locking in the middle of a call. If it cannot wait, use <b>Lock a lost or stolen device</b>. A device that never connects locks by itself after 30 days.</p></details>
+<details><summary>I turned someone back on, but it is still locked</summary><p>Have them connect to Wi-Fi, open ATLAS 46 and tap <b>Try now</b>.</p></details>
+<details><summary>Someone got a new tablet</summary><ol><li>Use <b>Give someone access</b> for the new tablet. Give it a new name.</li><li>Wait until the new one shows ON in the list.</li><li>Use <b>Remove a device for good</b> on the old one.</li></ol></details>
+<details><summary>This page says "No connection"</summary><p>Check that this computer has internet, then click <b>Refresh</b>. Nothing was changed.</p></details>
+<details><summary>This page says the key file is missing or not right</summary><p>This page and the file named <b>KEY - never share this file</b> must stay together in the same folder. If the key was moved, put it back. If it was deleted, look in the OneDrive Recycle Bin.</p></details>
+<h2>The list in your OneDrive</h2>
 <p id="filesaid" class="hint"></p><p style="margin-top:10px"><button id="pickfile">Choose the list file</button></p>
-<h2>What was changed, and by whom</h2>
-<ul id="log"></ul>
+<details style="margin-top:26px"><summary>History: what was changed, and by whom</summary><ul id="log"></ul></details>
 </main>
 <dialog id="ask"><p id="asktext"></p><input id="askinput" hidden maxlength="60"><div><button id="askno">Cancel</button><button id="askyes" class="red"></button></div></dialog>
 <script src="KEY - never share this file.js"></script>
@@ -62,28 +76,76 @@ async function call(act, more = {}) {
 /* A question before anything that locks a device. */
 function ask(text, yes, value) { return new Promise(ok => { const d = $('ask'), i = $('askinput'); $('asktext').textContent = text; $('askyes').textContent = yes; i.hidden = value === undefined; i.value = value || ''; const end = v => { d.onclose = null; d.close(); ok(v); }; $('askyes').onclick = () => end(i.hidden ? true : i.value.trim()); $('askno').onclick = () => end(false); d.onclose = () => ok(false); d.showModal(); }); }
 function state(d) {
-  if (d.lost) return ['off', 'LOST: locked at once']; if (d.off) return ['off', 'OFF']; if (data.allOff) return ['off', 'OFF (everyone)'];
-  const days = (data.now - d.seen) / 864e5; if (d.seen && days > data.days) return ['wait', 'ON, but locked until it connects']; return ['on', 'ON'];
+  if (d.lost) return ['off', 'LOST: locked']; if (d.off) return ['off', 'OFF']; if (data.allOff) return ['off', 'OFF (everyone)'];
+  const days = (data.now - d.seen) / 864e5; if (d.seen && days > data.days) return ['wait', 'ON, needs Wi-Fi']; return ['on', 'ON'];
 }
-async function change(act, d, question, yes, done) { if (question && !await ask(question, yes)) return; if (await call(act, { slot: d.slot })) { show(); say(done); save(); } }
+const label = d => `${d.person || 'Name not filled in'}, ${d.name}`;
+/* Codes made in this browser, so the email can be copied again later. The company list keeps only their fingerprints. */
+const kept = v => { try { if (v) localStorage.setItem('atlas46-codes', JSON.stringify(v)); return JSON.parse(localStorage.getItem('atlas46-codes') || '{}'); } catch { return v || {}; } };
+let codes = kept(), open = '';
+async function change(act, d, question, yes, done, more) { if (question && !await ask(question, yes)) return; if (await call(act, { slot: d.slot, ...more })) { panel(''); show(); say(done); scrollTo({ top: 0, behavior: 'smooth' }); save(); } }
+
+/* ---- the jobs. Each one says what happens, then asks who. ---- */
+const TASKS = [
+  ['give', 'Give someone access', 'Do this for each new tablet or phone.'],
+  ['off', 'Turn someone off', 'Click the person. Their device locks the next time it has internet, once nobody has touched it for 30 minutes (12 hours at most). That keeps it from locking during a call. Their unsent notes are kept.', d => !d.off, 'Everyone is already off.', d => change('off', d, `Turn off ATLAS 46 for ${label(d)}?`, 'Turn off', `${label(d)} is turned off.`)],
+  ['on', 'Turn someone back on', 'Click the person. Then have them connect to Wi-Fi, open ATLAS 46 and tap "Try now". They do not need a new code.', d => d.off, 'Nobody is turned off.', d => change('on', d, '', '', `${label(d)} is turned back on.`)],
+  ['lost', 'Lock a lost or stolen device', 'Click the device. It locks the moment it has internet, even if someone is using it. If you find it, use "Turn someone back on".', d => !d.lost, 'Every device is already locked.', d => change('lost', d, `Lock ${label(d)} right away? This does not wait for a call to end.`, 'Lock it', `${label(d)} locks the moment it has internet.`)],
+  ['person', 'Hand a device to someone else', 'Click the device, then type who has it now. The tablet does not need a new code.', () => true, 'There are no devices yet.', async d => { const person = await ask(`Who has ${d.name} now?`, 'Save', d.person); if (person) change('person', d, '', '', `${d.name} now belongs to ${person}.`, { person }); }],
+  ['remove', 'Remove a device for good', 'Use this when a tablet is retired or replaced. It will need a new code to be used again. The reports it already sent stay in Drive.', () => true, 'There are no devices yet.', d => change('remove', d, `Remove ${label(d)} for good? To pause it instead, click Cancel and use "Turn someone off".`, 'Remove', `${label(d)} was removed.`)],
+  ['all', '', ''],
+];
+function panel(id) {
+  open = id; const box = $('panel'), t = TASKS.find(x => x[0] === id); box.hidden = !t; tasks(); if (!t) return;
+  if (id === 'give') return give(box);
+  if (id === 'all') { const off = !data.allOff; box.replaceChildren(make('h2', { textContent: off ? 'Turn everyone off' : 'Turn everyone back on' }), make('p', { textContent: off ? 'This turns off EVERY device, yours too. Each one locks the next time it has internet, but not in the middle of a call.' : 'Every device works again the next time it has internet. Anyone you turned off one by one stays off.' }), make('p', { style: 'margin-top:16px' }, make('button', { id: 'everyone', className: off ? 'red big' : 'go big', textContent: off ? 'Turn everyone off' : 'Turn everyone back on', onclick: async () => { if (off && !await ask('Are you sure? This turns off every device, yours too.', 'Turn everyone off')) return; if (await call(off ? 'alloff' : 'allon')) { panel(''); show(); say(off ? 'Everyone is turned off.' : 'Everyone is back on.'); save(); } } }))); return; }
+  const list = data.devices.filter(t[3]);
+  box.replaceChildren(make('h2', { textContent: t[1] }), make('p', { textContent: t[2] }), list.length ? make('div', { className: 'who' }, ...list.map(d => make('button', { onclick: () => t[5](d) }, d.person || 'Name not filled in', make('small', { textContent: `${d.name}, ${state(d)[1]}` })))) : make('p', { style: 'margin-top:16px;font-weight:600', textContent: t[4] }));
+}
+function tasks() { $('tasks').replaceChildren(...TASKS.map(([id, text]) => { const b = make('button', { textContent: id === 'all' ? (data.allOff ? 'Turn everyone back on' : 'Turn everyone off') : text, onclick: () => panel(open === id ? '' : id) }); b.dataset.task = id; b.setAttribute('aria-expanded', open === id); return b; })); }
+
+/* ---- a new device ---- */
+function give(box) {
+  const name = make('input', { id: 'name', maxLength: 40, required: true, placeholder: 'Like LT-2 or E461-A', autocomplete: 'off' }), person = make('input', { id: 'person', maxLength: 60, required: true, placeholder: 'Like Lt. Smith', autocomplete: 'off' });
+  const kind = (v, text, on) => make('label', {}, make('input', { type: 'radio', name: 'kind', value: v, checked: on }), text), f = make('form', { id: 'add' }, make('label', {}, 'Who is it for?', person), make('label', {}, 'Name for the device', name), make('fieldset', {}, make('legend', { textContent: 'What kind is it?' }), kind('android', 'Android', true), kind('apple', 'iPad or iPhone', false)), make('button', { className: 'go big', textContent: 'Make their code' }));
+  f.onsubmit = async e => { e.preventDefault(); const who = { name: name.value.trim(), person: person.value.trim(), kind: f.elements.kind.value }, a = await call('code', { name: who.name, person: who.person }); if (!a) { scrollTo({ top: 0, behavior: 'smooth' }); return; } const c = a.codes.find(x => x.name.toLowerCase() === who.name.toLowerCase()); if (c) { codes[c.slot] = { code: a.code, kind: who.kind }; kept(codes); } show(); say(`Code made for ${who.person}.`); send(c || { ...who, made: a.now }, a.code, who.kind); save(); };
+  box.replaceChildren(make('h2', { textContent: 'Give someone access' }), make('h3', { textContent: 'Step 1. Fill this in' }), f); person.focus();
+}
+function send(c, code, kind) {
+  open = 'give'; tasks(); const box = $('panel'), m = letter(c, code, kind), told = make('p', { id: 'copied' }); told.setAttribute('role', 'status'); box.hidden = false;
+  box.replaceChildren(make('h2', { textContent: `Send the instructions to ${c.person}` }), make('h3', { textContent: 'Step 2. Copy the email' }), make('button', { id: 'copymail', className: 'go big', textContent: 'Copy email instructions', onclick: async () => { told.textContent = await copy(m) ? 'Copied. Now do step 3.' : 'The copy did not work. Open "See the email" below, select it all, and press Ctrl and C.'; } }), told,
+    make('h3', { textContent: 'Step 3. Send it' }), make('p', { textContent: `Start a new email to ${c.person}. Click in the message and press Ctrl and V. For the subject, use: Set up ATLAS 46 on your ${m.thing}. Then send it.` }),
+    make('h3', { textContent: 'Step 4. Check that it worked' }), make('p', { textContent: `When they finish, ${c.person} shows ON in the list below. Click Refresh to see it.` }),
+    make('details', { style: 'margin-top:20px' }, make('summary', { textContent: 'See the email' }), make('div', { id: 'mail', innerHTML: m.html })),
+    make('details', {}, make('summary', { textContent: 'Only show me the code' }), make('strong', { id: 'codetext', textContent: code })));
+  box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+/* The email. It must match app/install.html and app/gate.js word for word. */
+function letter(c, code, kind) {
+  const thing = kind === 'apple' ? 'iPad or iPhone' : 'tablet', until = new Date(c.made + data.codeDays * 864e5).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }), site = 'atlas46.ahco1.com/install';
+  const parts = [['p', `Hi ${c.person},`], ['p', `These steps put ATLAS 46 on your ${thing}. Do them on the ${thing} itself, connected to Wi-Fi.`], ['p', `*Your one-time code: ${code}*`], ['p', `It works one time, on one device, until ${until}. Please do not share it.`],
+    ['p', '*Part 1: Put it on your home screen*'], ['ol', kind === 'apple' ? ['Open *Safari*.', `Go to *${site}*`, 'Tap the *Share* button. It is a square with an arrow pointing up.', 'Scroll down and tap *Add to Home Screen*.', 'If you see *Open as Web App*, leave it on.', 'Tap *Add*.'] : ['Open *Chrome*.', `Go to *${site}*`, 'Tap the red *Install ATLAS 46* button. If you do not see it, tap the *three dots* at the top right, then *Add to Home screen*.', 'Tap *Install*.']],
+    ['p', '*Part 2: Turn it on*'], ['ol', ['Go to your home screen and tap the *ATLAS 46* icon.', `Type your code: *${code}*`, 'Tap *Turn on ATLAS 46*.', 'Wait for the green words *Ready with no signal*.']],
+    ['p', '*Part 3: Load the map*'], ['ol', ['Tap *Recon*.', 'Stay on Wi-Fi and keep it open until the map shows. This can take several minutes.', `If your ${thing} asks to use your location or camera, tap *Allow*.`]],
+    ['p', `You are done. ATLAS 46 now works with no internet. Connect to Wi-Fi at least once every ${data.days} days to keep it on.`], ['p', 'If you get stuck, reply to this email and tell me which step you are on.']];
+  const safe = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;'), rich = t => safe(t).replace(/\*(.+?)\*/g, '<b>$1</b>').replace(site, `<a href="https://${site}">${site}</a>`), plain = t => t.replace(/\*/g, '');
+  return { thing, html: parts.map(([t, x]) => t === 'p' ? `<p>${rich(x)}</p>` : `<ol>${x.map(i => `<li>${rich(i)}</li>`).join('')}</ol>`).join(''), text: parts.map(([t, x]) => t === 'p' ? plain(x) : x.map((i, n) => `${n + 1}. ${plain(i)}`).join('\n')).join('\n\n') };
+}
+async function copy(m) {
+  try { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([m.html], { type: 'text/html' }), 'text/plain': new Blob([m.text], { type: 'text/plain' }) })]); return true; }
+  catch { let ok = false; const h = e => { e.preventDefault(); e.clipboardData.setData('text/html', m.html); e.clipboardData.setData('text/plain', m.text); ok = true; }; document.addEventListener('copy', h); try { document.execCommand('copy'); } catch { /* told below */ } document.removeEventListener('copy', h); return ok; }
+}
+
 function show() {
-  $('main').hidden = false; $('alloff').hidden = !data.allOff; $('everyone').textContent = data.allOff ? 'Turn everyone back on' : 'Turn everyone off';
-  $('devices').replaceChildren(...data.devices.map(d => { const [kind, text] = state(d), who = make('td', {}, d.person || 'Not filled in'), acts = make('div', { className: 'acts' });
-    const add = (label, cls, go) => acts.append(make('button', { textContent: label, className: cls, onclick: go }));
-    if (d.off) add('Turn on', 'on', () => change('on', d, '', '', `${d.name} is turned on. It opens the next time it has internet.`));
-    else { add('Turn off', '', () => change('off', d, `Turn off ${d.name}${d.person ? ', ' + d.person : ''}?`, 'Turn off', `${d.name} is turned off. It locks the next time it has internet, but not in the middle of a call.`)); }
-    if (!d.lost) add('Lost or stolen', '', () => change('lost', d, `Lock ${d.name} at once? It does not wait for a call to end. Use this only if the device is lost or stolen.`, 'Lock it', `${d.name} locks the moment it has internet.`));
-    add('Change person', '', async () => { const person = await ask(`Who has ${d.name} now?`, 'Save', d.person); if (person && await call('person', { slot: d.slot, person })) { show(); say(`${d.name} is now listed for ${person}.`); save(); } });
-    add('Remove', '', () => change('remove', d, `Take ${d.name} off the list? It will need a new code to be used again. Its folder in Drive stays.`, 'Remove', `${d.name} was removed.`));
-    return make('tr', {}, make('td', {}, make('b', { textContent: d.name }), make('small', { textContent: [d.device, d.id, d.version && 'version ' + d.version].filter(Boolean).join(', ') })), who, make('td', { className: 'st ' + kind, textContent: text }), make('td', { textContent: when(d.seen) }), make('td', {}, acts)); }));
-  if (!data.devices.length) $('devices').append(make('tr', {}, make('td', { colSpan: 5, textContent: 'No devices yet. Make a code above.' })));
-  $('codebox').hidden = !data.codes.length;
-  $('codes').replaceChildren(...data.codes.map(c => make('tr', {}, make('td', {}, make('b', { textContent: c.name })), make('td', { textContent: c.person }), make('td', { textContent: 'Good until ' + when(c.made + data.codeDays * 864e5) }), make('td', {}, make('button', { textContent: 'Cancel this code', onclick: () => change('remove', c, `Cancel the code for ${c.name}?`, 'Cancel the code', 'The code was canceled.') })))));
+  $('main').hidden = false; $('alloff').hidden = !data.allOff; tasks();
+  const waiting = new Set(data.codes.map(c => c.slot)); Object.keys(codes).forEach(k => { if (!waiting.has(k)) delete codes[k]; }); kept(codes);
+  const row = (who, name, small, kind, text, seen) => make('tr', {}, make('td', {}, make('b', { textContent: who || 'Name not filled in' })), make('td', {}, name, make('small', { textContent: small })), make('td', {}, make('span', { className: 'st ' + kind, textContent: text })), seen);
+  $('devices').replaceChildren(...data.devices.map(d => row(d.person, d.name, [d.device, d.id, d.version && 'version ' + d.version].filter(Boolean).join(', '), ...state(d), make('td', { textContent: d.seen ? when(d.seen) : 'Not yet' }))),
+    ...data.codes.map(c => { const mine = codes[c.slot], acts = make('div', { className: 'acts' }); if (mine) acts.append(make('button', { textContent: 'Copy the email again', onclick: () => send(c, mine.code, mine.kind) })); acts.append(make('button', { textContent: 'Cancel this code', onclick: () => change('remove', c, `Cancel the code for ${label(c)}?`, 'Cancel the code', 'The code was canceled.') })); return row(c.person, c.name, 'Code good until ' + when(c.made + data.codeDays * 864e5), 'wait', 'Has not used the code yet', make('td', {}, acts)); }));
+  if (!data.devices.length && !data.codes.length) $('devices').append(make('tr', {}, make('td', { colSpan: 4, textContent: 'Nobody yet. Click "Give someone access" above.' })));
   $('log').replaceChildren(...data.log.map(([t, who, what]) => make('li', {}, when(t) + '  ', make('b', { textContent: who }), ' ' + what)));
 }
-$('add').onsubmit = async e => { e.preventDefault(); const name = $('name').value.trim(), person = $('person').value.trim(), a = await call('code', { name, person }); if (!a) return; show(); $('code').hidden = false; $('codefor').textContent = `Code for ${name}, ${person}:`; $('codetext').textContent = a.code; $('name').value = $('person').value = ''; say('Give this code to them in person or by phone.'); save(); };
-$('refresh').onclick = load;
-$('everyone').onclick = async () => { const off = !data || !data.allOff; if (!await ask(off ? 'Turn off EVERY device, yours too? Each one locks the next time it has internet, but not in the middle of a call.' : 'Turn everyone back on? Devices you turned off one by one stay off.', off ? 'Turn everyone off' : 'Turn everyone on')) return; if (await call(off ? 'alloff' : 'allon')) { show(); say(off ? 'Everyone is turned off.' : 'Everyone is back on.'); save(); } };
+$('refresh').onclick = () => { panel(''); load(); };
 
 /* ---- the copy in OneDrive ---- */
 const cell = v => { v = String(v ?? ''); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
@@ -91,14 +153,14 @@ function csv() { const rows = [['Device', 'Who has it', 'Status', 'Last checked 
 const db = work => new Promise((ok, no) => { const r = indexedDB.open('atlas46-control', 1); r.onupgradeneeded = () => r.result.createObjectStore('s'); r.onerror = () => no(r.error); r.onsuccess = () => { try { const q = work(r.result.transaction('s', 'readwrite').objectStore('s')); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); } catch (err) { no(err); } }; });
 let file = null;
 async function save(asked) {
-  if (!data) return; if (!file) { $('filesaid').textContent = `Press the button once and pick "${LIST}" in this folder. After that, it is kept up to date from here.`; return; }
+  if (!data) return; if (!file) { $('filesaid').textContent = `One time only: click the button, pick "${LIST}" in the Master Control folder, and click Save. If it asks to replace the file, click Yes. It is a copy to read. Typing in it changes nothing.`; return; }
   try {
-    if (await file.queryPermission({ mode: 'readwrite' }) !== 'granted' && !(asked && await file.requestPermission({ mode: 'readwrite' }) === 'granted')) { $('filesaid').textContent = 'Chrome needs your OK to update the list file. Press the button and choose Allow.'; $('pickfile').textContent = 'Update the list file'; return; }
+    if (await file.queryPermission({ mode: 'readwrite' }) !== 'granted' && !(asked && await file.requestPermission({ mode: 'readwrite' }) === 'granted')) { $('filesaid').textContent = 'To bring the copy up to date, click the button and choose Allow.'; $('pickfile').textContent = 'Update the list file'; return; }
     const w = await file.createWritable(); await w.write(csv()); await w.close(); $('filesaid').textContent = `"${file.name}" was updated ${when(Date.now())}.`; $('pickfile').textContent = 'Update the list file';
   } catch { $('filesaid').textContent = 'The list file could not be updated. If it is open in Excel, close it and press the button.'; $('pickfile').textContent = 'Update the list file'; }
 }
 $('pickfile').onclick = async () => { if (!file) { try { file = await showSaveFilePicker({ suggestedName: LIST, types: [{ description: 'List', accept: { 'text/csv': ['.csv'] } }] }); await db(s => s.put(file, 'file')).catch(() => {}); } catch { return; } } save(true); };
-async function load() { say('Loading the list'); if (await call('list')) { show(); say(`${data.devices.length} device${data.devices.length === 1 ? '' : 's'}. Signed in as ${data.who}.`); save(); } }
+async function load() { say('Loading the list'); if (await call('list')) { show(); say(`Ready. ${data.devices.length} device${data.devices.length === 1 ? '' : 's'} on the list. Signed in as ${data.who}.`); save(); } }
 db(s => s.get('file')).then(f => { file = f || null; }).catch(() => {}).then(load);
 </script>
 </body>
