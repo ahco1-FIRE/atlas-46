@@ -1,4 +1,4 @@
-"""Size-Up test: builds a directory for a made-up town, sends it through the real receiver code, switches everything off, then looks up addresses.
+"""Recon test: builds a directory for a made-up town, sends it through the real receiver code, switches everything off, then looks up addresses.
 Run: python3 tests/plans.py"""
 import base64,functools,http.server,json,os,re,shutil,subprocess,sys,tempfile,threading,time,urllib.parse,urllib.request
 from playwright.sync_api import sync_playwright
