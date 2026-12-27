@@ -65,15 +65,15 @@ self.ATLAS = (() => {
 
   /* Put files in the waiting list. Using the same id again replaces what is still waiting, so only the newest copy is sent.
      folder: { id, name } files them in a folder of their own and keeps its name up to date. replace: true overwrites the file in Drive.
-     mail: an address to email that folder's report to. */
-  async function queue({ id, app, by = '', title = '', files = [], folder = null, replace = false, mail = '', reply = '' }) {
+     mail: an address to email that folder's report to. log: facts for this folder's line in the report log. */
+  async function queue({ id, app, by = '', title = '', files = [], folder = null, replace = false, mail = '', reply = '', log = null }) {
     const rev = crypto.randomUUID(), list = [];
     for (let i = 0; i < files.length; i++) list.push({ key: `${id}/${rev}/${i}`, name: files[i].name, mime: files[i].mime, sha: await sha(files[i].bytes), sent: false });
     await tx(['entries', 'files'], 'readwrite', t => {
       const entries = t.objectStore('entries'), bytes = t.objectStore('files'), old = entries.get(id);
       old.onsuccess = () => {
         if (old.result) old.result.files.forEach(f => bytes.delete(f.key));
-        entries.put({ id, rev, app, by, title, created: Date.now(), folder, replace, mail, reply, files: list });
+        entries.put({ id, rev, app, by, title, created: Date.now(), folder, replace, mail, reply, log, files: list });
         list.forEach((f, i) => bytes.put({ key: f.key, bytes: files[i].bytes }));
       };
     });
@@ -149,6 +149,7 @@ self.ATLAS = (() => {
           await ifSame(entry, t => { t.objectStore('entries').put(entry); });
         }
         if (old) continue;
+        if (entry.log) await call({ do: 'log', key: link.key, folder: entry.folder, report: entry.log }); /* a line in the company's report log, after the report itself is safe */
         await ifSame(entry, t => {
           t.objectStore('entries').delete(entry.id);
           entry.files.forEach(f => t.objectStore('files').delete(f.key));

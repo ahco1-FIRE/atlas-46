@@ -1,6 +1,6 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.6.0';
+const VERSION = '1.7.0';
 const FILES = [
  [
   "app.css",
@@ -68,11 +68,11 @@ const FILES = [
  ],
  [
   "reports.js",
-  "sha256-FjCvcs/01DJD21J58V/OKrnRbELiRRU3/eeQLAaWnTM="
+  "sha256-DVtHJbRsqT9XIS2g9nGKkI19gXwlKis3wOcBChtsltQ="
  ],
  [
   "sync.js",
-  "sha256-cTDt79r7dlTBg9hvgfIoqd+jzaOSrWQ/rokRAqNx6BM="
+  "sha256-T2enqgiPhTjHeaqCrgJhIg9AmdN4JrCNnwlRBe7cGHU="
  ],
  [
   "uploads.html",
@@ -84,7 +84,7 @@ const FILES = [
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.6.0-60a39da8';
+const CACHE = PREFIX + '1.7.0-a3c3e43d';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away
@@ -196,15 +196,15 @@ self.ATLAS = (() => {
 
   /* Put files in the waiting list. Using the same id again replaces what is still waiting, so only the newest copy is sent.
      folder: { id, name } files them in a folder of their own and keeps its name up to date. replace: true overwrites the file in Drive.
-     mail: an address to email that folder's report to. */
-  async function queue({ id, app, by = '', title = '', files = [], folder = null, replace = false, mail = '', reply = '' }) {
+     mail: an address to email that folder's report to. log: facts for this folder's line in the report log. */
+  async function queue({ id, app, by = '', title = '', files = [], folder = null, replace = false, mail = '', reply = '', log = null }) {
     const rev = crypto.randomUUID(), list = [];
     for (let i = 0; i < files.length; i++) list.push({ key: `${id}/${rev}/${i}`, name: files[i].name, mime: files[i].mime, sha: await sha(files[i].bytes), sent: false });
     await tx(['entries', 'files'], 'readwrite', t => {
       const entries = t.objectStore('entries'), bytes = t.objectStore('files'), old = entries.get(id);
       old.onsuccess = () => {
         if (old.result) old.result.files.forEach(f => bytes.delete(f.key));
-        entries.put({ id, rev, app, by, title, created: Date.now(), folder, replace, mail, reply, files: list });
+        entries.put({ id, rev, app, by, title, created: Date.now(), folder, replace, mail, reply, log, files: list });
         list.forEach((f, i) => bytes.put({ key: f.key, bytes: files[i].bytes }));
       };
     });
@@ -280,6 +280,7 @@ self.ATLAS = (() => {
           await ifSame(entry, t => { t.objectStore('entries').put(entry); });
         }
         if (old) continue;
+        if (entry.log) await call({ do: 'log', key: link.key, folder: entry.folder, report: entry.log }); /* a line in the company's report log, after the report itself is safe */
         await ifSame(entry, t => {
           t.objectStore('entries').delete(entry.id);
           entry.files.forEach(f => t.objectStore('files').delete(f.key));

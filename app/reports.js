@@ -4,7 +4,7 @@
 const $ = id => document.getElementById(id);
 const make = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
 const LABELS = ['Side A', 'Side B', 'Side C', 'Side D', 'Inside', 'Vehicle', 'Other'];
-const KEEP_DAYS = 7;
+const KEEP_DAYS = 7, EXPIRE_DAYS = 60;
 const day = t => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 
 /* ---- storage ---- */
@@ -172,7 +172,10 @@ async function buildPdf(r) {
 
 /* Rebuild and queue every report that changed. Runs shortly after a change, on Done, and when the app opens, so a crash cannot leave one behind. */
 let busy = null;
+/* What the report log in the company Drive shows for this report. */
+const logOf = (r, me) => { const d = new Date(r.started), two = n => String(n).padStart(2, '0'); return { date: `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`, number: r.number, cad: r.cad, address: r.address, type: (r.types || []).map(p => { const w = QUESTIONS.said(r, p); return w ? `${w} (${QUESTIONS.last(p)})` : QUESTIONS.last(p); }).join(', '), by: r.by, writer: r.writer || '', people: (r.crew || []).length, photos: r.items.filter(i => i.kind === 'photo').length, tablet: me.id }; };
 function finishAll() { return busy = (busy || Promise.resolve()).catch(() => {}).then(async () => {
+  const me = await ATLAS.profile();
   for (const stored of await db('reports', 'readonly', s => s.getAll())) {
     if (!stored.dirty || !hasAny(stored)) continue;
     const at = stored.changed, bytes = stored.private ? null : await buildPdf(stored), marked = [];
@@ -181,10 +184,10 @@ function finishAll() { return busy = (busy || Promise.resolve()).catch(() => {})
     const now = await db('reports', 'readonly', s => s.get(stored.id)); if (!now) continue;
     if (!now.private && !stored.private) {
       for (const [i, copy] of marked) await ATLAS.queue({ id: i.markId, app: 'Report', by: stored.by, title: `Photo ${i.no} with drawing, report ${called(stored)}`, folder: folderOf(stored), replace: true, files: [{ name: `Photo ${i.no} marked.jpg`, mime: 'image/jpeg', bytes: copy }] });
-      await ATLAS.queue({ id: stored.id, app: 'Report', by: stored.by, title: `Report ${called(stored)}`, folder: folderOf(stored), replace: true, files: [{ name: 'Report.pdf', mime: 'application/pdf', bytes }] });
+      await ATLAS.queue({ id: stored.id, app: 'Report', by: stored.by, title: `Report ${called(stored)}`, folder: folderOf(stored), replace: true, log: logOf(stored, me), files: [{ name: 'Report.pdf', mime: 'application/pdf', bytes }] });
     }
     /* Mark it done only if nothing changed meanwhile. One transaction, so a change cannot slip in between. */
-    await db('reports', 'readwrite', s => { const q = s.get(stored.id); q.onsuccess = () => { const now = q.result; if (now && now.changed === at) { now.dirty = false; if (!now.private) { now.sent = true; now.items.forEach(i => { delete i.redraw; }); } s.put(now); if (report && report.id === now.id) { report.dirty = false; report.sent = now.sent; report.items = now.items; } } }; });
+    await db('reports', 'readwrite', s => { const q = s.get(stored.id); q.onsuccess = () => { const now = q.result; if (now && now.changed === at) { now.dirty = false; if (!now.private) { now.sent = now.logged = true; now.items.forEach(i => { delete i.redraw; }); } s.put(now); if (report && report.id === now.id) { report.dirty = false; report.sent = now.sent; report.items = now.items; } } }; });
   }
   await state();
 }); }
@@ -211,10 +214,15 @@ async function pictureOf(i, most = 1600) {
 }
 const markedCopy = async i => (await new Promise(async ok => (await pictureOf(i, 2400)).toBlob(ok, 'image/jpeg', 0.88))).arrayBuffer();
 
+/* Reports made before the log existed are sent once more, so they get their line too. */
+async function catchUp() {
+  await db('reports', 'readwrite', s => { const q = s.getAll(); q.onsuccess = () => q.result.forEach(r => { if (r.sent && !r.logged && !r.private && !r.dirty) { r.dirty = true; s.put(r); if (report && report.id === r.id) report.dirty = true; } }); });
+}
 async function tidy() {
   const waiting = new Set((await ATLAS.status()).list.map(e => e.folder && e.folder.id));
   for (const r of await db('reports', 'readonly', s => s.getAll())) {
-    if (r.private || !(r.number || r.cad) || r.dirty || waiting.has(r.id) || Date.now() - r.changed < KEEP_DAYS * 864e5) continue;
+    /* With a call number: 7 days. Without one: 60, so there is time to add it. Private ones are never cleared, because no other copy exists. */
+    if (r.private || r.dirty || waiting.has(r.id) || Date.now() - r.changed < (r.number || r.cad ? KEEP_DAYS : EXPIRE_DAYS) * 864e5) continue;
     for (const i of r.items) if (i.kind === 'photo') await db('photos', 'readwrite', s => s.delete(i.id));
     await db('reports', 'readwrite', s => s.delete(r.id));
   }
@@ -748,5 +756,5 @@ for (const h of document.querySelectorAll('.home')) h.onclick = async e => {
 addEventListener('pageshow', () => { going = false; for (const h of document.querySelectorAll('.home')) h.lastChild.textContent = 'Home'; });
 addEventListener('hashchange', route);
 document.addEventListener('visibilitychange', async () => { if (document.hidden) { clearTimeout(typing); if (report && !$('noteform').hidden) await writeNote(false); await savePhotoText(); await saveAnswers(); finishAll(); } });
-route().then(tidy).then(state);
+catchUp().catch(() => {}).then(route).then(tidy).then(state);
 ATLAS.start(() => { state().catch(() => {}); });
