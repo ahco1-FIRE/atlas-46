@@ -49,7 +49,15 @@ def make(t):
     J('trails',[tr('Sample Ridge Trail','White',[[-74.8712,40.6290],[-74.8706,40.6300],[-74.8690,40.6330]]),tr('Sample Ridge Trail','White',[[-74.8690,40.6330],[-74.8660,40.6350]])])
     J('parkpoi',[pt(-74.8704,40.6292,FEATURE_TYPE='Gate - Metal',FEATURE_NAME='North Gate',FACILITY_LABEL='Sample State Park',SCRCE_DATE='8/22/22',OPNS_STAT='NA'),pt(-74.8704,40.6293,FEATURE_TYPE='Restroom',FEATURE_NAME='Restroom',FACILITY_LABEL='Sample State Park',SCRCE_DATE='8/22/22',OPNS_STAT='NA')])
     J('altfuel',[pt(-74.8851,40.6151,FUEL_TYPE='ELEC',STATUS_CODE='E',STATION_NAME='Sample Charging',STREET_ADDRESS='7 Rt 99',CITY='Sampleton',EV_DC_FAST=4,EV_LEVEL_2=None,UPDATED_AT='2025-02-12')])
-    json.dump({'gauges':[{'lid':'SMPN4','name':'Sample Creek at Sampleton','longitude':-74.8800,'latitude':40.6080},{'lid':'RESN4','name':'Sample Reservoir','longitude':-74.88,'latitude':40.609}]},open(t+'/open/nwps.json','w'));J('cams',[{'name':'NJ-99 @ Main #1','where':'Route 99 at Main Street','tour':'NJ-99 Tour','lat':40.6148,'lng':-74.8895}])
+    # past the edge of the detailed map: a road, a town and fire houses
+    os.makedirs(t+'/county',exist_ok=True);K=lambda n,o:json.dump(o,open(f'{t}/county/{n}.json','w'))
+    K('stations',[{'no':46,'name':'Home Company, Station 1','addr':'1 Main Street','town':'Sampleton Township','lng':-74.8897,'lat':40.6096},{'no':98,'name':'Distant Fire Company','addr':'5 Faraway Road','town':'Farville','lng':-74.70,'lat':40.72}])
+    K('roads',[rd('Faraway Road','S1400',[[-74.71,40.72],[-74.69,40.72]]),rd('Corner Street','S1400',[[-74.69,40.72],[-74.69,40.71]])]);K('towns',[{'attributes':{'MUN_LABEL':'Farville Borough'},'geometry':{'rings':[sq(-74.73,40.70,.06,.04)]}}])
+    # aerial squares, each with its own color, around 10 Main Street
+    import numpy as np,cv2,math
+    os.makedirs(t+'/masters',exist_ok=True);i0,j0=math.floor(-74.8901/.00277),math.floor(40.6105/.0021)
+    for i in range(i0-2,i0+3):
+        for j in range(j0-2,j0+3): cv2.imwrite(f'{t}/masters/{i}_{j}.jpg',np.full((1024,1024,3),(40,(i-i0+2)*50+20,(j-j0+2)*50+20),'u1'))
     J('rcra',[pt(-74.8851,40.6151,REGISTRY_ID='1',PRIMARY_NAME='SAMPLE PLATING',LOCATION_ADDRESS='7 RT 99',CITY_NAME='SAMPLETON',INTEREST_TYPE='LQG',ACTIVE_STATUS='Y'),pt(-74.8851,40.6151,REGISTRY_ID='2',PRIMARY_NAME='SMALL SHOP',LOCATION_ADDRESS='7 RT 99',CITY_NAME='SAMPLETON',INTEREST_TYPE='VSQG',ACTIVE_STATUS='Y')])
     json.dump([{'attributes':{'MUN_LABEL':'Sampleton Township','GNIS':MUN},'geometry':{'rings':[[[-74.95,40.55],[-74.95,40.68],[-74.82,40.68],[-74.82,40.55],[-74.95,40.55]]]}}],open(t+'/open/towns.json','w'))
 if __name__=='__main__': make(sys.argv[1])

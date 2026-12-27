@@ -5,7 +5,7 @@ const signed = b => [...b].map(x => x > 127 ? x - 256 : x);
 const iter = a => ({ hasNext: () => a.length > 0, next: () => a.shift() });
 class Item {
   constructor(name, parent, bytes, mime) { Object.assign(this, { id: randomUUID(), name, parent, bytes, mime, desc: null, trash: false }); items.set(this.id, this); }
-  getId() { return this.id } getName() { return this.name } isTrashed() { return this.trash } getDescription() { return this.desc } setDescription(d) { this.desc = d } setName(n) { this.name = n } setTrashed(t) { if (contributor) throw new Error('not allowed'); this.trash = t } getUrl() { return 'https://drive.google.com/drive/folders/' + this.id }
+  getId() { return this.id } getMimeType() { return this.mime } getSize() { return this.bytes.length }  getName() { return this.name } isTrashed() { return this.trash } getDescription() { return this.desc } setDescription(d) { this.desc = d } setName(n) { this.name = n } setTrashed(t) { if (contributor) throw new Error('not allowed'); this.trash = t } getUrl() { return this.bytes ? 'https://drive.google.com/file/d/' + this.id + '/view?usp=drivesdk' : 'https://drive.google.com/drive/folders/' + this.id }
   getBlob() { return { mimeName: this.name, setName(n) { this.mimeName = n; return this }, getBytes: () => signed(this.bytes), getDataAsString: () => this.bytes.toString() } }
   kids(folder, n) { return iter([...items.values()].filter(x => x.parent === this && x.name === n && !x.bytes === folder)) }
   getFoldersByName(n) { return this.kids(true, n) } getFilesByName(n) { return this.kids(false, n) }
