@@ -70,7 +70,7 @@ for m in iar['markers']:
     # Mile markers and house numbers carry their number in a tag at the very end.
     end=lines(m['html']);tag=next((end[i+1] for i,x in enumerate(end[:-1]) if x.startswith('MarkerWithLabel')),'')
     if tag and tag not in ' '.join(note+[t]).split(): t=(tag+' '+t).strip() if k=='Mile/Road' or not t else t;note+=['Marked '+tag] if squash(tag) not in squash(t+''.join(note)) else []
-    note=[x for x in note if x not in lost['marker '+str(m['id'])]]+[f'The document "{x}" is missing in IamResponding' for x in lost['marker '+str(m['id'])]]
+    note=[x for x in note if x not in lost['marker '+str(m['id'])]]
     if p['air']: note.append('Aviation: '+p['air'][0])
     if p['gps']: note.append('GPS: '+p['gps'][0])
     items.append({'i':str(m['id']),'k':kinds.index(k),'t':t,'n':' / '.join(note),'a':re.sub(r'\s*,(\s*,)*\s*',', ',' '.join(p['addr'])).strip(', '),'x':X(m['lng']),'y':Y(m['lat']),'d':mine})
@@ -179,18 +179,6 @@ if foot:
         k=tree.nearest(Point(x,y))
         if foot[k][0].buffer(0).distance(Point(x,y))<21: P['a'][j]=foot[k][1]
 rings=lambda g:[steps(q) for q in g['rings'] if len(q)>3]
-# Which addresses are on public water? Where they are and we have no hydrant close by, the map is missing one. Care homes and other tiny systems do not count: they rarely have hydrants.
-P['w']=[-1]*len(P['n']);systems=[]
-for r in O('purv'):
-    a=r['attributes']['SYS_NAME'].strip()
-    if re.search(r'Care|Nursing|Hospital|Challenge',a): continue
-    from shapely.prepared import prep
-    g=Polygon()
-    for q in r['geometry']['rings']: g=g.symmetric_difference(Polygon([(X(x),Y(y)) for x,y in q]).buffer(0))
-    b=g.bounds;g=prep(g);n=len(systems);systems.append(re.sub(r'\bWD$','Water Department',a));k=0
-    for j,(x,y) in enumerate(zip(P['x'],P['y'])):
-        if b and b[0]<=x<=b[2] and b[1]<=y<=b[3] and g.contains(Point(x,y)): P['w'][j]=n;k+=1
-    say('Public water:',systems[-1],k,'addresses')
 ponds=[]
 for r in O('ponds'):
     a=r['attributes'];ac=(a['AREASQKM'] or 0)*247.105
@@ -280,7 +268,7 @@ for d in sorted(docs,key=lambda d:d['h']):
     while os.path.exists(f"{A.out}/{d['f']}") and os.path.getsize(f"{A.out}/{d['f']}")+len(bodies[d['h']])>7000000: part+=1;d['f']=f"docs-{d['h'][0]}{part}.bin"
     with open(f"{A.out}/{d['f']}",'ab') as o: d['o']=o.tell();o.write(bodies[d['h']])
 today=datetime.date.today().isoformat();put=lambda n,o:open(f'{A.out}/{n}','w').write(json.dumps(o,separators=(',',':')))
-put('index.json',{'v':1,'made':today,'from':[W,S],'size':[X(E),Y(N)],'iar':datetime.datetime.fromisoformat(iar['readAt'].replace('Z','+00:00')).astimezone(zoneinfo.ZoneInfo('America/New_York')).date().isoformat() if iar.get('readAt') else '','tax':newest,'kinds':kinds,'towns':towns,'streets':streets,'facts':facts,'places':P,'items':items,'hydrants':hyd,'zones':zones,'plans':plans,'docs':docs,'ponds':ponds,'flood':flood,'hv':hv,'systems':systems})
+put('index.json',{'v':1,'made':today,'from':[W,S],'size':[X(E),Y(N)],'iar':datetime.datetime.fromisoformat(iar['readAt'].replace('Z','+00:00')).astimezone(zoneinfo.ZoneInfo('America/New_York')).date().isoformat() if iar.get('readAt') else '','tax':newest,'kinds':kinds,'towns':towns,'streets':streets,'facts':facts,'places':P,'items':items,'hydrants':hyd,'zones':zones,'plans':plans,'docs':docs,'ponds':ponds,'flood':flood,'hv':hv})
 # Business names go on the addresses they match. The app's own address reader does the matching, so both always agree.
 b=f'{A.open}/ov_place.json'
 if os.path.exists(b): say(subprocess.run(['node',os.path.dirname(os.path.abspath(__file__))+'/names.mjs',f'{A.out}/index.json',b],check=True,capture_output=True,text=True).stdout.strip())
