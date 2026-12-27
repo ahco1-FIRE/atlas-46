@@ -263,6 +263,11 @@ self.ATLAS = (() => {
   let planStore;
   const planDb = () => planStore ||= new Promise((ok, no) => { const r = indexedDB.open('atlas46-plans', 1); r.onupgradeneeded = () => r.result.createObjectStore('files', { keyPath: 'name' }); r.onsuccess = () => { r.result.onclose = () => { planStore = null; }; ok(r.result); }; r.onerror = () => { planStore = null; no(r.error); }; });
   const planTx = async (mode, work) => { const db = await planDb(); return new Promise((ok, no) => { const t = db.transaction('files', mode), out = work(t.objectStore('files')); t.oncomplete = () => ok(out && out.result); t.onerror = t.onabort = () => no(t.error || new Error('Storage failed')); }); };
+  /* A small copy of a pin's photo, for the card. The full one is in Drive. */
+  async function keepPhoto(id, blob) {
+    const im = await createImageBitmap(blob, { imageOrientation: 'from-image' }), k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); im.close();
+    const small = await new Promise(ok => c.toBlob(ok, 'image/jpeg', .8)); if (!small) return; const bytes = await small.arrayBuffer(); await planTx('readwrite', s => { s.put({ name: 'pin-' + id, bytes }); });
+  }
   const planFile = async name => { const r = await planTx('readonly', f => f.get(name)); return r ? r.bytes : null; };
   let planBusy = false;
   async function getPlans(now) {
@@ -281,8 +286,10 @@ self.ATLAS = (() => {
           if (await sha(bytes) !== f.sha) throw Object.assign(new Error('A preplan file was damaged on the way. Trying again.'), { why: 'server' });
           await planTx('readwrite', s => { s.put({ name: f.name, bytes }); }); got.set(f.name, f); await note(); tell();
         }
-        const keep = new Set(list.map(f => f.name)); await planTx('readwrite', s => { have.forEach(n => { if (!keep.has(n)) s.delete(n); }); });
+        const keep = new Set(list.map(f => f.name)), shown = await pins(); shown.forEach(p => keep.add('pin-' + p.id)); await planTx('readwrite', s => { have.forEach(n => { if (!keep.has(n)) s.delete(n); }); });
         await note(); done = true;
+        /* Photos on pins come last, one at a time. One that does not come is asked for again next time, and never holds anything up. */
+        for (const p of shown) if (p.photo && !have.has('pin-' + p.id)) try { const a = await call({ do: 'pinphoto', key: link.key, id: p.id }); await keepPhoto(p.id, new Blob([Uint8Array.from(atob(a.data), c => c.charCodeAt(0))], { type: a.mime || 'image/jpeg' })); tell(); } catch (err) { if (err.why === 'key' || err.why === 'net') break; }
       } catch (err) {
         problem = { why: err.why || 'server', message: err.message };
         if (err.why === 'key') await refusal(err);
@@ -297,11 +304,11 @@ self.ATLAS = (() => {
   async function addPin(pin, photo) {
     const id = crypto.randomUUID(), now = new Date(), day = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`, link = await getConfig('link'), files = [];
     if (photo) { if (photo.size > MAX_FILE) throw new Error('That photo is too large. The limit is 30 MB.'); files.push({ name: `${day} Map pin ${pin.kind.replace(/[^\w ]/g, '')} ${id.slice(0, 8)}.${(photo.type || '').split('/')[1] === 'png' ? 'png' : 'jpg'}`, mime: photo.type || 'image/jpeg', bytes: await photo.arrayBuffer() }); }
-    const p = { ...pin, id, date: day, tablet: link && link.tablet || '' }; await queue({ id, app: 'Map pin', by: pin.by, title: `Map pin: ${pin.kind}`, files, pin: { ...p, photo: files.length ? files[0].name : '' } }); await myPin(p); tell(); return p;
+    const p = { ...pin, id, date: day, tablet: link && link.tablet || '' }; await queue({ id, app: 'Map pin', by: pin.by, title: `Map pin: ${pin.kind}`, files, pin: { ...p, photo: files.length ? files[0].name : '' } }); if (photo) try { await keepPhoto(id, photo); p.photo = true; } catch { /* the photo itself is already waiting to upload */ } await myPin(p); tell(); return p;
   }
   /* Taking one off keeps its line in the company's list, marked Remove. */
   async function dropPin(p) { await myPin({ id: p.id, gone: true }); await queue({ id: p.id, app: 'Map pin', title: 'Take a map pin off', pin: { id: p.id, gone: true } }); tell(); }
-  async function planStatus() { const [p, t, link] = await Promise.all([getConfig('plans'), getConfig('plansTried'), getConfig('link')]); return { have: p ? p.files.length : 0, need: p ? p.need : 0, time: p && p.time, stamp: p ? p.files.filter(f => /json$/.test(f.name)).map(f => f.sha).join() : '', busy: planBusy, problem: t && t.problem, linked: !!link }; }
+  async function planStatus() { const [p, t, link] = await Promise.all([getConfig('plans'), getConfig('plansTried'), getConfig('link')]); return { names: p ? p.files.map(f => f.name) : [], have: p ? p.files.length : 0, need: p ? p.need : 0, time: p && p.time, stamp: p ? p.files.filter(f => /json$/.test(f.name)).map(f => f.sha).join() : '', busy: planBusy, problem: t && t.problem, linked: !!link }; }
 
   /* ---- this tablet's profile. Built by itself the first time ATLAS opens and kept for good, so every report can say which tablet it came from.
      The ID never changes and is what tells two tablets with the same name apart. No I, L, O, 0 or 1, so it can be read out loud. ---- */

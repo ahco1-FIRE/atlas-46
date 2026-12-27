@@ -112,3 +112,5 @@ textarea{resize:vertical}
 #gate>*{width:100%;max-width:34rem}#gate h1{font-size:clamp(4rem,14vw,7rem)}#gate form{border:0;padding:0;text-align:left}#gate input{font-size:1.75rem;letter-spacing:.06em;text-transform:uppercase}#gate input::placeholder{letter-spacing:.06em}
 #gate details{text-align:left}#gate summary{color:var(--soft);min-height:3.5rem;align-content:center;cursor:pointer}
 #due{font-weight:600;border:2px solid #ffb84d;color:#ffb84d;padding:.9rem 1.2rem;background:var(--ground)}
+a.quiet{grid-column:1/-1;display:flex;justify-content:center;align-items:baseline;flex-wrap:wrap;gap:.2rem 1rem;color:var(--text);background:var(--ground);border:2px solid #60717d;padding:1rem}a.quiet small{font:600 1.15rem/1.2 Barlow,sans-serif;color:var(--soft)}a.quiet.hot{background:#ffb84d;color:#0b0f12;border-color:#ffb84d}a.quiet.hot small{color:#0b0f12}a.quiet[hidden]{display:none}
+#live{display:grid;gap:1.8rem}

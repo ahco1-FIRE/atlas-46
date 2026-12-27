@@ -1,4 +1,4 @@
-/* ATLAS Recon, live part: weather warnings, wind and river levels. Only an extra. Nothing else waits for it, and with no internet it simply is not there.
+/* The live part: weather warnings, wind and river levels, for the Conditions screen. Only an extra. Nothing else waits for it, and with no internet it simply is not there.
    It asks two free government services about fixed places. It never sends where this tablet is, or anything a person typed. */
 'use strict';
 self.LIVE = (() => {
@@ -20,5 +20,7 @@ self.LIVE = (() => {
   const wind = () => ask(WIND, d => { const p = d.properties, s = p.windSpeed && p.windSpeed.value, at = Date.parse(p.timestamp), a = p.windDirection && p.windDirection.value, g = p.windGust && p.windGust.value; if (s == null || !(Date.now() - at < 5.4e6)) return null; return { at, place: PLACE, speed: mph(s), gust: g ? mph(g) : 0, from: mph(s) && a != null ? SIDE[Math.round(a / 45) % 8] : '', temp: p.temperature && p.temperature.value != null ? Math.round(p.temperature.value * 1.8 + 32) : null, damp: p.relativeHumidity && p.relativeHumidity.value != null ? Math.round(p.relativeHumidity.value) : null }; });
   const STAGE = { no_flooding: [4, 'Below flood stage'], action: [3, 'Close to flood stage'], minor: [2, 'MINOR FLOODING'], moderate: [1, 'MODERATE FLOODING'], major: [0, 'MAJOR FLOODING'] };
   const rivers = () => ask(RIVER, d => d.gauges.map(g => ({ g, o: g.status && g.status.observed })).filter(({ g, o }) => o && o.primary > -100 && o.primaryUnit === 'ft' && !/reservoir/i.test(g.name) && Date.now() - Date.parse(o.validTime) < 2.16e7).map(({ g, o }) => { const s = STAGE[o.floodCategory]; return { id: g.lid, name: tidy(g.name), feet: o.primary, rank: s ? s[0] : 5, stage: s ? s[1] : '', at: Date.parse(o.validTime), far: Math.hypot((g.longitude + 74.88) * .76, g.latitude - 40.64) }; }).sort((a, b) => Math.min(a.rank, 4) - Math.min(b.rank, 4) || a.far - b.far));
-  return { warnings, wind, rivers };
+  /* State traffic cameras near us that gave a picture when they were last checked, December 27, 2026: where it is, then the two things to pick on the 511NJ page. */
+  const cameras = [['Route 31 at I-78, Clinton Township', 'NJ-31 Tour', 'NJ-31 @ I-78 Camera #2'], ['Flemington Circle, Route 12 side', 'NJ-31 Tour', 'NJ-31 @ NJ-12 / Flemington Circle'], ['Flemington Circle, Route 202 side', 'NJ-31 Tour', 'NJ-31 @ US-202 / Flemington Circle']];
+  return { warnings, wind, rivers, cameras };
 })();

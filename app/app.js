@@ -34,10 +34,16 @@ function checkSaved() {
   sw.postMessage('CHECK', [ch.port2]);
 }
 
+/* Conditions needs internet, so its button is only there when there is some. A weather warning shows right on it. */
+async function conditions(yes) {
+  const b = $('conditions'); b.hidden = !yes; if (!yes) return;
+  const w = await LIVE.warnings(), hot = !!(w && w.length); b.classList.toggle('hot', hot); b.querySelector('small').textContent = hot ? [...new Set(w.map(q => q.event))].slice(0, 3).join(', ') : 'Weather, rivers, traffic cameras';
+}
+
 /* A Wi-Fi symbol does not mean internet, so fetch a tiny file to find out. */
 let probing = false;
 async function checkNet() {
-  if (!navigator.onLine) return set('net', 'off', 'Off. ATLAS 46 still works.');
+  if (!navigator.onLine) { conditions(false); return set('net', 'off', 'Off. ATLAS 46 still works.'); }
   if (probing) return;
   probing = true;
   const stop = new AbortController();
@@ -45,14 +51,14 @@ async function checkNet() {
   try {
     const r = await fetch('ping.txt?t=' + Date.now(), { cache: 'no-store', signal: stop.signal });
     if (!r.ok || (await r.text()).trim() !== 'atlas46') throw 0;
-    set('net', 'good', 'Connected');
-  } catch { set('net', 'off', 'Off. ATLAS 46 still works.'); }
+    set('net', 'good', 'Connected'); conditions(true);
+  } catch { conditions(false); set('net', 'off', 'Off. ATLAS 46 still works.'); }
   finally { clearTimeout(t); probing = false; }
 }
 
 /* Moving to another ATLAS screen also hides this one. Do not swap versions in the middle of that. */
 let leaving = false;
-for (const id of ['uploads', 'reports', 'plans']) $(id).addEventListener('click', () => { leaving = true; });
+for (const id of ['uploads', 'reports', 'plans', 'conditions']) $(id).addEventListener('click', () => { leaving = true; });
 addEventListener('pageshow', () => { leaving = false; });
 
 if ('serviceWorker' in navigator) {

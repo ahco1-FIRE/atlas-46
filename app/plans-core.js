@@ -49,13 +49,14 @@ self.PLANS = (() => {
       if (!fill && !foam) return true;
       D.items.push({ i: h.i, k: kindNo(fill ? 'Fill site' : 'Foam monitor or connection'), t: name, n: [h.ok ? '' : 'OUT OF SERVICE', h.notes, h.size && 'Outlets ' + h.size, h.thread && !/^(N\/A|NONE)$/i.test(h.thread) && 'Thread ' + h.thread].filter(Boolean).join('. '), a: h.addr || '', x: h.x, y: h.y, d: [] }); return false;
     });
+    (D.stations || []).forEach(s => D.items.push({ k: kindNo('Fire house'), t: s.name, n: '', a: `${s.addr}, ${s.town}`, x: s.x, y: s.y, d: [], st: s.no, src: 'Hunterdon County directory, December 2026' }));
     D.items.forEach((m, k) => {
       m.kind = D.kinds[m.k]; m.no = k; m.t = (m.t || '').replace(/_+/g, ' ').replace(/\s+/g, ' ').trim(); m.n = (m.n || '').replace(/_+/g, ' ').replace(/\s+/g, ' ').trim();
       /* On a house number marker, the number a member typed beats the address the map guessed. */
       const typed = m.kind === 'Building/House Number' && split(m.t).n && split(m.t).s ? m.t : ''; m.p = typed ? door(typed, m.x, m.y, 800) : -1;
       /* The same goes for an address typed anywhere in a note, if it exists close to the pin. */
       if (m.p < 0) for (const f of (m.t + ' . ' + m.n).matchAll(/(?<!\d\s+)(?<!\d-)\b(\d{1,4}[A-Za-z]?(?:-\d+)?\s+(?:(?:RT|RTE|ROUTE|US|NJ)[ .-]*(?:RT[ .]*)?\d{1,3}|(?:[A-Za-z.]+\s+){1,3}?(?:ROAD|RD|STREET|ST|AVENUE|AVE|DRIVE|DR|LANE|LN|COURT|CT|PLACE|PL|CIRCLE|CIR|TERRACE|WAY|RUN)))\b/gi)) { m.p = door(f[1], m.x, m.y, 500); if (m.p >= 0) break; }
-      if (m.p < 0) m.p = door(m.a, m.x, m.y); if (m.p < 0 && m.kind !== 'Traffic camera') m.p = make(typed || m.a, m.x, m.y);
+      if (m.p < 0) m.p = door(m.a, m.x, m.y); if (m.p < 0 && m.kind !== 'Fire house') m.p = make(typed || m.a, m.x, m.y);
       m.same = !!typed && m.p >= 0 && names[P.s[m.p]] === split(typed).s && P.n[m.p].toUpperCase() === split(typed).n; add(m.p, m);
     });
     const planAt = new Map();
@@ -65,7 +66,7 @@ self.PLANS = (() => {
 
     /* ---- search: a number and street, a street, or a name ---- */
     const named = [];
-    D.items.forEach(m => { if (m.kind === 'Gate') return; if (['River gauge', 'Traffic camera'].includes(m.kind)) return named.push({ w: norm(m.kind === 'River gauge' ? m.t : m.a + ' camera'), t: m.kind === 'River gauge' ? m.t : m.a, item: m, minor: 2 }); const t = ['Solar Panel', 'Building/House Number'].includes(m.kind) ? m.t : [m.t, m.n].filter(Boolean).join('. '); if (t && !m.same) named.push({ w: norm(t), t: t.length > 70 ? t.slice(0, 67) + '...' : t, item: m, minor: m.kind === 'Solar Panel' ? 5 : 0 }); });
+    D.items.forEach(m => { if (m.kind === 'Gate') return; if (m.kind === 'Fire house') { named.push({ w: norm(`Station ${m.st} ${m.t}`), t: `Station ${m.st}: ${m.t}`, item: m, minor: -8 }, { w: norm(`${m.t} firehouse fire house`), t: `Station ${m.st}: ${m.t}`, item: m, minor: 1 }, { w: norm(m.a.split(',')[0]), t: `Station ${m.st}: ${m.t}`, item: m, minor: 1 }); return; } const t = ['Solar Panel', 'Building/House Number'].includes(m.kind) ? m.t : [m.t, m.n].filter(Boolean).join('. '); if (t && !m.same) named.push({ w: norm(t), t: t.length > 70 ? t.slice(0, 67) + '...' : t, item: m, minor: m.kind === 'Solar Panel' ? 5 : 0 }); });
     D.plans.forEach(p => named.push({ w: norm(p.name), t: p.name, place: p.p, plan: p }));
     Object.entries(P.l).forEach(([j, t]) => named.push({ w: norm(t), t, place: +j }));
     /* Business names from a public list. Ones that match no address keep only their own spot. */
@@ -79,6 +80,7 @@ self.PLANS = (() => {
     const short = [...new Set(D.towns.map(t => norm(t.replace(/ (Township|Borough|Town)$/, ''))))].sort((a, b) => b.length - a.length);
     function search(text, most = 30) { const out = look(text, most); if (out.length || /,/.test(text)) return out; const s = norm(text), t = short.find(n => s.endsWith(' ' + n)); return t ? look(s.slice(0, -t.length - 1), 200).sort((a, b) => (norm(townOf(a.place ?? 0)).startsWith(t) ? 0 : 1) - (norm(townOf(b.place ?? 0)).startsWith(t) ? 0 : 1)).slice(0, most) : out; }
     function look(text, most) {
+      const c = coords(text); if (c) { const x = Math.round((c.lng - D.from[0]) * 1e5), y = Math.round((c.lat - D.from[1]) * 1e5), f = D.far || [0, 0, ...D.size]; return [{ spot: { x, y, lat: c.lat, lng: c.lng, on: x >= f[0] && y >= f[1] && x <= f[2] && y <= f[3] }, title: `${c.lat.toFixed(5)}, ${c.lng.toFixed(5)}` }]; }
       const q = split(text), out = [], words = q.s.split(' ').filter(Boolean); if (!q.n && !words.length) return out;
       const bare = /^\s*\d+[A-Za-z]?\s*$/.test(text) ? text.trim().toUpperCase() : '';
       if (q.n) {
@@ -137,7 +139,7 @@ self.PLANS = (() => {
     /* ---- pins an officer added with the tablet ---- */
     function place(q) {
       const x = Math.round((q.lng - D.from[0]) * 1e5), y = Math.round((q.lat - D.from[1]) * 1e5), said = [q.note, q.near].filter(Boolean).join('. ');
-      const m = { pin: q.id, own: q.tablet, checked: !!q.checked, x, y, src: `Added by ${[q.by, q.tablet].filter(Boolean).join(', ') || 'a tablet'}, ${q.date}` };
+      const m = { pin: q.id, own: q.tablet, checked: !!q.checked, x, y, photo: !!q.photo, src: `Added by ${[q.by, q.tablet].filter(Boolean).join(', ') || 'a tablet'}, ${q.date}` };
       if (q.kind === 'Hydrant') { Object.assign(m, { i: q.id, t: '', ok: 1, s: 'Not known', flow: q.flow || '', notes: said, addr: q.address || '' }); D.hydrants.push(m); return m; }
       Object.assign(m, { i: q.id, k: kindNo(q.kind), kind: q.kind, no: D.items.length, t: '', n: said, a: q.address || '', d: [], p: door(q.address, x, y, 500) }); D.items.push(m); add(m.p, m); sets.forEach(([k, l]) => { if (k.includes(m.kind)) l.push(m); }); if (said) named.push({ w: norm(said), t: said.slice(0, 70), item: m, minor: 0 }); return m;
     }
@@ -154,12 +156,34 @@ self.PLANS = (() => {
         landing: nearest(landing, x, y, 3, 16000), marks: nearest(marks, x, y, 2, 3300), draft: nearest(drafts, x, y, 2, 3300), limits: nearest(limits, x, y, 4, 2500), tracks: nearest(tracks, x, y, 2, 1000), people: nearest(people.filter(m => !here.includes(m)), x, y, 4, 805), tanks: nearest(tanks.filter(m => !here.includes(m)), x, y, 3, 305),
         facts: f && { exact: f[5] || '', use: f[0], stories: f[1], wall: f[2], code: f[3], year: f[4] } };
     }
-    return { inside, trails, trailsNear, place, unplace, pinned, streets, cross, ponds, lines, flood, chain, D, N, squeeze, meters, compass, door, search, about, closest, address, townOf: j => spoken(townOf(j)), known, zonesAt, nearest, rows, names, at };
+    const stations = D.items.filter(m => m.kind === 'Fire house').sort((a, b) => a.st - b.st || a.t.localeCompare(b.t)), home46 = stations.find(m => m.st === 46);
+    const reach = (x, y) => { const f = D.far || [0, 0, ...D.size]; return x >= f[0] && y >= f[1] && x <= f[2] && y <= f[3]; };
+    return { reach, stations, home46, inside, trails, trailsNear, place, unplace, pinned, streets, cross, ponds, lines, flood, chain, D, N, squeeze, meters, compass, door, search, about, closest, address, townOf: j => spoken(townOf(j)), known, zonesAt, nearest, rows, names, at };
   }
 
   /* A document is stored as one file: how many pages, how long each one is, then the pages as pictures. */
   function pages(buf) { const v = new DataView(buf), n = v.getUint32(0, true), out = []; let at = 4 + n * 4; for (let k = 0; k < n; k++) { const len = v.getUint32(4 + k * 4, true); out.push(new Blob([new Uint8Array(buf, at, len)], { type: 'image/jpeg' })); at += len; } return out; }
   /* Hydrant colors follow NFPA 291: blue 1,500 and up, green 1,000 to 1,499, orange 500 to 999, red under 500. */
   function flow(h) { const m = /(\d[\d,]*)/.exec(h.flow || ''), n = m ? +m[1].replace(/,/g, '') : NaN; if (!h.ok) return 'dead'; if (isNaN(n)) return 'none'; if (/less|under|below|</i.test(h.flow)) return n <= 500 ? 'red' : n <= 1000 ? 'orange' : 'green'; return n >= 1500 ? 'blue' : n >= 1000 ? 'green' : n >= 500 ? 'orange' : 'red'; }
-  return { open, norm, split, pages, flow, YARD, FEET };
+  /* A location typed or pasted the way a dispatcher, a phone, a helicopter or a search team gives it. This part of the world is always north and west, so a missing minus sign does not matter. */
+  function coords(text) {
+    const s = String(text || '').trim(), ok = (a, b) => { a = Math.abs(a); b = Math.abs(b); if (a > 60 && b < 60) [a, b] = [b, a]; return a > 38 && a < 42.5 && b > 72 && b < 77 ? { lat: a, lng: -b } : null; };
+    const link = /(?:^|[^\d.])((?:3[89]|4[0-2])\.\d{3,})\s*(?:,|%2C)\s*\+?(-7[2-6]\.\d{3,})/i.exec(s); if (link) return ok(+link[1], +link[2]);
+    const grid = /^(?:18\s*T\s*)?([S-Z])([A-HJ-NP-V])\s*(\d[\d\s]*)$/i.exec(s); if (grid) { const d = grid[3].replace(/\s/g, ''), n = d.length / 2; if (n % 1 || n < 2 || n > 5) return null; const k = 10 ** (5 - n), row = 'FGHJKLMNPQRSTUVABCDE'.indexOf(grid[2].toUpperCase()); return metric(('STUVWXYZ'.indexOf(grid[1].toUpperCase()) + 1) * 1e5 + (+d.slice(0, n) + .5) * k, 4e6 + row * 1e5 + (+d.slice(n) + .5) * k); }
+    const utm = /^18\s*[TN]?\s*(\d{6})(?:\.\d+)?\s*M?\s*E?[\s,]+(4\d{6})(?:\.\d+)?\s*M?\s*N?$/i.exec(s); if (utm) return metric(+utm[1], +utm[2]);
+    if (/[^\d\s.,;:'"\u00b0\u00ba\u2032\u2033\u2018\u2019\u201c\u201d+\-\u2212NSEWLATONGIUDEMRC]/i.test(s) || /[A-Z]{2}/i.test(s.replace(/\b(LAT|LATITUDE|LON|LONG|LONGITUDE|DEG|DEGREES|MIN|SEC)\b/gi, ''))) return null;
+    const n = s.match(/\d+(?:\.\d+)?/g) || [], v = n.map(Number), deg = (d, m = 0, c = 0) => m <= 60 && c <= 60 ? d + m / 60 + c / 3600 : NaN, packed = q => { const m = /^(\d{2,3}?)(\d{2}\.\d+|\d{4}(?:\.\d+)?)$/.exec(q); return m ? m[2].includes('.') && m[2].indexOf('.') === 2 ? deg(+m[1], +m[2]) : deg(+m[1], +m[2].slice(0, 2), +m[2].slice(2)) : NaN; };
+    if (n.length === 2) return n.every(q => /\.\d{3,}$/.test(q)) && v[0] < 180 && v[1] < 180 ? ok(v[0], v[1]) : v.every(q => q > 2000) ? ok(packed(n[0].replace(/^0/, '')), packed(n[1].replace(/^0/, ''))) : null;
+    if (n.length === 4 && n[1].includes('.') && n[3].includes('.')) return ok(deg(v[0], v[1]), deg(v[2], v[3]));
+    if (n.length === 6) return ok(deg(v[0], v[1], v[2]), deg(v[3], v[4], v[5])); return null;
+  }
+  /* Meters on the military grid (UTM zone 18) into latitude and longitude. */
+  function metric(east, north) {
+    const a = 6378137, f = 1 / 298.257223563, k = .9996, e = f * (2 - f), q = e / (1 - e), r = Math.sqrt(1 - e), n = (1 - r) / (1 + r), u = north / k / (a * (1 - e / 4 - 3 * e * e / 64 - 5 * e ** 3 / 256));
+    const p = u + (1.5 * n - 27 * n ** 3 / 32) * Math.sin(2 * u) + (21 * n * n / 16 - 55 * n ** 4 / 32) * Math.sin(4 * u) + 151 * n ** 3 / 96 * Math.sin(6 * u) + 1097 * n ** 4 / 512 * Math.sin(8 * u);
+    const s = Math.sin(p), c = q * Math.cos(p) ** 2, t = Math.tan(p) ** 2, v = a / Math.sqrt(1 - e * s * s), w = a * (1 - e) / (1 - e * s * s) ** 1.5, d = (east - 5e5) / (v * k), R = 180 / Math.PI;
+    const lat = p - v * Math.tan(p) / w * (d * d / 2 - (5 + 3 * t + 10 * c - 4 * c * c - 9 * q) * d ** 4 / 24 + (61 + 90 * t + 298 * c + 45 * t * t - 252 * q - 3 * c * c) * d ** 6 / 720), lng = (d - (1 + 2 * t + c) * d ** 3 / 6 + (5 - 2 * c + 28 * t - 3 * c * c + 8 * q + 24 * t * t) * d ** 5 / 120) / Math.cos(p);
+    return lat * R > 38 && lat * R < 42.5 ? { lat: lat * R, lng: lng * R - 75 } : null;
+  }
+  return { open, coords, norm, split, pages, flow, YARD, FEET };
 })();

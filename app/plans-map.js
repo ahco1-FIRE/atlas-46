@@ -1,11 +1,12 @@
-/* The offline map. Draws everything from the directory's own numbers, so there are no map pictures to download and nothing that needs a signal. */
+/* The offline map. Draws everything from the directory's own numbers, so nothing needs a signal. Aerial photos lie on top of it where the tablet has them. */
 'use strict';
 self.PlanMap = (canvas, book, M, hooks) => {
   const g = canvas.getContext('2d', { alpha: false }), { D, squeeze } = book, P = D.places;
   const NIGHT = { ground: '#12181c', water: '#1d4257', stream: '#2c5f7c', build: '#3a464e', edge: '#5b6b75', road: ['#d08a3a', '#b98242', '#c9b98a', '#76858f', '#5a6871'], name: '#f4f7f8', halo: '#0b0f12', door: '#b9c4ca', border: '#7b8a94', rail: '#8b98a1', trail: '#7be08f', zone: '#f23b3b' };
   const SUN = { ground: '#f3f1ea', water: '#9fcdea', stream: '#6fb0d8', build: '#cdc6b8', edge: '#8d8676', road: ['#c4600a', '#c4600a', '#9a7b16', '#5c6166', '#8b8f93'], name: '#000', halo: '#fff', door: '#333', border: '#777', rail: '#444', trail: '#0a6b2a', zone: '#c40f0f' };
   const WIDE = [16, 9, 13, 8, 6], MIN = [2.6, 1.6, 2.2, .8, .5]; /* road width in meters, and the thinnest it is ever drawn */
-  let look = NIGHT, w = 0, h = 0, dpr = 1, cx = D.size[0] / 2, cy = D.size[1] / 2, z = .05, pin = null, me = null, extra = {}, show = new Set(), lastMs = 0;
+  let look = NIGHT, w = 0, h = 0, dpr = 1, cx = D.size[0] / 2, cy = D.size[1] / 2, z = .05, pin = null, me = null, extra = {}, show = new Set(), always = new Set(), lastMs = 0;
+  const far = D.far || [0, 0, D.size[0], D.size[1]]; /* the roads reach across the county, past where the addresses stop */
   /* cx, cy: the middle of the screen in map steps. z: screen dots for each step, north to south. */
   const sx = x => (x - cx) * squeeze * z + w / 2, sy = y => h / 2 - (y - cy) * z, back = (px, py) => [(px - w / 2) / (squeeze * z) + cx, cy - (py - h / 2) / z];
 
@@ -27,6 +28,21 @@ self.PlanMap = (canvas, book, M, hooks) => {
     if (s.hollow) { g.beginPath(); g.arc(x, y, r * .55, 0, 7); g.fillStyle = look.ground; g.fill(); }
     if (s.cross) { g.beginPath(); g.moveTo(x - r, y - r); g.lineTo(x + r, y + r); g.moveTo(x + r, y - r); g.lineTo(x - r, y + r); g.lineWidth = 3; g.strokeStyle = '#ff2a2a'; g.stroke(); }
   }
+  /* ---- aerial photos: square pictures, four sharpness levels. Only what is on the screen is opened, and the newest ones are kept ready. ---- */
+  let air = null, airOn = false; const pics = new Map(), KEEP = 150;
+  const square = (n, i, j) => { const k = air.span[n]; return [((i * air.dx * k) - D.from[0]) * 1e5, ((j * air.dy * k) - D.from[1]) * 1e5, air.dx * k * 1e5, air.dy * k * 1e5]; };
+  function photos(m) {
+    const s = m * dpr, first = s > 2.9 ? 0 : s > 1.3 ? 1 : s > .6 ? 2 : 3, names = ['b', 'a', 'h', 'c'], [x0, y1] = back(0, 0), [x1, y0] = back(w, h); let any = false;
+    if (s < .2) return false; g.imageSmoothingQuality = 'medium';
+    for (let q = 3; q >= first; q--) { /* the soft ones go down first, so there is never a hole while a sharp one opens */
+      const n = names[q], t = air.t[n], k = air.span[n], i0 = Math.floor((D.from[0] + x0 / 1e5) / (air.dx * k)), i1 = Math.floor((D.from[0] + x1 / 1e5) / (air.dx * k)), j0 = Math.floor((D.from[1] + y0 / 1e5) / (air.dy * k)), j1 = Math.floor((D.from[1] + y1 / 1e5) / (air.dy * k)); if ((i1 - i0 + 1) * (j1 - j0 + 1) > 400) continue;
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const id = n + i + '_' + j, r = t.get(i + '_' + j); if (!r) continue; any = true; let p = pics.get(id); if (p) { pics.delete(id); pics.set(id, p); }
+        if (!p && (q === first || (q === first + 1 && first === 0))) { p = { im: null }; pics.set(id, p); hooks.picture(r).then(b => b ? createImageBitmap(b) : null).then(im => { p.im = im; if (pics.get(id) !== p) im && im.close(); else soon(); }).catch(() => {}); }
+        if (p && p.im) { const [x, y, a, b] = square(n, i, j), left = Math.round(sx(x) * dpr) / dpr, right = Math.round(sx(x + a) * dpr) / dpr, top = Math.round(sy(y + b) * dpr) / dpr, low = Math.round(sy(y) * dpr) / dpr; g.drawImage(p.im, left, top, right - left, low - top); } }
+    }
+    for (const [id, p] of pics) { if (pics.size <= KEEP) break; pics.delete(id); if (p.im) p.im.close(); }
+    return any;
+  }
   let drawn = []; /* what can be tapped right now */
   function draw() {
     const t0 = performance.now(), m = z / PLANS.YARD; /* m: screen dots for each meter */
@@ -35,10 +51,11 @@ self.PlanMap = (canvas, book, M, hooks) => {
     if (show.has('lines')) { trace(around('flood')); g.fillStyle = 'rgba(64,156,255,.28)'; g.fill('evenodd'); }
     if (m > .03) { trace(around('streams')); g.strokeStyle = look.stream; g.lineWidth = Math.max(1, m * 2.5); g.stroke(); }
     if (m > .22) { trace(around('buildings')); g.fillStyle = look.build; g.fill(); if (m > .6) { g.strokeStyle = look.edge; g.lineWidth = 1; g.stroke(); } }
+    const bare = look, over = airOn && air && photos(m); if (over) look = { ...SUN, name: '#fff', halo: '#0b0f12', door: '#fff', border: '#fff', trail: '#7be08f', zone: '#ff5a5a', road: ['#ffb84d', '#ffb84d', '#ffe9a8', '#fff', '#fff'] }; /* on a photo: white words, and thin see-through roads */
     trace(around('border')); g.setLineDash([10, 7]); g.strokeStyle = look.border; g.lineWidth = 1.2; g.stroke(); g.setLineDash([]);
     trace(around('rail')); g.strokeStyle = look.rail; g.lineWidth = Math.max(1.4, m * 3); g.setLineDash([9, 5]); g.stroke(); g.setLineDash([]);
     const roads = around('roads').filter(r => m > .045 || r.c < 3);
-    for (const c of [4, 3, 1, 2, 0]) { trace(roads.filter(r => r.c === c)); g.strokeStyle = look.road[c]; g.lineWidth = Math.max(MIN[c], WIDE[c] * m * .8); g.stroke(); }
+    for (const c of [4, 3, 1, 2, 0]) { trace(roads.filter(r => r.c === c)); g.strokeStyle = look.road[c]; g.lineWidth = over ? c < 3 ? 2 : 1 : Math.max(MIN[c], WIDE[c] * m * .8); g.globalAlpha = over ? .55 : 1; g.stroke(); } g.globalAlpha = 1;
     if (show.has('lines')) { trace(around('hv')); g.strokeStyle = '#d24bff'; g.lineWidth = 3; g.setLineDash([14, 6, 3, 6]); g.stroke(); g.setLineDash([]); }
     if (show.has('boxes')) for (const q of D.zones) { g.beginPath(); for (let i = 0; i < q.p.length; i += 2) i ? g.lineTo(sx(q.p[i]), sy(q.p[i + 1])) : g.moveTo(sx(q.p[i]), sy(q.p[i + 1])); g.closePath(); g.strokeStyle = look.zone; g.lineWidth = 3; g.stroke(); }
     if (show.has('trails')) { trace(around('trails')); g.strokeStyle = look.halo; g.lineWidth = 5; g.stroke(); g.strokeStyle = look.trail; g.lineWidth = 2.6; g.setLineDash([7, 5]); g.stroke(); g.setLineDash([]); }
@@ -51,22 +68,27 @@ self.PlanMap = (canvas, book, M, hooks) => {
       let a = Math.atan2(sy(p[at + 1]) - sy(p[at - 1]), sx(p[at]) - sx(p[at - 2])); if (a > Math.PI / 2) a -= Math.PI; if (a < -Math.PI / 2) a += Math.PI; text(r.n, x, y, 15, look.name, a);
     }
     if (m > 1.1) for (const j of around('doors')) { const x = sx(P.x[j]), y = sy(P.y[j]); text(P.n[j], x, y, m > 2 ? 15 : 12.5, look.door); }
-    if (m < .2) for (const [n, x, y] of M.towns) { const a = sx(x), b = sy(y); if (a > 0 && a < w && b > 0 && b < h) text(n, a, b, 17, look.name, 0, 700); }
+    if (m < .2) for (const [n, x, y] of M.towns) { const a = sx(x), b = sy(y); if (a > 0 && a < w && b > 0 && b < h && clear(a, b, m < .045 ? 70 : 40)) { said.push([a, b]); text(n, a, b, m < .045 ? 14 : 17, look.name, 0, 700); } }
     if (show.has('boxes')) for (const q of D.zones) { let x = 0, y = 0; const n = q.p.length / 2; for (let i = 0; i < q.p.length; i += 2) { x += q.p[i] / n; y += q.p[i + 1] / n; } text(q.n, sx(x), sy(y), 18, look.zone, 0, 700); }
-    drawn = []; for (const q of [...D.hydrants, ...D.items]) { if (!show.has(hooks.group(q))) continue; const x = sx(q.x), y = sy(q.y); if (x < -20 || x > w + 20 || y < -20 || y > h + 20) continue; drawn.push([x, y, q]); }
+    drawn = []; const rest = [], put1 = q => { const x = sx(q.x), y = sy(q.y); if (x < -20 || x > w + 20 || y < -20 || y > h + 20) return; (always.has(q) ? drawn : rest).push([x, y, q]); };
+    const wide = m < .045; /* looking at the whole county, only the fire houses are worth drawing */ for (const q of D.hydrants) if (show.has('hydrants') && !(wide && show.has('stations')) || always.has(q)) put1(q); for (const q of D.items) if (always.has(q) || show.has(hooks.group(q)) && (q.st || !(wide && show.has('stations')))) put1(q);
     /* With only a few things on the screen they can be big, even zoomed all the way out. */
-    const few = drawn.length < 70, r = m > .55 ? 15 : m > .2 || few ? 12 : m > .09 || drawn.length < 160 ? 7 : 4; for (const [x, y, q] of drawn) mark(q, x, y, r);
+    const all = drawn.length + rest.length, r = m > .55 ? 15 : m > .2 || all < 70 ? 12 : m > .09 || all < 160 ? 7 : 4;
+    /* Symbols that would sit on top of each other become one, with a number. Whatever belongs to the open card always shows by itself. */
+    const first = { hazard: 0, access: 1, stations: 1 }, order = q => q.kind ? first[hooks.group(q)] ?? 2 : 3; rest.sort((a, b) => order(a[2]) - order(b[2])); /* a hazard is never the one hidden */
+    const grid = new Map(), near = r > 4 ? r * 1.7 : 0; for (const q of rest) { const a = Math.floor(q[0] / near), b = Math.floor(q[1] / near); let home = null; if (near) for (let i = -1; i < 2 && !home; i++) for (let j = -1; j < 2 && !home; j++) home = (grid.get((a + i) * 1e4 + b + j) || []).find(o => Math.hypot(o[0] - q[0], o[1] - q[1]) < near); if (home) { home[3].push(q[2]); continue; } const mine = [q[0], q[1], q[2], [q[2]]]; if (near) { const k = a * 1e4 + b; grid.has(k) ? grid.get(k).push(mine) : grid.set(k, [mine]); } drawn.unshift(mine); }
+    drawn.sort((a, b) => (a[2].st ? 1 : 0) - (b[2].st ? 1 : 0)); for (const [x, y, q, many] of drawn) { if (r === 4 && !q.st && !always.has(q)) { g.beginPath(); g.arc(x, y, 3, 0, 7); g.fillStyle = hooks.symbol(q).fill; g.fill(); continue; } mark(q, x, y, q.st ? Math.max(r, 13) : r); if (many && many.length > 1 && r > 10) { const c = r * .62, a = x + r * .95, b = y - r * .95; g.beginPath(); g.arc(a, b, c, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#0b0f12'; g.stroke(); g.font = `700 ${c * (many.length > 9 ? 1.15 : 1.45)}px Barlow,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#0b0f12'; g.fillText(many.length > 99 ? '99' : many.length, a, b + .5); } }
     if (show.has('trails') && m > .35) { const at = []; for (const t of book.trails) { const p = t.r[0], i = (p.length >> 2) * 2, x = sx(p[i]), y = sy(p[i + 1]); if (x < 60 || x > w - 60 || y < 20 || y > h - 20 || at.some(q => Math.hypot(q[0] - x, q[1] - y) < 90 || q[2] === t.t && Math.hypot(q[0] - x, q[1] - y) < 320)) continue; at.push([x, y, t.t]); text(t.t + (t.color ? ` (${t.color})` : ''), x, y - 10, 14, look.trail); } }
     if (extra.ring) { const x = sx(extra.ring.x), y = sy(extra.ring.y), r = extra.ring.r * m; g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = 'rgba(255,75,75,.2)'; g.fill(); g.lineWidth = 6; g.strokeStyle = '#0b0f12'; g.stroke(); g.lineWidth = 3.5; g.strokeStyle = '#ff4b4b'; g.stroke(); }
     if (extra.path && extra.path.length) { const p = extra.path; for (const [c, l] of [['#0b0f12', 9], ['#ffd23e', 5]]) { g.beginPath(); p.forEach((q, k) => k ? g.lineTo(sx(q.x), sy(q.y)) : g.moveTo(sx(q.x), sy(q.y))); g.strokeStyle = c; g.lineWidth = l; g.stroke(); } p.forEach((q, k) => { g.beginPath(); g.arc(sx(q.x), sy(q.y), k && k < p.length - 1 ? 6 : 10, 0, 7); g.fillStyle = '#ffd23e'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#0b0f12'; g.stroke(); }); }
     if (me) { const x = sx(me.x), y = sy(me.y); g.beginPath(); g.arc(x, y, Math.max(12, me.far * m), 0, 7); g.fillStyle = 'rgba(64,156,255,.22)'; g.fill(); g.beginPath(); g.arc(x, y, 9, 0, 7); g.fillStyle = '#409cff'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#fff'; g.stroke(); }
-    if (pin) { const x = sx(pin.x), y = sy(pin.y); g.beginPath(); g.arc(x, y, 24, 0, 7); g.lineWidth = 5; g.strokeStyle = '#0b0f12'; g.stroke(); g.lineWidth = 3; g.strokeStyle = '#f23b3b'; g.stroke(); g.beginPath(); g.arc(x, y, 4, 0, 7); g.fillStyle = '#f23b3b'; g.fill(); }
+    if (pin) { const x = sx(pin.x), y = sy(pin.y); g.beginPath(); g.arc(x, y, 24, 0, 7); g.lineWidth = 5; g.strokeStyle = '#0b0f12'; g.stroke(); g.lineWidth = 3; g.strokeStyle = '#f23b3b'; g.stroke(); if (!drawn.some(q => q[2].st && Math.hypot(q[0] - x, q[1] - y) < 12)) { g.beginPath(); g.arc(x, y, 4, 0, 7); g.fillStyle = '#f23b3b'; g.fill(); } }
     /* scale bar, in feet */
-    const h0 = h, low = canvas.dataset.low ? +canvas.dataset.low : 0; h -= low; const step = [50, 100, 200, 500, 1000, 2500, 5280, 10560, 26400].find(f => f / PLANS.FEET * m > 60) || 26400, len = step / PLANS.FEET * m; g.strokeStyle = look.name; g.lineWidth = 3; g.beginPath(); g.moveTo(14, h - 20); g.lineTo(14, h - 14); g.lineTo(14 + len, h - 14); g.lineTo(14 + len, h - 20); g.stroke(); text(step < 5280 ? step + ' ft' : step / 5280 + ' mi', 14 + len / 2, h - 28, 14, look.name); h = h0;
+    const h0 = h, low = canvas.dataset.low ? +canvas.dataset.low : 0; h -= low; const step = [50, 100, 200, 500, 1000, 2500, 5280, 10560, 26400].find(f => f / PLANS.FEET * m > 60) || 26400, len = step / PLANS.FEET * m; g.strokeStyle = look.name; g.lineWidth = 3; g.beginPath(); g.moveTo(14, h - 20); g.lineTo(14, h - 14); g.lineTo(14 + len, h - 14); g.lineTo(14 + len, h - 20); g.stroke(); text(step < 5280 ? step + ' ft' : step / 5280 + ' mi', 14 + len / 2, h - 28, 14, look.name); h = h0; if (over) { g.save(); g.font = '600 12px Barlow,sans-serif'; g.textAlign = 'right'; g.lineWidth = 3; g.strokeStyle = '#0b0f12'; g.fillStyle = '#fff'; const t = `State photo, ${air.year}`; g.strokeText(t, w - 12, h - low - 12); g.fillText(t, w - 12, h - low - 12); g.restore(); } look = bare;
     lastMs = performance.now() - t0;
   }
   let queued = 0; const soon = () => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; draw(); }); };
-  const limits = () => { z = Math.min(9, Math.max(Math.min(w / (D.size[0] * squeeze), h / D.size[1]) * .9, z)); cx = Math.min(D.size[0], Math.max(0, cx)); cy = Math.min(D.size[1], Math.max(0, cy)); };
+  const limits = () => { z = Math.min(9, Math.max(Math.min(w / ((far[2] - far[0]) * squeeze), h / (far[3] - far[1])) * .9, z)); cx = Math.min(far[2], Math.max(far[0], cx)); cy = Math.min(far[3], Math.max(far[1], cy)); };
   let first0 = null;
   function fit() { const b = canvas.getBoundingClientRect(); if (!b.width || !b.height) return; const first = !w; w = b.width; h = b.height; dpr = Math.min(2, devicePixelRatio || 1); canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); if (first) { z = 0; if (first0) { const [a, b, c, d] = first0; cx = (a + c) / 2; cy = (b + d) / 2; z = Math.min(w / ((c - a) * squeeze + 1), (h - 80) / (d - b + 1)) * .92; } } limits(); draw(); }
   function zoom(k, px = w / 2, py = h / 2) { const [a, b] = back(px, py); z *= k; limits(); cx = a - (px - w / 2) / (squeeze * z); cy = b + (py - h / 2) / z; limits(); soon(); }
@@ -80,9 +102,9 @@ self.PlanMap = (canvas, book, M, hooks) => {
     else { cx -= (now[0] - was[0]) / (squeeze * z); cy += (now[1] - was[1]) / z; limits(); soon(); }
     moved += Math.hypot(now[0] - was[0], now[1] - was[1]); down.set(e.pointerId, now); });
   const up = e => { const was = down.get(e.pointerId); down.delete(e.pointerId); if (!was || e.type === 'pointercancel' || down.size || many || moved > 12 || Date.now() - start > 900) return;
-    const hit = drawn.map(([x, y, q]) => [Math.hypot(x - was[0], y - was[1]), q]).filter(r => r[0] < 30).sort((a, b) => a[0] - b[0]), [x, y] = back(...was); hooks.tap(x, y, hit.map(r => r[1]), z / PLANS.YARD); };
+    const hit = drawn.map(([x, y, q, many]) => [Math.hypot(x - was[0], y - was[1]), q, many]).filter(r => r[0] < 30).sort((a, b) => a[0] - b[0]), [x, y] = back(...was); if (hit.length && hit[0][2] && hit[0][2].length > 1 && z / PLANS.YARD < .7) return zoom(2.4, ...was); /* open up a pile first */ hooks.tap(x, y, hit.map(r => r[1]), z / PLANS.YARD); };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(-e.deltaY / 400), e.offsetX, e.offsetY); }, { passive: false });
   new ResizeObserver(fit).observe(canvas);
-  return { start: (...b) => { first0 = b; }, go, zoom, draw, fit, pin: p => { pin = p; draw(); }, me: p => { me = p; draw(); }, over: o => { extra = { ...extra, ...o }; draw(); }, layers: s => { show = s; draw(); }, sun: on => { look = on ? SUN : NIGHT; draw(); }, state: () => ({ cx, cy, m: z / PLANS.YARD, ms: lastMs, drawn: drawn.length, w, h }), spot: (x, y) => [sx(x), sy(y)] };
+  return { start: (...b) => { first0 = b; }, go, zoom, draw, fit, pin: p => { pin = p; draw(); }, me: p => { me = p; draw(); }, over: o => { extra = { ...extra, ...o }; draw(); }, layers: s => { show = s; draw(); }, keep: l => { always = new Set(l); draw(); }, air: (a, on) => { if (a) air = a; airOn = on; if (!on) { pics.forEach(p => p.im && p.im.close()); pics.clear(); } draw(); }, sun: on => { look = on ? SUN : NIGHT; draw(); }, state: () => ({ cx, cy, m: z / PLANS.YARD, ms: lastMs, drawn: drawn.length, inside: drawn.reduce((n, q) => n + (q[3] ? q[3].length : 1), 0), pics: [...pics].filter(p => p[1].im).map(p => p[0]), w, h }), spot: (x, y) => [sx(x), sy(y)] };
 };
