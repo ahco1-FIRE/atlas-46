@@ -1,36 +1,51 @@
 // Runs the real receiver/Code.gs with a stand-in for Google Drive. Used by tests/sync.py only.
 import { readFileSync } from 'node:fs'; import vm from 'node:vm'; import http from 'node:http'; import { createHash, randomUUID } from 'node:crypto';
-const items = new Map(), props = new Map(); const cache = new Map(), mails = []; let mode = 'ok', posts = 0;
+const items = new Map(), props = new Map(); const cache = new Map(), mails = []; let mode = 'ok', posts = 0, contributor = true, skip = 0;
 const signed = b => [...b].map(x => x > 127 ? x - 256 : x);
 const iter = a => ({ hasNext: () => a.length > 0, next: () => a.shift() });
 class Item {
   constructor(name, parent, bytes, mime) { Object.assign(this, { id: randomUUID(), name, parent, bytes, mime, desc: null, trash: false }); items.set(this.id, this); }
-  getId() { return this.id } getName() { return this.name } isTrashed() { return this.trash } getDescription() { return this.desc } setDescription(d) { this.desc = d } setName(n) { this.name = n } getUrl() { return 'https://drive.example/' + this.id }
-  getBlob() { return { mimeName: this.name, setName(n) { this.mimeName = n; return this }, getBytes: () => signed(this.bytes) } }
+  getId() { return this.id } getName() { return this.name } isTrashed() { return this.trash } getDescription() { return this.desc } setDescription(d) { this.desc = d } setName(n) { this.name = n } setTrashed(t) { if (contributor) throw new Error('not allowed'); this.trash = t } getUrl() { return 'https://drive.example/' + this.id }
+  getBlob() { return { mimeName: this.name, setName(n) { this.mimeName = n; return this }, getBytes: () => signed(this.bytes), getDataAsString: () => this.bytes.toString() } }
   kids(folder, n) { return iter([...items.values()].filter(x => x.parent === this && x.name === n && !x.bytes === folder)) }
   getFoldersByName(n) { return this.kids(true, n) } getFilesByName(n) { return this.kids(false, n) }
+  getFolders() { return iter([...items.values()].filter(x => x.parent === this && !x.bytes)) }
   createFolder(n) { return new Item(n, this) } createFile(b) { return new Item(b.name, this, Buffer.from(b.bytes.map(x => x & 255)), b.mime) }
 }
 const src = readFileSync(new URL('../receiver/Code.gs', import.meta.url), 'utf8');
 const root = new Item('ATLAS 46 uploads'); items.delete(root.id); root.id = /UPLOADS = '(.+?)'/.exec(src)[1]; items.set(root.id, root);
 const byId = id => { if (!items.has(id)) throw new Error('not found'); return items.get(id) };
 const ctx = vm.createContext({ console: { log() {}, error: e => console.error(e) }, DriveApp: { getFolderById: byId, getFileById: byId },
-  PropertiesService: { getScriptProperties: () => ({ getProperty: k => props.get(k) ?? null, setProperty: (k, v) => props.set(k, v) }) },
-  Drive: { Files: { update: (_, id, b) => { byId(id).bytes = Buffer.from(b.bytes.map(x => x & 255)); } } }, CacheService: { getScriptCache: () => ({ get: k => cache.get(k), put: (k, v) => cache.set(k, v) }) }, MailApp: { sendEmail: m => mails.push({ to: m.to, subject: m.subject, body: m.body, reply: m.replyTo || '', attached: m.attachments.map(a => a.mimeName) }) },
-  LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+  PropertiesService: { getScriptProperties: () => ({ getProperty: k => props.get(k) ?? null, setProperty: (k, v) => props.set(k, v), deleteProperty: k => props.delete(k), getProperties: () => Object.fromEntries(props) }) },
+  Drive: { Files: { create: m => { const x = new Item(m.name, byId(m.parents[0]), Buffer.from('x')); x.sheet = true; x.grid = []; return { id: x.id } }, update: (_, id, b) => { byId(id).bytes = Buffer.from(b.bytes.map(x => x & 255)); } } }, CacheService: { getScriptCache: () => ({ get: k => cache.get(k), put: (k, v) => cache.set(k, v) }) }, MailApp: { getRemainingDailyQuota: () => 100, sendEmail: m => mails.push({ to: m.to, subject: m.subject, body: m.body, reply: m.replyTo || '', attached: m.attachments.map(a => a.mimeName) }) },
+  LockService: { getScriptLock: () => ({ waitLock() {}, tryLock: () => true, releaseLock() {} }) },
   ContentService: { MimeType: { JSON: 1 }, createTextOutput: t => ({ t, setMimeType() { return this } }) },
-  Utilities: { DigestAlgorithm: { SHA_256: 1 }, sleep() {}, getUuid: randomUUID, base64Decode: s => signed(Buffer.from(s, 'base64')), newBlob: (bytes, mime, name) => ({ bytes, mime, name }),
+  Utilities: { DigestAlgorithm: { SHA_256: 1 }, formatDate: d => new Date(+d + skip * 864e5).toISOString().slice(0, 10), sleep() {}, getUuid: randomUUID, base64Decode: s => signed(Buffer.from(s, 'base64')), newBlob: (b, mime, name) => ({ bytes: typeof b === 'string' ? signed(Buffer.from(b)) : b, mime, name }),
     computeDigest: (_, v) => signed(createHash('sha256').update(typeof v === 'string' ? v : Buffer.from(v.map(x => x & 255))).digest()) } });
-ctx.Sheets = { Spreadsheets: { Values: { get: id => { byId(id); return { values: people } } } } }; let people = [];
+let people = [];
+// A small stand-in for Google Sheets: values only, by A1 range. The member list and the report log are separate sheets.
+const spot = a => { const m = /^([A-Z])(\d+)(?::([A-Z])(\d+))?$/.exec(a); return { c: m[1].charCodeAt() - 65, r: +m[2] - 1, c2: (m[3] || m[1]).charCodeAt() - 65, r2: +(m[4] || m[2]) - 1 } };
+const raw = o => { if (o.valueInputOption !== 'RAW') throw new Error('must be RAW') };
+ctx.Sheets = { Spreadsheets: { get: () => ({ sheets: [{ properties: { sheetId: 0 } }] }), batchUpdate() {}, Values: {
+  get: (id, a) => { const g = byId(id).grid; if (!g) return { values: people }; const p = spot(a); return { values: g.slice(p.r, p.r2 + 1).map(x => x.slice(p.c, p.c2 + 1)) } },
+  update: (b, id, a, o) => { raw(o); const g = byId(id).grid, p = spot(a); b.values.forEach((row, n) => { const line = g[p.r + n] ||= []; row.forEach((v, k) => { line[p.c + k] = v; }); }); },
+  append: (b, id, a, o) => { raw(o); byId(id).grid.push(...b.values.map(x => [...x])); } } } };
 vm.runInContext(src, ctx); vm.runInContext('setUp()', ctx);
 const answers = new Map();
 http.createServer((q, r) => {
   const cors = { 'Access-Control-Allow-Origin': '*' };
   if (q.url.startsWith('/answer/')) { r.writeHead(200, { ...cors, 'Content-Type': 'application/json' }); return r.end(answers.get(q.url)); }
   let b = ''; q.on('data', d => b += d); q.on('end', () => {
-    if (q.url === '/peek') return r.end(JSON.stringify({ mails, code: props.get('SETUP_CODE'), posts, files: [...items.values()].filter(x => x.bytes && !x.trash && !x.sheet).map(x => ({ folder: x.parent.name, name: x.name, b64: x.bytes.toString('base64') })) }));
+    if (q.url === '/peek') return r.end(JSON.stringify({ mails, code: props.get('SETUP_CODE'), posts, files: [...items.values()].filter(x => x.bytes && !x.trash && !x.parent.trash && !x.sheet).map(x => ({ folder: x.parent.name, name: x.name, b64: x.bytes.toString('base64') })) }));
     if (q.url.startsWith('/mode/')) { mode = q.url.slice(6); return r.end(); }
     if (q.url === '/people') { people = JSON.parse(b); if (![...items.values()].some(x => x.name === 'ATLAS 46 active members')) new Item('ATLAS 46 active members', root, Buffer.from('x')).sheet = true; return r.end(); }
+    if (q.url === '/log') { const x = [...items.values()].find(x => x.name === 'ATLAS 46 report log' && !x.trash); return r.end(JSON.stringify(x ? x.grid : [])); }
+    if (q.url.startsWith('/cell/')) { const [, , row, col, v] = q.url.split('/'); [...items.values()].find(x => x.name === 'ATLAS 46 report log').grid[+row][+col] = decodeURIComponent(v); return r.end(); }
+    if (q.url.startsWith('/skip/')) { skip = +q.url.slice(6); return r.end(); }
+    if (q.url.startsWith('/prop/')) { const [, , k, v] = q.url.split('/'); props.set(k, v); return r.end(); }
+    if (q.url.startsWith('/role/')) { contributor = q.url.endsWith('contributor'); return r.end(); }
+    if (q.url === '/sweep') { try { props.delete('SWEPT'); vm.runInContext('sweep()', ctx); return r.end('ok'); } catch (e) { return r.end('ERR ' + e.stack); } }
+    if (q.url === '/check') { const said = []; ctx.console.log = t => said.push(t); vm.runInContext('check()', ctx); ctx.console.log = () => {}; return r.end(JSON.stringify(said)); }
     if (q.url === '/block') { for (const k of props.keys()) if (k.startsWith('tablet')) props.delete(k); return r.end(); }
     if (q.method === 'OPTIONS') { r.writeHead(405); return r.end(); } // Google does not answer these
     posts++;
