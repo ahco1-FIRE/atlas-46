@@ -42,6 +42,7 @@ http.createServer((q, r) => {
     if (q.url.startsWith('/mode/')) { mode = q.url.slice(6); return r.end(); }
     if (q.url === '/people') { people = JSON.parse(b); if (![...items.values()].some(x => x.name === 'ATLAS 46 active members')) new Item('ATLAS 46 active members', root, Buffer.from('x')).sheet = true; return r.end(); }
     if (q.url === '/log') { const x = [...items.values()].find(x => x.name === 'ATLAS 46 report log' && !x.trash); return r.end(JSON.stringify(x ? x.grid : [])); }
+    if (q.url.startsWith('/oldname/')) { const n = decodeURIComponent(q.url.slice(9)); [...items.values()].filter(x => x.name === 'Field notes.pdf' && x.parent.name === n).forEach(x => { x.name = 'Report.pdf'; }); return r.end(); }
     if (q.url === '/oldlog') { const x = [...items.values()].find(x => x.name === 'ATLAS 46 report log' && !x.trash); x.grid.length = 0; x.grid.push(...JSON.parse(b)); title.set(x.id, 'Sheet1'); props.set('LOG_LOOK', ''); return r.end(); }
     if (q.url.startsWith('/cell/')) { const [, , row, col, v] = q.url.split('/'); [...items.values()].find(x => x.name === 'ATLAS 46 report log').grid[+row][+col] = decodeURIComponent(v); return r.end(); }
     if (q.url.startsWith('/skip/')) { skip = +q.url.slice(6); return r.end(); }
