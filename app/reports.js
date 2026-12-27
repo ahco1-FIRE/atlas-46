@@ -354,7 +354,7 @@ async function route() {
     const old = report.answers || {}; if (old.address && !report.address) report.address = old.address; if (old.party && !report.poc) report.poc = old.party;
     if (typeof old.aiddept === 'string') { old.aidother = old.aiddept; delete old.aiddept; }
     const cars = Object.keys(old).filter(k => /^vehicle\d$/.test(k)).sort(); if (cars.length) { old.vehicles = [...(old.vehicles || []), ...cars.map(k => ({ notes: old[k] }))]; cars.forEach(k => delete old[k]); }
-    for (const k of FIELDS) $(k).value = report[k] || '';
+    for (const k of FIELDS) $(k).value = report[k] || ''; showPlan();
     roster = await ATLAS.roster(); $('bylist').hidden = true; sendTo = new Map(); sendAll = wholeRoster = false; $('to').value = '';
     opened = finding = ''; everyone = false; extraType = false; typeCat = actCat = placeCat = ''; members = roster.map(whoIs).sort(byLine); past = (await db('reports', 'readonly', s => s.getAll())).sort((a, b) => b.started - a.started); before = past.flatMap(q => (q.crew || []).map(c => c.who).reverse()); lastCall = past.find(q => q.id !== report.id && (q.crew || []).length); seeAll.clear(); step = STEPS[0][0]; drawPrivate(); drawMail(); drawTypes(); drawAsks(); await drawItems(); }
   else finishAll();
@@ -787,16 +787,21 @@ $('mailform').onsubmit = async e => {
 
 /* Home, from anywhere. The page is about to close, so everything typed is saved and the finished report joins the upload line first. */
 let going = false;
-for (const h of document.querySelectorAll('.home')) h.onclick = async e => {
+/* Preplans opens on this address, already set to the kind of call that was picked. */
+const callKind = r => { const t = (r.types || []).map(p => p.join(' ')).join(' '); return /Alarm/i.test(t) && !/\bCO\b|Carbon/i.test(t) ? 'alarm' : /Collision|Vehicle Fire|Extrication/i.test(t) ? 'crash' : /Gas|Carbon|\bCO\b|Hazardous Mat|Fuel|Spill|Odor/i.test(t) ? 'gas' : /Vegetation|Grass|Wildland|Outside Fire|Brush/i.test(t) ? 'brush' : /Fire|Smoke|Cooking|Chimney/i.test(t) ? 'fire' : 'all'; };
+const showPlan = () => { $('preplan').hidden = $('address').value.trim().length < 4; };
+$('address').addEventListener('input', showPlan);
+for (const h of [...document.querySelectorAll('.home'), $('preplan')]) h.onclick = async e => {
+  const to = h.id === 'preplan' ? 'plans.html#' + new URLSearchParams({ q: $('address').value.split(',')[0].trim(), call: report ? callKind(report) : 'all', back: location.hash }) : './';
   e.preventDefault(); if (going) return; going = true; const slow = setTimeout(() => { h.lastChild.textContent = 'Saving'; }, 300);
   try {
     await saveOpenNote(); await saveAnswers(); await savePhotoText(); stopSearches(); clearTimeout(timer);
     if (report && !hasAny(report) && !report.sent) await db('reports', 'readwrite', s => s.delete(report.id));
     await Promise.race([finishAll(), new Promise(ok => setTimeout(ok, 15000))]);
   } catch { /* what was saved stays saved, and the home screen finishes the rest */ }
-  clearTimeout(slow); location.href = './';
+  clearTimeout(slow); location.href = to;
 };
-addEventListener('pageshow', () => { going = false; for (const h of document.querySelectorAll('.home')) h.lastChild.textContent = 'Home'; });
+addEventListener('pageshow', () => { going = false; for (const h of document.querySelectorAll('.home')) h.lastChild.textContent = 'Home'; $('preplan').textContent = 'What do we know about this address?'; });
 addEventListener('hashchange', route);
 document.addEventListener('visibilitychange', async () => { if (document.hidden) { clearTimeout(typing); if (report && !$('noteform').hidden) await writeNote(false); await savePhotoText(); await saveAnswers(); finishAll(); } });
 catchUp().catch(() => {}).then(route).then(tidy).then(state);

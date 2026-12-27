@@ -1,14 +1,14 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.9.0';
+const VERSION = '1.10.0';
 const FILES = [
  [
   "app.css",
-  "sha256-FZnHAGDQEhCX7Qh5dLIRzl0A9Fq4USvuimWsLJvjWlk="
+  "sha256-jtZ0AC1jFw/uK9JEjWso2OZLTWXyNY+iRm2+QwWmFOc="
  ],
  [
   "app.js",
-  "sha256-D/zXADf25nQkA1z6wRrE+p7I8ufb22R8j0pJtXNwHHE="
+  "sha256-q9b8QyBGXJK7/EJfDoxVKskMlS3fbYxQFmpBSkfpA2k="
  ],
  [
   "fonts/barlow-condensed-latin-600-normal.woff2",
@@ -44,7 +44,7 @@ const FILES = [
  ],
  [
   "./",
-  "sha256-4yzQRZcnlFuoFedY5yY0ckHxi75BLEAnqNt40FgenJY="
+  "sha256-nmypgPaRUIthmLo/JFSfr/b6vInAmWisP3LJ1bfn/Mo="
  ],
  [
   "jspdf.js",
@@ -59,20 +59,40 @@ const FILES = [
   "sha256-hN7bNbHqO9H62vUUeWdX0td7WkG+LViK1us7JixwqTY="
  ],
  [
+  "plans-core.js",
+  "sha256-cHv1DpeLbtPdtWYZ8yhkyZc5rsc73qTWiK6vaIaCnCM="
+ ],
+ [
+  "plans-map.js",
+  "sha256-GdiN1VhyxqmdeLPSKP1RThkqllnEgqEauOskBjGhf+I="
+ ],
+ [
+  "plans.css",
+  "sha256-ERA59CMW8qTC5tum+N2M30Wf6FTAOcIpzgQpyjnosI4="
+ ],
+ [
+  "plans.html",
+  "sha256-vVjUlMXx5f3xPLRWhNdN0+TI1RpLCoWdtrzwBZW5plM="
+ ],
+ [
+  "plans.js",
+  "sha256-FAMPBiSb4uT5ghhTFP/Iz0Y3DwCl510lGbg2qWlgv/Q="
+ ],
+ [
   "questions.js",
   "sha256-6joFOyPBaLSYdPX9JM3qYz700nL3A1Q4sFpUX4+PjMI="
  ],
  [
   "reports.html",
-  "sha256-xu48XMswlViFwBo43/mORRGLB9Sa8Mb1Rp60FEU4Q5M="
+  "sha256-y98PBFx/43UZAsRAYf/zZ0v2IZsdDRSUTceAuu8A7Oc="
  ],
  [
   "reports.js",
-  "sha256-lMc5rLQbBshirerDTKgA1AVgUANmKC1uyRJWRqyK+M4="
+  "sha256-u/rMSIEeCM8sZVI6GiwsZClb6qaz5BbK+IbsZR4Ib+k="
  ],
  [
   "sync.js",
-  "sha256-u0P4DPujM3z88p4NTtpT4v6RvNb5Zqs7fG66OeMwUJA="
+  "sha256-/FoUfnR6sIpDoeG61oUWbgIRY17UTrw5onp0w7cY8Jw="
  ],
  [
   "uploads.html",
@@ -84,7 +104,7 @@ const FILES = [
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.9.0-02800047';
+const CACHE = PREFIX + '1.10.0-dd4aa5b0';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away
@@ -327,7 +347,7 @@ self.ATLAS = (() => {
           let why, more;
           /* Go round again for anything saved while the last batch was going out. */
           do { const before = (await status()).list.map(x => x.rev); why = await sendAll(); more = (await status()).list.some(x => !before.includes(x.rev)); } while (!why && more);
-          if (!why) { await getRoster(); await sendProfile(); }
+          if (!why) { await getRoster(); await sendProfile(); getPlans().catch(() => {}); }
           return why;
         } finally { sending = false; tell(); }
       });
@@ -350,6 +370,40 @@ self.ATLAS = (() => {
     tell();
   }
   const roster = async () => (await getConfig('roster')) || [];
+
+  /* ---- the preplan directory: maps, hydrants, Knox boxes, box cards. It comes only from the locked company Drive, only to a linked tablet, and is kept here for use with no internet.
+     One file at a time, each checked against its fingerprint, so a dropped signal costs one file at most. A tablet that was turned off loses all of it the next time it asks. ---- */
+  let planStore;
+  const planDb = () => planStore ||= new Promise((ok, no) => { const r = indexedDB.open('atlas46-plans', 1); r.onupgradeneeded = () => r.result.createObjectStore('files', { keyPath: 'name' }); r.onsuccess = () => { r.result.onclose = () => { planStore = null; }; ok(r.result); }; r.onerror = () => { planStore = null; no(r.error); }; });
+  const planTx = async (mode, work) => { const db = await planDb(); return new Promise((ok, no) => { const t = db.transaction('files', mode), out = work(t.objectStore('files')); t.oncomplete = () => ok(out && out.result); t.onerror = t.onabort = () => no(t.error || new Error('Storage failed')); }); };
+  const planFile = async name => { const r = await planTx('readonly', f => f.get(name)); return r ? r.bytes : null; };
+  let planBusy = false;
+  async function getPlans(now) {
+    const link = await getConfig('link'), tried = await getConfig('plansTried');
+    if (!link || !self.document || (!now && tried && tried.key === link.key && tried.done && Math.abs(Date.now() - tried.time) < 36e5)) return;
+    return navigator.locks.request('atlas46-plans', { ifAvailable: true }, async lock => {
+      if (!lock) return 'busy';
+      planBusy = true; let problem = null, done = false; tell();
+      try {
+        const list = (await call({ do: 'plans', key: link.key })).files, have = new Set(await planTx('readonly', f => f.getAllKeys())), old = (await getConfig('plans')) || { files: [] };
+        const same = new Map(old.files.map(f => [f.name, f.sha])), want = list.filter(f => !have.has(f.name) || same.get(f.name) !== f.sha), got = new Map(list.filter(f => !want.includes(f)).map(f => [f.name, f]));
+        /* The list on the tablet only ever names files that are really here. New files are added before old ones go. */
+        const note = () => setConfig('plans', { files: [...got.values()], need: list.length, time: Date.now() });
+        for (const f of want) {
+          const a = await call({ do: 'plan', key: link.key, name: f.name }), bytes = Uint8Array.from(atob(a.data), c => c.charCodeAt(0)).buffer;
+          if (await sha(bytes) !== f.sha) throw Object.assign(new Error('A preplan file was damaged on the way. Trying again.'), { why: 'server' });
+          await planTx('readwrite', s => { s.put({ name: f.name, bytes }); }); got.set(f.name, f); await note(); tell();
+        }
+        const keep = new Set(list.map(f => f.name)); await planTx('readwrite', s => { have.forEach(n => { if (!keep.has(n)) s.delete(n); }); });
+        await note(); done = true;
+      } catch (err) {
+        problem = { why: err.why || 'server', message: err.message };
+        if (err.why === 'key') { await planTx('readwrite', s => { s.clear(); }); await setConfig('plans', null); done = true; }
+      } finally { planBusy = false; }
+      await setConfig('plansTried', { key: link.key, time: Date.now(), done, problem }); tell(); return problem && problem.why;
+    });
+  }
+  async function planStatus() { const [p, t, link] = await Promise.all([getConfig('plans'), getConfig('plansTried'), getConfig('link')]); return { have: p ? p.files.length : 0, need: p ? p.need : 0, time: p && p.time, stamp: p ? p.files.filter(f => /json$/.test(f.name)).map(f => f.sha).join() : '', busy: planBusy, problem: t && t.problem, linked: !!link }; }
 
   /* ---- this tablet's profile. Built by itself the first time ATLAS opens and kept for good, so every report can say which tablet it came from.
      The ID never changes and is what tells two tablets with the same name apart. No I, L, O, 0 or 1, so it can be read out loud. ---- */
@@ -393,6 +447,6 @@ self.ATLAS = (() => {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) go(); });
     setInterval(async () => { if ((await status()).waiting) go(); }, 30000);
   }
-  return { save, queue, upload, setup, status, start, roster, profile, forget, rename, receipts };
+  return { save, queue, upload, setup, status, start, roster, profile, forget, rename, receipts, plans: { file: planFile, status: planStatus, refresh: () => getPlans(true) } };
 })();
 

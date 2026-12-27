@@ -104,3 +104,4 @@ textarea{resize:vertical}
 #drivebox{display:grid;gap:1rem}#toast{position:fixed;left:50%;bottom:max(1.25rem,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:5;width:min(92vw,40rem);background:var(--go);color:#0b0f12;font-weight:600;font-size:1.3rem;padding:1rem 1.25rem;text-align:center}
 @media (max-height:480px){#top{position:static}#tabs{position:sticky;top:0;z-index:2}}
 #namer{display:grid;gap:1rem}#namer .chips{margin:0}#namer h3+p{margin-top:-.4rem}#namebuild{display:grid;gap:.8rem}#namebuild p{color:var(--soft);font-weight:600}
+.apps{display:grid;grid-template-columns:1fr 1fr;gap:1rem}.apps .main{padding-inline:.4rem}@media(max-width:480px){.apps{gap:.6rem}.apps .main{font-size:1.55rem}}

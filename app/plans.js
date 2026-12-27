@@ -1,0 +1,190 @@
+/* ATLAS Preplans: type an address, get everything the company knows about it. Works with no internet once the directory is on the tablet. */
+'use strict';
+const $ = id => document.getElementById(id), el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const memory = { get: k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* only a convenience */ } } };
+/* How each kind looks, which button shows it, and which part of the card it belongs in. */
+const Y = '#ffd23e', O = '#ff9a2e', R = '#ff4b4b', B = '#409cff', G = '#35c45f', W = '#f4f7f8', V = '#c79bff';
+const KIND = {
+  'Knox Box': ['access', 'K', 'square', Y, 'in'], 'Fire Alarm Control Panel': ['access', 'FA', 'square', R, 'in'], 'Locked Access Point': ['access', 'L', 'square', Y, 'in'], 'AED Location': ['access', 'AED', 'square', G, 'in'],
+  'FDC': ['access', 'FDC', 'square', R, 'water'], 'Standpipe Connection': ['access', 'SP', 'square', R, 'water'], 'Sprinkler Valve Room': ['access', 'SV', 'square', R, 'water'], 'Gas Shutoff Valve': ['access', 'GAS', 'square', Y, 'in'],
+  'Floor and Roof Truss Construction': ['hazard', 'FR', 'triangle', O, 'warn'], 'Roof Truss Construction': ['hazard', 'R', 'triangle', O, 'warn'], 'General Warning': ['hazard', '!', 'triangle', O, 'warn'], 'Danger': ['hazard', '!', 'triangle', R, 'warn'], 'Hazard': ['hazard', '!', 'triangle', R, 'warn'], 'Do Not Enter': ['hazard', 'X', 'triangle', R, 'warn'], 'Enter With Caution': ['hazard', '!', 'triangle', O, 'warn'], 'Road/Bridge Weight Restriction': ['hazard', 'WT', 'triangle', O, 'warn'], 'Bridge Height Restriction': ['hazard', 'HT', 'triangle', O, 'warn'], 'Road/Bridge Closure': ['hazard', 'X', 'triangle', R, 'warn'], 'Tower Site': ['hazard', 'T', 'triangle', Y, 'other'], 'Railroad Crossing': ['hazard', 'RR', 'triangle', Y, 'other'],
+  'Solar Panel': ['solar', 'S', 'circle', V, 'warn'], 'Non-Hydrant Water Source': ['water', 'W', 'circle', B, 'water'], 'Foam monitor or connection': ['access', 'FM', 'square', R, 'water'], 'Fill site': ['water', 'F', 'circle', B, 'water'], 'Possible draft spot': ['water', '?', 'circle', '#8fd0ff', 'draft'], 'Airport or heliport': ['landing', 'H', 'circle', G, 'other'], 'Boat Launch Point': ['water', 'BL', 'circle', B, 'other'],
+  'Helicopter Landing Zone': ['landing', 'H', 'square', G, 'other'], 'Highway Turnaround Point': ['landing', 'U', 'square', G, 'other'],
+  'Pre-Plans': ['plans', 'P', 'square', W, 'other'], 'School': ['plans', 'SC', 'square', W, 'other'], 'Hospital/Medical Facility': ['plans', 'HO', 'square', W, 'other'], 'Fire Station': ['plans', 'FS', 'square', W, 'other'],
+  'Underground fuel tanks': ['tanks', 'UT', 'square', O, 'tank'], 'Weight or height limit': ['hazard', 'WT', 'triangle', O, 'warn'], 'Railroad crossing ID': ['hazard', 'RR', 'triangle', Y, 'other'], 'School or day care': ['plans', 'SC', 'square', W, 'life'], 'Nursing home': ['plans', 'NH', 'square', W, 'life'],
+  'Building/House Number': ['numbers', '#', 'circle', '#9fb0ba', 'other'], 'Mile/Road': ['numbers', 'M', 'circle', '#9fb0ba', 'other'] };
+const FLOW = { blue: B, green: G, orange: O, red: R, none: W, dead: '#8a8f93' };
+/* The ones along the bottom of the map, one tap each. Everything else is under More. */
+const QUICK = ['hydrants', 'water', 'landing', 'access', 'hazard'], SHORT = { access: 'Knox, FDC', hazard: 'Hazards' };
+const LAYERS = [['hydrants', 'Hydrants', 'H', 'circle', B], ['access', 'Knox, FDC, alarm', 'K', 'square', Y], ['hazard', 'Hazards, truss', '!', 'triangle', O], ['solar', 'Solar panels', 'S', 'circle', V], ['water', 'Fill sites', 'W', 'circle', B], ['plans', 'Preplans, schools', 'P', 'square', W], ['tanks', 'Underground tanks', 'UT', 'square', O], ['lines', 'High voltage, flood', '~', 'circle', '#d24bff'], ['landing', 'Landing zones', 'H', 'square', G], ['boxes', 'Box areas', '46', 'square', R], ['numbers', 'House and road notes', '#', 'circle', '#9fb0ba']];
+const kindOf = m => KIND[m.kind] || ['hazard', '!', 'triangle', O, 'other'];
+let book = null, map = null, stamp = '', on = new Set((memory.get('atlas46-layers') || 'hydrants access hazard water plans').split(' '));
+
+/* ---- opening the directory ---- */
+const json = b => JSON.parse(new TextDecoder().decode(b));
+async function load() {
+  const s = await ATLAS.plans.status();
+  if (book) { if (s.stamp !== stamp && !s.busy) { stamp = s.stamp; say('Preplans were updated. They show the next time you open this screen.'); } return; }
+  const [a, b] = await Promise.all([ATLAS.plans.file('index.json'), ATLAS.plans.file('map.json')]);
+  if (book) return;
+  if (!a || !b) {
+    $('stage').hidden = $('ask').hidden = true; $('empty').hidden = false; $('link').hidden = s.linked; $('fetch').hidden = !s.linked || s.busy;
+    $('why').textContent = !s.linked ? 'This tablet is not linked to the company Drive yet, so it has no preplans.' : 'The preplans are not on this tablet yet. They come from the company Drive the first time it is on Wi-Fi, and then work with no signal.';
+    $('howfar').textContent = s.busy ? `Loading: ${s.have} of ${s.need || 'all'} files` : s.problem ? s.problem.message : s.linked && s.need === 0 && s.time ? 'There are no preplans in the company Drive yet.' : ''; return;
+  }
+  stamp = s.stamp; book = PLANS.open(json(a)); $('empty').hidden = true; $('stage').hidden = $('ask').hidden = false;
+  const drawing = json(b); book.streets(drawing); map = PlanMap($('map'), book, drawing, { group: m => m.kind ? kindOf(m)[0] : 'hydrants', symbol: m => { if (!m.kind) { const f = PLANS.flow(m); return { shape: 'circle', fill: m.src ? '#d9c7a0' : FLOW[f], text: 'H', cross: f === 'dead' }; } const k = kindOf(m); return { text: k[1], shape: k[2], fill: k[3] }; }, tap });
+  { const h = book.D.hydrants.filter(q => !q.src), all = h.length ? h : book.D.hydrants; if (all.length) map.start(Math.min(...all.map(q => q.x)), Math.min(...all.map(q => q.y)), Math.max(...all.map(q => q.x)), Math.max(...all.map(q => q.y))); } /* open on the district, not on all five miles around it */
+  map.sun(memory.get('atlas46-sun') === '1'); $('sun').setAttribute('aria-pressed', memory.get('atlas46-sun') === '1'); map.fit(); $('map').dataset.low = $('quick').offsetHeight; map.layers(on);
+  document.fonts.ready.then(() => map.draw());
+  /* Field Notes can hand over the address and the type of call. */
+  const want = new URLSearchParams(location.hash.slice(1)); if (CALLS[want.get('call')]) call = want.get('call'); if (want.has('back')) { $('backnotes').href = 'reports.html' + (/^#[\w=&-]*$/.test(want.get('back')) ? want.get('back') : ''); $('backnotes').hidden = false; } if (want.get('q')) { $('q').value = want.get('q'); look(); if (results.length && results[0].place >= 0 && results[0].rank < 100) pick(results[0]); } self.planMap = map; self.planBook = book;
+}
+let noteTimer; function say(t) { $('note').textContent = t; $('note').hidden = false; clearTimeout(noteTimer); noteTimer = setTimeout(() => { $('note').hidden = true; }, 5000); }
+
+/* ---- search ---- */
+let results = [];
+function look() {
+  const t = $('q').value; $('clear').hidden = !t; $('found').scrollTop = 0; if (!book) return;
+  if (t.trim().length < 2) { $('found').hidden = true; return; }
+  results = book.search(t); $('found').hidden = false;
+  $('found').replaceChildren(...results.map((r, k) => {
+    const li = el('li'), b = el('button'), place = r.place >= 0 ? `${book.address(r.place)}, ${book.townOf(r.place)}` : '';
+    b.append(el('span', '', r.title || place.split(', ')[0]));
+    const small = r.street != null ? `${r.towns.slice(0, 3).join(', ')}. ${r.count} address${r.count > 1 ? 'es' : ''}. Type the house number first.` : r.zone ? 'Box area' : r.hydrant ? `Hydrant, ${r.hydrant.addr || ''}` : r.title && place ? place : r.item ? `${r.item.kind}${r.item.a ? ', ' + r.item.a.split(',').slice(0, 2).join(',') : ''}` : book.townOf(r.place);
+    b.append(el('small', '', small)); if (r.place >= 0 && book.known(r.place)) b.append(el('small', 'hot', 'Company information on file'));
+    b.onclick = () => pick(r); li.append(b); return li;
+  }), ...(results.length ? [] : [el('p', '', 'Nothing found. Check the spelling, or leave off Road or Street. You can also find it on the map.')]));
+}
+function pick(r) {
+  $('q').blur(); $('found').hidden = true; const D = book.D;
+  if (r.place >= 0) return openPlace(r.place, 1.4);
+  if (r.item) return r.item.p >= 0 ? openPlace(r.item.p, 1.4) : openSpot(r.item.x, r.item.y, r.item, 1.4);
+  if (r.hydrant) return openSpot(r.hydrant.x, r.hydrant.y, r.hydrant, 1.4);
+  if (r.zone) { on.add('boxes'); layers(); const n = r.zone.p.length / 2, x = r.zone.p.filter((_, k) => !(k % 2)).reduce((a, b) => a + b) / n, y = r.zone.p.filter((_, k) => k % 2).reduce((a, b) => a + b) / n; map.go(x, y, .15); return card(zoneCard(r.zone)); }
+  const rows = book.rows[r.street], P = D.places, mid = rows[rows.length >> 1]; closeCard(); map.pin(null); map.go(P.x[mid], P.y[mid], .5); say(`${D.streets[r.street]}. Tap a house, or type its number.`);
+}
+
+/* ---- the card ---- */
+function aim(x, y, m) { map.pin({ x, y }); const s = map.state(), tall = innerHeight > innerWidth; map.go(x, y, m ? Math.max(m, .8) : 0); const z = map.state().m * PLANS.YARD; tall ? map.go(x, y - s.h * .3 / z, 0) : map.go(x - Math.min(544, s.w * .58) / 2 / (book.squeeze * z), y, 0); }
+function openPlace(j, m) { const a = book.about(j); card(placeCard(a)); aim(a.x, a.y, m); }
+function openSpot(x, y, thing, m) { const a = book.about(-1, x, y); card(placeCard(a, thing)); aim(x, y, m); }
+function tap(x, y, hits, m) {
+  if (hits.length) { const h = hits[0]; return h.kind && h.p >= 0 ? openPlace(h.p) : openSpot(h.x, h.y, h); }
+  const j = m > .25 ? book.closest(x, y, Math.min(60, 40 / m)) : -1; if (j >= 0) return openPlace(j); if (m > .25) { closeCard(); map.pin(null); } else map.zoom(2.2, ...map.spot(x, y));
+}
+function card(parts) { $('layerbox').hidden = true; $('card').replaceChildren(...parts); $('card').hidden = false; $('card').scrollTop = 0; document.body.classList.add('carded'); }
+function closeCard() { $('card').hidden = true; document.body.classList.remove('carded'); }
+function head(title, sub) { const t = el('div'), b = el('button', 'back', 'Map'), d = el('div'); t.id = 'cardtop'; b.onclick = () => { closeCard(); if (map) map.draw(); }; b.id = 'cardclose'; d.append(el('h2', '', title), el('p', '', sub)); t.append(d, b); return t; }
+function part(title, ...kids) { const s = el('section', 'part'); s.append(el('h3', '', title), ...kids.flat().filter(Boolean)); return s; }
+function fact(b, span, small, cls = '') { const d = el('div', 'fact ' + cls); d.append(el('b', '', b)); if (span) d.append(el('span', '', span)); if (small) d.append(el('small', '', small)); return d; }
+const words = m => [m.t && m.t !== m.kind ? m.t : '', m.n].filter(Boolean).join('. ');
+/* The same warning on thirty solar pins is one warning. */
+function bundle(list) { const by = new Map(); for (const m of list) { const w = words(m) + (m.kind !== 'Solar Panel' || m.lost ? m.away || '' : ''); if (!by.has(m.kind)) by.set(m.kind, new Map()); const g = by.get(m.kind); g.set(w, (g.get(w) || 0) + 1); } return [...by].map(([k, g]) => [k, [...g].filter(([w]) => w).map(([w, n]) => w + (n > 1 ? ` (${n} pins)` : '')).slice(0, 6)]); }
+const off = r => `${r.feet.toLocaleString()} ft ${r.way}`;
+function hydrant(h, r) { const f = PLANS.flow(h); return fact(`${h.pvt ? 'PRIVATE. ' : ''}${/\d/.test(h.flow || '') ? h.flow : 'Flow not known'}${r ? ', ' + off(r) : ''}${h.ok ? '' : ' - ' + h.s.toUpperCase()}`, [h.t, (h.addr || '').split(',')[0]].filter(Boolean).join(', '), [h.outlets && `${h.outlets} outlets`, h.size, h.thread && `Thread: ${h.thread}`, h.turn && !/not selected/i.test(h.turn) && `Opens ${h.turn.toLowerCase()}`, h.main && `Main: ${h.main.replace(/_/g, ' ')}`, h.cross && `Near ${h.cross}`, h.notes, from(h)].filter(Boolean).join('. '), h.src ? 'none' : f); }
+function docButtons(list) {
+  const g = el('div', 'docs'), seen = new Set();
+  for (const [label, n] of list) { const d = book.D.docs[n]; if (!d || seen.has(label + n)) continue; seen.add(label + n); const b = el('button', '', label); b.onclick = () => openDoc(d, label, b); g.append(b); } return g.children.length ? g : null;
+}
+const iar = () => el('p', 'src', `From IamResponding, copied ${nice(book.D.iar)}. Check it on scene.`), nice = d => { if (!d) return 'date not known'; const [y, m, k] = d.split('-').map(Number); return new Date(y, m - 1, k || 1).toLocaleDateString('en-US', k ? { month: 'long', day: 'numeric', year: 'numeric' } : { month: 'long', year: 'numeric' }); };
+/* What each kind of call needs, most urgent first. Whatever is left out is one tap away under Everything. */
+const CALLS = {
+  all: ['Everything', 'warn this papers in water open plan life tanks building road landing other near miss'],
+  fire: ['Fire', 'warn this papers in water open plan life building tanks miss'],
+  alarm: ['Alarm', 'in warn this plan papers life hydrant building miss'],
+  crash: ['Crash', 'warn this road landing papers hydrant tanks near'],
+  gas: ['Gas, haz-mat', 'warn this tanks papers plan life in road hydrant building miss'],
+  brush: ['Brush fire', 'warn this open water landing road papers']
+};
+let call = 'all', shown = null;
+function chooser() { const g = el('div', 'chips calls'); for (const k in CALLS) { const b = el('button', '', CALLS[k][0]); b.type = 'button'; b.dataset.call = k; b.setAttribute('aria-pressed', call === k); b.onclick = () => { call = k; card(placeCard(...shown)); }; g.append(b); } return g; }
+/* Every fact from a public list says which list and how old. */
+const from = m => m.src ? `${m.src}. Not checked by an officer.` : '';
+const item = (m, r, cls) => fact(r ? `${m.kind}, ${off(r)}` : m.kind === 'Building/House Number' ? 'Name or note' : m.kind, words(m) + (r ? '' : m.away || ''), from(m), cls);
+const onlyIar = list => list.some(m => !m.src) ? iar() : null;
+const gps = (x, y) => { const la = book.D.from[1] + y / 1e5, lo = -(book.D.from[0] + x / 1e5), dm = v => `${Math.floor(v)}\u00b0${((v % 1) * 60).toFixed(2)}'`; return `${la.toFixed(5)}, -${lo.toFixed(5)}\nHelicopter: N${dm(la)} W${dm(lo)}`; };
+const between = c => { if (!c || !c.corners.length) return ''; const s = k => `${k.name} (${off(k)})`; return c.corners.length > 1 ? `Between ${s(c.corners[0])} and ${s(c.corners[1])}` : `Near ${s(c.corners[0])}`; };
+function placeCard(a, thing) {
+  shown = [a, thing]; const me = thing && thing.me ? thing : null; if (me) thing = null;
+  const all = a.here.filter(m => !m.same); if (thing && thing.kind && !all.includes(thing)) all.unshift(thing);
+  /* Say so when a pin sits well away from the address it is filed under. */
+  a.here.forEach(m => { const d = book.meters(a.x, a.y, m.x, m.y); m.lost = d > 300; m.away = d > 90 ? ` [pin is ${(Math.round(d * PLANS.FEET / 50) * 50).toLocaleString()} ft ${book.compass(a.x, a.y, m.x, m.y)} of the address]` : ''; });
+  const beside = a.beside.filter(r => !all.includes(r.item)), is = p => all.filter(m => kindOf(m)[4] === p), part_ = {}, f = a.facts, D = book.D;
+  const cross = book.cross(a.x, a.y, a.j >= 0 ? D.streets[D.places.s[a.j]] : '', a.j >= 0 ? 400 : 150);
+  const title = me ? 'My location' : a.title || (thing ? thing.kind ? words(thing).split('. ')[0] || thing.kind : 'Hydrant ' + thing.t : 'This spot'), box = a.zones.map(z => z.n).join(', ');
+  const top = head(title, [a.landmark, a.town || (me && me.town) || (thing && (thing.a || thing.addr) || '').split(',').slice(0, 2).join(','), a.units ? `${a.units} units` : '', box].filter(Boolean).join(' · '));
+
+  if (me || cross) { const s = el('section', 'part'); if (me) { s.append(fact(cross ? `On or near ${cross.road}` : 'No named road close by', between(cross), `Position good to about ${Math.round(me.far * PLANS.FEET)} ft`, 'blue'), fact('Give this to dispatch or a helicopter', gps(a.x, a.y))); if (me.close >= 0) { const g = el('div', 'rows'), b = el('button', '', `Closest address: ${book.address(me.close)}, ${me.closeBy}. Tap to open it`); b.id = 'closest'; b.onclick = () => openPlace(me.close, 1.4); g.append(b); s.append(g); } } else if (between(cross)) s.append(el('p', 'cross', between(cross))); if (s.children.length) part_.cross = s; }
+  const warn = [...a.plans.flatMap(p => p.alert.map(t => [`${p.name} (${p.date})`, t])), ...bundle(is('warn')).map(([k, t]) => [k, t.join('\n')])];
+  if (a.power) warn.push(['High-voltage line', `About ${off(a.power)}. ${a.power.h.volts ? a.power.h.volts + ',000 volts' : 'Voltage not known'}. National map, not exact.`]);
+  if (a.flood) warn.push(['Flood zone', `FEMA zone ${a.flood}`]);
+  if (warn.length) { const s = el('section', 'part'); warn.forEach(([k, t]) => { const w = el('div', 'warn'); w.append(el('b', '', k)); if (t) w.append(t); s.append(w); }); part_.warn = s; }
+  if (thing && !thing.kind) part_.this = part('This hydrant', hydrant(thing), iar());
+  /* Box cards: the fire card for a fire, the rescue card for a crash. */
+  const side = call === 'crash' ? /fire/i : ['fire', 'alarm'].includes(call) ? /rescue/i : null;
+  const papers = docButtons([...a.plans.flatMap(p => p.d.map(([l, n]) => [`${p.name}: ${l}`, n])), ...all.flatMap(m => m.d.map(([l, n]) => [l, n])), ...a.zones.flatMap(z => z.d.filter(([l]) => !side || !side.test(l)).map(([l, n]) => [l.includes(z.n.replace(/\D/g, '')) ? l : `${z.n} ${l}`, n]))]); if (papers) part_.papers = part('Plans and box cards', papers);
+  const way = is('in'); if (way.length) part_.in = part('Getting in', way.map(m => item(m)), onlyIar(way));
+  /* Water */
+  const wet = is('water'), hs = a.hydrants.filter(r => r.h !== thing), feed = () => wet.map(m => item(m, null, /Water Source|Fill site/.test(m.kind) ? 'blue' : 'red')), plugs = [...feed(), ...hs.map(r => hydrant(r.h, r)), ...a.dead.filter(r => r.h !== thing).map(r => hydrant(r.h, r))];
+  const note = 'Distances are straight lines, not hose lays.';
+  if (D.hydrants.length) { if (!a.hydrants.length) plugs.unshift(fact('No hydrant on the map within 1 mile')); part_.water = part('Water', plugs, el('p', 'src', note), iar()); if (hs.length || wet.length) part_.hydrant = part('Closest hydrant', feed(), hs.slice(0, 1).map(r => hydrant(r.h, r)), el('p', 'src', note), iar()); }
+  const open = [], w = a.water.find(r => !wet.includes(r.h)); if (w && (call === 'brush' || !hs.length || hs[0].feet > 1000)) open.push(item(w.h, w, 'blue')); if (a.pond && (call === 'brush' || !hs.length || hs[0].feet > 1000)) open.push(fact(`${a.pond.h.t || 'Pond or lake'}, ${off(a.pond)}`, `${a.pond.h.acres >= 10 ? Math.round(a.pond.h.acres).toLocaleString() : a.pond.h.acres.toFixed(1)} acres`, 'State water map, 2020. Nobody has checked depth or whether an engine can reach it.', 'blue')); if (call === 'brush' || !hs.length || hs[0].feet > 1000) a.draft.forEach(r => open.push(item(r.h, r, 'blue'))); if (open.length) part_.open = part('Water without a hydrant', open);
+  /* The company's own older preplans */
+  if (a.plans.length) { const s = el('div', 'part'); for (const p of a.plans) { const dl = el('dl', 'facts'); p.f.forEach(([k, v]) => dl.append(el('dt', '', k), el('dd', '', v))); s.append(part(p.name, el('p', 'src old', `Company preplan, ${p.date}. OUT OF DATE: walk it again.`), dl)); } part_.plan = s; }
+  const life = [...is('life').map(m => item(m)), ...(['gas', 'all'].includes(call) ? a.people.map(r => item(r.h, r)) : [])]; if (life.length) part_.life = part('People who may need help', life);
+  const tank = [...is('tank').map(m => item(m, null, 'orange')), ...a.tanks.map(r => item(r.h, r, 'orange'))]; if (tank.length) part_.tanks = part('Fuel in the ground', tank);
+  if (f && (f.stories || f.use || f.year || f.code) || a.area) { const dl = el('dl', 'facts'), row = (k, v) => v && dl.append(el('dt', '', k), el('dd', '', v)), g = f || {}; row('Use', [g.use, g.exact && g.exact[0] + g.exact.slice(1).toLowerCase()].filter(Boolean).join(': ')); row('Stories', g.stories); row('Walls', g.wall); row('Built', g.year || ''); if (!g.wall) row('Tax code', g.code); row('Roof outline', a.area ? `About ${(Math.round(a.area / 50) * 50).toLocaleString()} sq ft` : '');
+    part_.building = part('Building', dl, el('p', 'src', `STARTER: ${f ? `state tax record, ${nice(D.tax)}` : ''}${f && a.area ? '. ' : ''}${a.area ? 'Outline from FEMA aerial mapping, closest building to the address' : ''}. No officer has checked it.`)); }
+  const road = [...a.marks.map(r => item(r.h, r)), ...a.tracks.map(r => item(r.h, r)), ...a.limits.filter(r => !all.includes(r.h)).map(r => item(r.h, r, 'orange'))]; if (road.length) part_.road = part('Roads, bridges and tracks', road, onlyIar([...a.marks, ...a.tracks, ...a.limits].map(r => r.h)));
+  if (a.landing.length) part_.landing = part('Landing zones', a.landing.map(r => item(r.h, r, 'green')), onlyIar(a.landing.map(r => r.h)));
+  const other = is('other').filter(m => !['Helicopter Landing Zone', 'Mile/Road', 'Railroad crossing ID', 'Railroad Crossing'].includes(m.kind)); if (other.length) part_.other = part('Also on the map here', other.map(m => item(m)), onlyIar(other));
+  if (beside.length) { const g = el('div', 'rows'); beside.slice(0, 6).forEach(r => { const b = el('button', '', `${r.item.kind}, ${off(r)}. ${words(r.item)}`); b.onclick = () => tap(r.item.x, r.item.y, [r.item], 1); g.append(b); }); part_.near = part('Within 200 feet', g); }
+  /* What we do not have. Never blank, never a guess. */
+  const got = k => all.some(m => m.kind === k), said = re => a.plans.some(p => p.f.some(x => re.test(x[0]) && !/^N\/A/.test(x[1]))), miss = [!got('Knox Box') && !said(/^Knox/) && 'Knox box', !got('Fire Alarm Control Panel') && !said(/alarm panel/) && 'alarm panel', !got('FDC') && !said(/^Suppression/) && 'sprinkler or FDC', !got('Gas Shutoff Valve') && !said(/^(Electric|Gas)/) && 'shutoffs', !(f && f.wall) && !said(/^Building/) && 'construction'].filter(Boolean);
+  if (miss.length && (!thing || thing.kind)) part_.miss = el('p', 'not', `Not known: ${miss.join(', ')}. That does not mean there is none.`);
+  return [top, part_.cross, chooser(), ...CALLS[call][1].split(' ').map(k => part_[k])].filter(Boolean);
+}
+function zoneCard(z) { return [head(z.n, 'Box area'), docButtons(z.d) ? part('Box cards', docButtons(z.d)) : el('p', 'not', 'No box card is attached to this area.'), iar()]; }
+
+/* ---- reading a document ---- */
+let doc = null, urls = [], view = { k: 1, x: 0, y: 0, fit: 1 };
+async function openDoc(d, label, b) {
+  const bytes = await ATLAS.plans.file(d.f); if (!bytes) { say('That document is not on this tablet yet. It loads by itself on Wi-Fi.'); b.disabled = true; return; }
+  urls.forEach(u => URL.revokeObjectURL(u)); urls = PLANS.pages(bytes.slice(d.o, d.o + d.z)).map(p => URL.createObjectURL(p)); doc = { at: 0, label }; $('viewer').hidden = false; $('vname').textContent = label; page(0);
+}
+function page(k) { doc.at = k; $('vimg').onload = fitPage; $('vimg').src = urls[k]; $('vpage').textContent = `${k + 1} of ${urls.length}`; $('vprev').disabled = !k; $('vnext').disabled = k === urls.length - 1; }
+function place() { const b = $('vbox').getBoundingClientRect(), i = $('vimg'), w = i.naturalWidth * view.k, h = i.naturalHeight * view.k; view.x = w <= b.width ? (b.width - w) / 2 : Math.min(0, Math.max(b.width - w, view.x)); view.y = h <= b.height ? (b.height - h) / 2 : Math.min(0, Math.max(b.height - h, view.y)); i.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.k})`; }
+function fitPage() { const b = $('vbox').getBoundingClientRect(), i = $('vimg'); view = { x: 0, y: 0, k: Math.min(b.width / i.naturalWidth, b.height / i.naturalHeight) }; view.fit = view.k; place(); }
+function closeDoc() { $('viewer').hidden = true; $('vimg').removeAttribute('src'); urls.forEach(u => URL.revokeObjectURL(u)); urls = []; doc = null; }
+(() => { const v = $('vbox'), down = new Map(); let last = 0, moved = 0;
+  const grow = (f, x, y) => { const k = Math.min(view.fit * 8, Math.max(view.fit, view.k * f)), r = k / view.k; view.x = x - (x - view.x) * r; view.y = y - (y - view.y) * r; view.k = k; place(); };
+  const at = e => { const b = v.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+  v.addEventListener('pointerdown', e => { v.setPointerCapture(e.pointerId); if (!down.size) moved = 0; down.set(e.pointerId, at(e)); });
+  v.addEventListener('pointermove', e => { const was = down.get(e.pointerId); if (!was) return; const now = at(e), o = [...down.entries()].find(([k]) => k !== e.pointerId); moved += Math.hypot(now[0] - was[0], now[1] - was[1]); if (o) { const q = o[1], a = Math.hypot(was[0] - q[0], was[1] - q[1]), b = Math.hypot(now[0] - q[0], now[1] - q[1]); if (a > 10) grow(b / a, (now[0] + q[0]) / 2, (now[1] + q[1]) / 2); } else { view.x += now[0] - was[0]; view.y += now[1] - was[1]; place(); } down.set(e.pointerId, now); });
+  const up = e => { const p = at(e); down.delete(e.pointerId); if (moved < 10 && !down.size && e.type === 'pointerup') { if (Date.now() - last < 350) { view.k > view.fit * 1.2 ? fitPage() : grow(3, ...p); last = 0; } else last = Date.now(); } }; v.addEventListener('pointerup', up); v.addEventListener('pointercancel', up); v.addEventListener('wheel', e => { e.preventDefault(); grow(Math.exp(-e.deltaY / 400), ...at(e)); }, { passive: false }); addEventListener('resize', () => { if (doc) fitPage(); }); })();
+$('vclose').onclick = closeDoc; $('vprev').onclick = () => page(doc.at - 1); $('vnext').onclick = () => page(doc.at + 1);
+
+/* ---- buttons ---- */
+function layers() {
+  memory.set('atlas46-layers', [...on].join(' ')); if (map) map.layers(on);
+  const flip = id => { on.has(id) ? on.delete(id) : on.add(id); layers(); }, key = ([id, name, t, shape, color], label) => { const b = el('button'), k = el('span', 'key ' + shape, t.slice(0, 2)); k.style.background = color; b.append(k, label || name); b.dataset.layer = id; b.setAttribute('aria-pressed', on.has(id)); b.onclick = () => flip(id); return b; };
+  $('layerlist').replaceChildren(...LAYERS.map(l => key(l)));
+  const none = el('button', '', on.size ? 'All off' : 'All on'); none.id = 'alloff'; none.onclick = () => { on = on.size ? new Set() : new Set(LAYERS.map(l => l[0])); layers(); };
+  const more = el('button', '', 'More'); more.id = 'layers'; more.setAttribute('aria-pressed', [...on].some(id => !QUICK.includes(id))); more.onclick = () => { closeCard(); $('layerbox').hidden = false; };
+  $('quick').replaceChildren(none, ...QUICK.map(id => { const l = LAYERS.find(x => x[0] === id); return key(l, SHORT[id]); }), more);
+}
+$('layersdone').onclick = () => { $('layerbox').hidden = true; };
+$('sun').onclick = () => { const s = memory.get('atlas46-sun') !== '1'; memory.set('atlas46-sun', s ? '1' : ''); $('sun').setAttribute('aria-pressed', s); map.sun(s); };
+$('in').onclick = () => map.zoom(1.7); $('out').onclick = () => map.zoom(1 / 1.7);
+/* My location: one tap, and everything around this tablet comes up. The position is taken fresh each time. */
+function here(p) {
+  const D = book.D, x = (p.coords.longitude - D.from[0]) * 1e5, y = (p.coords.latitude - D.from[1]) * 1e5; if (x < 0 || y < 0 || x > D.size[0] || y > D.size[1]) return say('This tablet is outside the area on this map.');
+  const close = book.closest(x, y, 400), P = D.places, me = { me: true, far: p.coords.accuracy, close, town: close >= 0 ? book.townOf(close) : '' }; if (close >= 0) me.closeBy = `${(Math.round(book.meters(x, y, P.x[close], P.y[close]) * PLANS.FEET / 10) * 10).toLocaleString()} ft ${book.compass(x, y, P.x[close], P.y[close])}`;
+  $('note').hidden = true; $('found').hidden = true; map.me({ x, y, far: p.coords.accuracy }); card(placeCard(book.about(-1, x, y), me)); aim(x, y, 1.1); map.pin(null);
+}
+$('where').onclick = () => { if (!navigator.geolocation) return say('This tablet cannot find its position.'); say('Finding this tablet. It works best outdoors.'); navigator.geolocation.getCurrentPosition(here, () => say('No position. Check that Location is on, go outside, or tap the map where you are.'), { enableHighAccuracy: true, timeout: 30000, maximumAge: 0 }); };
+$('q').addEventListener('input', look); $('q').addEventListener('focus', () => { if (book && $('q').value.trim().length > 1) look(); }); $('q').addEventListener('keydown', e => { if (e.key === 'Enter' && results.length && !$('found').hidden) pick(results[0]); });
+$('clear').onclick = () => { $('q').value = ''; look(); closeCard(); if (map) map.pin(null); $('q').focus(); };
+$('fetch').onclick = async () => { $('fetch').hidden = true; await ATLAS.plans.refresh(); load(); };
+layers(); ATLAS.start(() => { load().catch(err => { $('empty').hidden = false; $('stage').hidden = true; $('why').textContent = 'The preplans on this tablet could not be opened. Tap Try now on Wi-Fi.'; $('fetch').hidden = false; console.error(err); }); });
