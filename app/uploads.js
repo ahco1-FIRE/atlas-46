@@ -53,10 +53,12 @@ $('setup').addEventListener('submit', async e => {
 });
 /* Names are built by tapping: where the tablet lives, then a letter. That keeps every name the same shape. Anything else can still be typed. */
 const HOMES = ['E461', 'E462', 'TL46', 'S46', 'B46', 'C46', 'DC46', 'CAR461', 'CAR462', 'CAR463', 'U46', 'PT46', 'GAT46', 'TRL463', 'STATION', 'SPARE', 'TEST'], LETTERS = ['A', 'B', 'C', 'D'];
+/* Officer tablets go by position, never by a person's name. Lieutenants are numbered by seniority (Lt. Beim, 26 December 2026). */
+const OFFICERS = [1, 2, 3, 4].map(n => `LT-${n}`);
 function builder(box, input) {
-  let home = '', letter = 'A';
-  const row = (title, list, now, tap) => { const p = document.createElement('p'), g = document.createElement('div'); p.textContent = title; g.className = 'chips'; g.append(...list.map(t => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.setAttribute('aria-pressed', now() === t); b.onclick = () => { tap(t); if (home) input.value = `${home}-${letter}`; draw(); }; return b; })); return [p, g]; };
-  const draw = () => box.replaceChildren(...row('Where does this tablet live?', HOMES, () => home, t => { home = t; }), ...row('First tablet there is A, second is B', LETTERS, () => letter, t => { letter = t; }));
+  let home = '', letter = 'A', officer = '';
+  const row = (title, list, now, tap) => { const p = document.createElement('p'), g = document.createElement('div'); p.textContent = title; g.className = 'chips'; g.append(...list.map(t => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.setAttribute('aria-pressed', now() === t); b.onclick = () => { tap(t); if (officer) input.value = officer; else if (home) input.value = `${home}-${letter}`; draw(); }; return b; })); return [p, g]; };
+  const draw = () => box.replaceChildren(...row('An officer carries it', OFFICERS, () => officer, t => { officer = t; home = ''; }), ...row('Or it stays in one place', HOMES, () => home, t => { home = t; officer = ''; }), ...(officer ? [] : row('First tablet there is A, second is B', LETTERS, () => letter, t => { letter = t; })));
   box.style.display = 'grid'; box.style.gap = '.8rem'; draw();
 }
 builder($('renamepick'), $('newname')); builder($('setuppick'), $('tablet'));

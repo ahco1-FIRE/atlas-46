@@ -1,6 +1,6 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.8.0';
+const VERSION = '1.8.1';
 const FILES = [
  [
   "app.css",
@@ -76,15 +76,15 @@ const FILES = [
  ],
  [
   "uploads.html",
-  "sha256-casFX0GjZjFew/kGcl0po8EKVYOw82Hnwtnuz1FbnRE="
+  "sha256-/D5um68W7BzVY8i8ipTE6zz51G8hNzRNNrgu3J1wAoM="
  ],
  [
   "uploads.js",
-  "sha256-KJD/SnR7qEbbf5h+TSeRDusxG8Os1lELyoYz4wMibng="
+  "sha256-QKrGD6eSVRMWZwkdOruvq89RYIy5E3WFcMQYIElyRQ8="
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.8.0-c3be8974';
+const CACHE = PREFIX + '1.8.1-94ae32a9';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away
