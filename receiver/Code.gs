@@ -1,29 +1,19 @@
 /* ATLAS 46 receiver. Runs inside Google Apps Script under a company account and files uploads into the locked "ATLAS 46 uploads" shared drive.
    This file is public. The setup code and tablet keys live only in Script Properties, never here.
 
-   First time: run setUp once and read the setup code in the log.
-   Block a lost tablet: Project Settings, Script Properties, delete the line that starts with "tablet" and shows its name.
+   WHO MAY USE ATLAS 46: only a device that was activated with a one-time code. Codes are made, and devices are turned off and on, with the
+   "ATLAS 46 Master Control" page. It proves itself with a master key. Only the key's fingerprint is kept here, in Script Properties, on a line named
+   "master" and a name, like "master Jason". Deleting that line cancels that key.
    Needs the Drive API and Sheets API turned on under Services (already listed in appsscript.json).
    After an update: run check and read the log before deploying.
    The report log is a Google Sheet named "ATLAS 46 report log" at the top of the uploads drive. It is made and kept up to date here.
    Reports expire 60 days after their last change. Run turnOnDeleting or turnOffDeleting to choose whether expired ones go to the Trash or are only marked.
    Approved 26 December 2026, as reported by Lt. Beim: these are working notes, and the RMS holds the official report. To save one, pick Yes under Keep in the log.
-   Change the setup code: delete the SETUP_CODE line there, then run setUp again. Linked tablets keep working. */
+   Everything else about access is under ACCESS, near the end of this file. */
 const COMPANY = '@ahco1.com'; /* Reports can only be emailed to company addresses. */
 const UPLOADS = '0AGwtbw8pIFXLUk9PVA';
 const EXPIRE_DAYS = 60;
 const NOTES = 'Field notes.pdf';
-
-function setUp() {
-  const p = PropertiesService.getScriptProperties();
-  if (!p.getProperty('SETUP_CODE')) {
-    const letters = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-    const raw = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + Utilities.getUuid());
-    p.setProperty('SETUP_CODE', raw.slice(0, 12).map(b => letters[(b & 255) % letters.length]).join(''));
-  }
-  console.log('Upload folder found: ' + DriveApp.getFolderById(UPLOADS).getName());
-  console.log('Setup code: ' + p.getProperty('SETUP_CODE').replace(/(.{4})(?=.)/g, '$1-'));
-}
 
 function doGet() { return reply({ ok: true, message: 'ATLAS 46 receiver is on.' }); }
 
@@ -31,6 +21,9 @@ function doPost(e) {
   try {
     const q = JSON.parse(e.postData.contents);
     if (q.do === 'setup') return reply(link(q));
+    if (q.do === 'admin') return reply(admin(q));
+    const no = refused(q); if (no) return reply(no); /* every request below comes from a device that is turned on */
+    if (q.do === 'hello') return reply(hello(q));
     if (q.do === 'put') return reply(put(q));
     if (q.do === 'mail') return reply(mail(q));
     if (q.do === 'log') return reply(log(q));
@@ -48,17 +41,6 @@ function doPost(e) {
 const reply = o => ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 const hash = v => Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, v).map(b => ('0' + (b & 255).toString(16)).slice(-2)).join('');
 const clean = (s, n) => String(s || '').replace(/[^\w .,()-]/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
-
-function link(q) {
-  const p = PropertiesService.getScriptProperties(), code = p.getProperty('SETUP_CODE');
-  if (!code || hash(String(q.code)) !== hash(code)) { Utilities.sleep(1500); return { ok: false, why: 'code', message: 'That setup code is not right.' }; }
-  const name = clean(q.tablet, 40);
-  if (!name) return { ok: false, why: 'code', message: 'Type who this tablet is for.' };
-  if (/^ATLAS/i.test(name)) return { ok: false, why: 'code', message: 'A tablet name cannot start with ATLAS.' };
-  const key = Utilities.getUuid() + Utilities.getUuid();
-  p.setProperty('tablet ' + hash(key), JSON.stringify({ name: name, folder: folderFor(name).getId(), linked: new Date().toISOString() }));
-  return { ok: true, key: key, tablet: name };
-}
 
 function folderFor(name) {
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
@@ -398,6 +380,7 @@ function check() {
     const now = readLog(id); checks(id, now); return now.rows.length + ' reports, ' + HEADS.length + ' columns found';
   });
   test('Preplans', () => { const f = one(DriveApp.getFolderById(UPLOADS).getFoldersByName('ATLAS 46 preplans')), m = f && one(f.getFilesByName('manifest.json')); if (!m) return 'none in Drive yet'; const l = JSON.parse(m.getBlob().getDataAsString()), gone = l.files.filter(x => !f.getFilesByName(x.name).hasNext()); if (gone.length) throw new Error(gone.length + ' files on the list are missing: ' + gone[0].name); return l.files.length + ' files, made ' + l.made; });
+  test('Access', () => { const l = listing('check'), keys = Object.keys(store().getProperties()).filter(k => k.indexOf('master ') === 0); return l.devices.length + ' devices, ' + l.devices.filter(d => d.off).length + ' off, ' + l.codes.length + ' unused codes, master keys: ' + (keys.map(k => k.slice(7)).join(', ') || 'NONE'); });
   test('Map additions', () => { const l = readPins(pinSheet(true)).rows, n = l.filter(r => !r['Status']).length; return l.length + ' pins, ' + n + ' waiting to be checked'; });
   test('Allowed to delete', () => { const f = top.createFolder('Delete test'); f.setTrashed(true); if (!DriveApp.getFolderById(f.getId()).isTrashed()) throw new Error('still there'); return 'yes, a throwaway folder went to the Trash'; });
   test('Deleting expired reports', () => PropertiesService.getScriptProperties().getProperty('DELETE_EXPIRED') === 'yes' ? 'ON' : 'off, they are only marked');
@@ -423,4 +406,81 @@ function mail(q) {
   MailApp.sendEmail(mail);
   sent.put('mail ' + q.id, '1', 21600);
   return { ok: true };
+}
+
+/* ==== ACCESS: who may use ATLAS 46 ====
+   Each device has a line in Script Properties: "tablet" and the fingerprint of its key, holding { name, person, folder, linked, id, device, version, seen, off, lost }.
+   Each unused one-time code has a line: "code" and its fingerprint, holding { name, person, made }. The codes themselves are never kept. */
+const CHECK_DAYS = 30; /* A device that has not checked in for this long locks until it does. */
+const CODE_DAYS = 7;
+const DAY = 864e5;
+const store = () => PropertiesService.getScriptProperties();
+function locked(work) { const lock = LockService.getScriptLock(); lock.waitLock(30000); try { return work(); } finally { lock.releaseLock(); } }
+
+/* Nothing for a device that is turned off, removed or unknown. lost: true tells it to lock this minute instead of after the call. */
+function refused(q) {
+  const saved = store().getProperty('tablet ' + hash(String(q.key)));
+  if (!saved) return { ok: false, why: 'key', gone: true, message: 'This device is not activated.' };
+  const t = JSON.parse(saved), all = store().getProperty('ALL_OFF') === 'yes';
+  return t.off || all ? { ok: false, why: 'key', off: true, lost: !!t.lost, message: 'ATLAS 46 is turned off on this device.' } : null;
+}
+
+/* A device checks in. This is also how Master Control knows when it was last seen. */
+function hello(q) {
+  return locked(() => {
+    const no = refused(q); if (no) return no;
+    const slot = 'tablet ' + hash(String(q.key)), t = JSON.parse(store().getProperty(slot)), now = Date.now();
+    const next = Object.assign({}, t, { id: /^T-[A-Z0-9]{5}$/.test(q.id) ? q.id : t.id || '', device: clean(q.device, 60) || t.device || '', version: clean(q.version, 20) || t.version || '' });
+    if (now - (t.seen || 0) > 6e5 || JSON.stringify(next) !== JSON.stringify(t)) { next.seen = now; store().setProperty(slot, JSON.stringify(next)); }
+    return { ok: true, tablet: t.name, person: t.person || '', days: CHECK_DAYS };
+  });
+}
+
+/* A one-time code turns into a key that only that device has. */
+function link(q) {
+  const slot = 'code ' + hash(String(q.code || '')), first = store().getProperty(slot), folder = first ? folderFor(JSON.parse(first).name).getId() : '';
+  return locked(() => {
+    const p = store(), saved = p.getProperty(slot), c = saved && JSON.parse(saved);
+    if (!c || Date.now() - c.made > CODE_DAYS * DAY) { if (c) p.deleteProperty(slot); Utilities.sleep(1500); return { ok: false, why: 'code', message: 'That code is not right, was already used, or is too old.' }; }
+    if (p.getProperty('ALL_OFF') === 'yes') return { ok: false, why: 'code', message: 'ATLAS 46 is turned off for everyone right now.' };
+    const key = Utilities.getUuid() + Utilities.getUuid();
+    p.setProperty('tablet ' + hash(key), JSON.stringify({ name: c.name, person: c.person, folder: folder, linked: new Date().toISOString(), seen: Date.now() }));
+    p.deleteProperty(slot); note(p, c.name, 'activated by ' + c.person);
+    return { ok: true, key: key, tablet: c.name, person: c.person, days: CHECK_DAYS };
+  });
+}
+
+function note(p, who, what) { let l = []; try { l = JSON.parse(p.getProperty('ACCESS_LOG') || '[]'); } catch (err) { /* start again */ } l.unshift([Date.now(), who, what]); while (JSON.stringify(l).length > 8000) l.pop(); p.setProperty('ACCESS_LOG', JSON.stringify(l)); }
+
+/* Everything Master Control can do. Only for someone holding a master key. Never sends a device key, a report or a member name. */
+function admin(q) {
+  const p = store(), mark = hash(String(q.master || '')), all = p.getProperties(), who = Object.keys(all).filter(k => k.indexOf('master ') === 0 && all[k] === mark).map(k => k.slice(7))[0];
+  if (!who || String(q.master).length < 40) { Utilities.sleep(1500); return { ok: false, why: 'master', message: 'That master key is not right.' }; }
+  if (q.act === 'list') return listing(who);
+  return locked(() => {
+    if (q.act === 'code') {
+      const name = clean(q.name, 40), person = clean(q.person, 60), now = p.getProperties();
+      if (!name || !person) return { ok: false, why: 'server', message: 'Fill in the device name and the person.' };
+      if (/^ATLAS/i.test(name)) return { ok: false, why: 'server', message: 'A device name cannot start with ATLAS.' };
+      if (Object.keys(now).some(k => /^(tablet|code) /.test(k) && JSON.parse(now[k]).name.toLowerCase() === name.toLowerCase())) return { ok: false, why: 'server', message: 'That device name is already on the list. Remove the old one first, or pick another name.' };
+      const letters = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', raw = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + Utilities.getUuid() + Utilities.getUuid());
+      const code = raw.slice(0, 12).map(b => letters[(b & 255) % letters.length]).join('');
+      p.setProperty('code ' + hash(code), JSON.stringify({ name: name, person: person, made: Date.now() })); note(p, name, 'code made for ' + person + ' by ' + who);
+      return Object.assign(listing(who), { code: code.replace(/(.{4})(?=.)/g, '$1-') });
+    }
+    if (q.act === 'alloff' || q.act === 'allon') { p.setProperty('ALL_OFF', q.act === 'alloff' ? 'yes' : 'no'); note(p, 'EVERYONE', (q.act === 'alloff' ? 'turned off' : 'turned on') + ' by ' + who); return listing(who); }
+    if (!/^(tablet|code) [0-9a-f]{64}$/.test(q.slot) || !p.getProperty(q.slot)) return { ok: false, why: 'server', message: 'That line is not on the list any more.' };
+    const t = JSON.parse(p.getProperty(q.slot)), device = q.slot.indexOf('tablet') === 0;
+    if (q.act === 'remove') { p.deleteProperty(q.slot); note(p, t.name, (device ? 'removed by ' : 'code canceled by ') + who); return listing(who); }
+    if (!device) return { ok: false, why: 'server', message: 'A code can only be canceled.' };
+    if (q.act === 'person') { const person = clean(q.person, 60); if (!person) return { ok: false, why: 'server', message: 'Type a name first.' }; t.person = person; note(p, t.name, 'now ' + person + ', by ' + who); }
+    else if (q.act === 'off' || q.act === 'lost') { t.off = Date.now(); t.lost = q.act === 'lost'; note(p, t.name, (t.lost ? 'LOST, locked at once' : 'turned off') + ' by ' + who); }
+    else if (q.act === 'on') { delete t.off; delete t.lost; note(p, t.name, 'turned on by ' + who); }
+    else return { ok: false, why: 'server', message: 'Unknown request.' };
+    p.setProperty(q.slot, JSON.stringify(t)); return listing(who);
+  });
+}
+function listing(who) {
+  const all = store().getProperties(), pick = kind => Object.keys(all).filter(k => k.indexOf(kind + ' ') === 0).map(k => { const t = JSON.parse(all[k]); return { slot: k, name: t.name, person: t.person || '', id: t.id || '', device: t.device || '', version: t.version || '', linked: t.linked || '', seen: t.seen || 0, off: t.off || 0, lost: !!t.lost, made: t.made || 0 }; }).sort((a, b) => a.name.localeCompare(b.name));
+  return { ok: true, who: who, now: Date.now(), days: CHECK_DAYS, codeDays: CODE_DAYS, allOff: all.ALL_OFF === 'yes', devices: pick('tablet'), codes: pick('code').filter(c => Date.now() - c.made < CODE_DAYS * DAY), log: JSON.parse(all.ACCESS_LOG || '[]') };
 }
