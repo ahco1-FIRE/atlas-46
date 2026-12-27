@@ -2,7 +2,8 @@
 Run: python3 tests/smoke.py"""
 import http.server, os, shutil, subprocess, sys, tempfile, threading, functools
 from playwright.sync_api import sync_playwright
-root=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..')
+import unlocked
+root=unlocked.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
 shots=os.environ.get('SHOTS'); tmp=tempfile.mkdtemp(); fails=0
 site=f'{tmp}/site/atlas-46'; shutil.copytree(f'{root}/app',site)
 class H(http.server.SimpleHTTPRequestHandler):

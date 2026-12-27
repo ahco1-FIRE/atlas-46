@@ -13,6 +13,8 @@ gp=google();G=f'http://127.0.0.1:{gp}'
 op=urllib.request.build_opener(urllib.request.ProxyHandler({}));get=lambda p:op.open(G+p,data=b'').read()
 peek=lambda:json.loads(get('/peek'));mode=lambda m:get('/mode/'+m)
 shutil.copytree(root,t+'/src',ignore=shutil.ignore_patterns('.git'));js=t+'/src/app/sync.js';s=open(js).read()
+g_=t+'/src/app/gate.js';x_=open(g_).read();assert 'const LOCK = true' in x_;open(g_,'w').write(x_.replace('const LOCK = true','const LOCK = false')) # the lock screen has its own test: tests/access.py
+
 s,n=re.subn(r"const RECEIVER = '.*?';",f"const RECEIVER = '{G}/exec';",s);assert n==1;s=s.replace("30000);\n  }","3000);\n  }");open(js,'w').write(s)
 subprocess.run(['node',t+'/src/tools/build.mjs'],check=True,capture_output=True)
 class H(http.server.SimpleHTTPRequestHandler):
@@ -54,7 +56,7 @@ with sync_playwright() as p:
         try: pg.wait_for_selector('#saved[data-state=good]',timeout=20000)
         except Exception: ok=False
         check(name+': every file is stored for no-signal use',ok,pg.inner_text('#saved'))
-        pg.click('#uploads');pg.click('#setuppick >> text="E461"');pg.click('#setuppick >> text="'+('A' if w<h else 'B')+'"');tab=pg.input_value('#tablet');pg.fill('#code',peek()['code']);pg.click('#setup > button');pg.wait_for_selector('#setup',state='hidden');check(name+': links to Drive with a tapped name',tab in ('E461-A','E461-B') and pg.inner_text('#pname')==tab,tab)
+        pg.click('#uploads');pg.wait_for_function('typeof ATLAS==="object"');pg.evaluate('c=>ATLAS.setup(c)',get('/code/SPARE-'+('A' if w<h else 'B')).decode());pg.click('#renameopen');pg.click('#renamepick >> text="E461"');pg.click('#renamepick >> text="'+('A' if w<h else 'B')+'"');tab=pg.input_value('#newname');pg.click('#namer > button');pg.wait_for_function('t=>document.querySelector("#pname").textContent===t',arg=tab);check(name+': links to Drive with a tapped name',tab in ('E461-A','E461-B') and pg.inner_text('#pname')==tab,tab)
         until(lambda:pg.evaluate('ATLAS.roster().then(r=>r.length)')==2);pg.click('.home');pg.wait_for_selector('#reports')
         # Signal goes away: the stand-in for Google stops answering
         mode('portal');pg.click('#reports');pg.click('#new');pg.wait_for_selector('#one:not([hidden])');ad=f'{w} iPad Rd';pg.fill('#address',ad);pg.fill('#number','105' if w<h else '106');pg.fill('#by','901');pg.click('#bylist button');pg.fill('#writer','902');pg.click('#bylist button')

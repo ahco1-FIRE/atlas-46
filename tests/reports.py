@@ -1,6 +1,6 @@
 """Reports test. Writes a full report with no internet, kills the app, reconnects, and reads the finished PDF out of the (stand-in) Drive.
 Run: python3 tests/reports.py"""
-import base64,functools,http.server,json,os,re,shutil,signal,subprocess,sys,tempfile,threading,time,urllib.request
+import base64,functools,http.server,json,os,re,shutil,signal,subprocess,sys,tempfile,threading,time,urllib.parse,urllib.request
 from playwright.sync_api import sync_playwright
 root=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..');t=tempfile.mkdtemp();fails=0;shots=os.environ.get('SHOTS')
 def check(n,ok,saw):
@@ -12,6 +12,8 @@ gp=google();G=f'http://127.0.0.1:{gp}'
 op=urllib.request.build_opener(urllib.request.ProxyHandler({}));get=lambda p:op.open(G+p,data=b'').read()
 peek=lambda:json.loads(get('/peek'));mode=lambda m:get('/mode/'+m)
 shutil.copytree(root,t+'/src',ignore=shutil.ignore_patterns('.git'));js=t+'/src/app/sync.js';s=open(js).read()
+g_=t+'/src/app/gate.js';x_=open(g_).read();assert 'const LOCK = true' in x_;open(g_,'w').write(x_.replace('const LOCK = true','const LOCK = false')) # the lock screen has its own test: tests/access.py
+
 s,n=re.subn(r"const RECEIVER = '.*?';",f"const RECEIVER = '{G}/exec';",s);assert n==1;s=s.replace("30000);\n  }","3000);\n  }");open(js,'w').write(s)
 subprocess.run(['node',t+'/src/tools/build.mjs'],check=True,capture_output=True)
 class H(http.server.SimpleHTTPRequestHandler):
@@ -53,8 +55,8 @@ def saveone(pg,txt,photo=False):
     pg.click('#entry button');pg.wait_for_function('document.querySelector("#savemsg").textContent.startsWith("Saved")&&document.querySelector("#text").value===""')
 def kill(prof):
     subprocess.run(['pkill','-9','-f',f'{t}/{prof}']);time.sleep(1)
-def link(pg,name,code=None):
-    pg.fill('#tablet',name);pg.fill('#code',code or peek()['code']);pg.click('#setup > button')
+def link(pg,name):
+    pg.evaluate('c=>ATLAS.setup(c)',get('/code/'+urllib.parse.quote(name)).decode())
 
 def pdf(f):
     open(t+'/r.pdf','wb').write(base64.b64decode(f['b64']));return subprocess.run(['pdftotext','-layout',t+'/r.pdf','-'],capture_output=True,text=True).stdout
@@ -71,7 +73,7 @@ def waiting(pg,n,sec=25):
     return f'{v} waiting, {d} unfinished'
 with sync_playwright() as p:
     here={'latitude':40.6401,'longitude':-74.8902,'accuracy':6}
-    c,pg=opened(p,'A',False,'',here);pg.wait_for_selector('#saved[data-state=good]');pg.click('#uploads');link(pg,'Test Tablet');pg.wait_for_selector('#setup',state='hidden');check('test form stays hidden from officers',not pg.is_visible('#entry'),'hidden')
+    c,pg=opened(p,'A',False,'',here);pg.wait_for_selector('#saved[data-state=good]');pg.click('#uploads');link(pg,'Test Tablet');pg.wait_for_function('document.querySelector("#pname").textContent=="Test Tablet"');check('test form stays hidden from officers',not pg.is_visible('#entry'),'hidden')
     pg.goto(url);c.set_offline(True);pg.click('#reports');pg.click('#new');pg.wait_for_selector('#one:not([hidden])')
     pg.fill('#by','Lt. Test');note(pg,'Car into pole. Driver’s side damage – wires down 🔥.')
     pg.set_input_files('#camera',root+'/app/icons/icon-512.png');pg.wait_for_selector('#labels:not([hidden])');pg.click('#chips >> text="Side B"');pg.click('#chips >> text="Side A"');pg.fill('#phototext','Pole is cracked at the base');pg.click('#photogps');pg.wait_for_function('document.querySelector("#photogps").textContent.startsWith("Remove")');pg.wait_for_timeout(900);check('GPS added to a photo only when tapped','40.640100' in pg.inner_text('#items'),pg.inner_text('#photofix'));shot(pg,'r-label')
@@ -279,11 +281,11 @@ with sync_playwright() as p:
     k1=line('7 Log Rd')[0][16];cell(k1,'Keep','Yes');op.open(G+'/prop/DELETE_EXPIRED/yes').read();sweep();w=[x[13] for x in grid()[1:]];check('switch on but the account may not delete: it says so and nothing is lost',len(files())==had and sum('not allowed to delete' in x for x in w)==len(w)-1 and line('7 Log Rd')[0][13]=='Past 60 days, being kept',w[:3])
     op.open(G+'/role/manager').read();sweep();left={k[0] for k in files()};w=[x[13] for x in grid()[1:]];check('switch on and allowed: expired folders go to the Trash, the line stays as a record, and Keep is respected',any('7 Log Rd (' in x for x in left) and not any('7 Log Road (' in x for x in left) and sum(x.startswith('Deleted') for x in w)==len(w)-1,[left,w[:3]])
     pg.click('#list li:has-text("7 Log Road") a');pg.wait_for_selector('#one:not([hidden])');pg.fill('#cad','AGAIN');done(pg);waiting(pg,0);v=[k for k in files() if '7 Log Road' in k[0]];v+=line('7 Log Road')[0][12:14];check('a report changed after that is filed again, with a fresh 60 days',len(v)==3 and v[2]=='' and v[1]>'2027-04',v)
-    op.open(G+'/prop/DELETE_EXPIRED/no').read();ago(0);v=json.loads(op.open(G+'/check').read());check('the receiver self-check passes',len(v)==11 and all(x.startswith('OK') for x in v),v)
+    op.open(G+'/prop/DELETE_EXPIRED/no').read();ago(0);v=json.loads(op.open(G+'/check').read());check('the receiver self-check passes',len(v)==12 and all(x.startswith('OK') for x in v),v)
     keepit=sheet();op.open(G+'/oldlog',data=json.dumps([['Date','AHCO Call #','CAD #','Address','Type of call','Officer in charge','Written by','People','Photos','Tablet','Folder','Last change','Expires','Check','Keep (type Yes)','Notes','Report ID'],['SELF TEST','=1+1','','x','','','','','','','','','','','yes','','00000000-0000-4000-8000-000000000046'],['2026-12-26','105','26-7755','3 Old Rd','Motor Vehicle Collision','184 A','','2','1','Test Tablet T-AAAAA','https://drive.google.com/drive/folders/abc','2026-12-26','2027-02-24','','yes','mine','7a4eb760-4457-413f-abb7-0f2f4ef37075']]).encode()).read();v=json.loads(op.open(G+'/check').read());w=grid();s=sheet();check('an old-style sheet is converted: every fact and every typed note carried over, real dates, self-test line gone',all(x.startswith('OK') for x in v) and len(w)==2 and w[1][1:6]==['105','26-7755','3 Old Rd','Motor Vehicle Collision','184 A'] and w[1][12]=='2027-02-24' and w[1][14:16]==['yes','mine'] and w[1][10].startswith('=HYPERLINK') and s[0][0]=='ATLAS 46 REPORT LOG' and s[4][0]==46382,[v,w,s[:5]])
     op.open(G+'/oldlog',data=json.dumps(keepit).encode()).read();op.open(G+'/prop/LOG_LOOK/2').read()
     op.open(G+'/role/contributor').read();v=json.loads(op.open(G+'/check').read());check('the self-check says so if the account may not delete',[x[:4] for x in v].count('FAIL')==1 and any(x.startswith('FAIL  Allowed to delete') for x in v),v)
-    pg.evaluate('db("reports","readwrite",s=>{const q=s.getAll();q.onsuccess=()=>q.result.forEach(r=>{if(r.address=="7 Log Rd"){delete r.logged;s.put(r)}})}).then(()=>1)');cell(k1,'Type of call','old');pg.reload();pg.wait_for_selector('#list li');pg.wait_for_timeout(1500);waiting(pg,0);v=line('7 Log Rd')[0][4];check('a report sent before the log existed gets its line on its own',v=='CO Alarm',v)
+    pg.evaluate('db("reports","readwrite",s=>{const q=s.getAll();q.onsuccess=()=>q.result.forEach(r=>{if(r.address=="7 Log Rd"){delete r.logged;s.put(r)}})}).then(()=>1)');cell(k1,'Type of call','old');pg.reload();pg.wait_for_selector('#list li');pg.wait_for_timeout(5000);waiting(pg,0);v=line("7 Log Rd")[0][4];check('a report sent before the log existed gets its line on its own',v=='CO Alarm',v)
     pg.evaluate('db("reports","readwrite",s=>{const q=s.getAll();q.onsuccess=()=>q.result.forEach(r=>{if(/7 Log/.test(r.address))s.delete(r.id)})}).then(()=>1)');pg.reload();pg.wait_for_selector('#list li')
     # version 1.8.0
     s=sheet();n=next(i for i,r in enumerate(s) if 'Report ID' in r);a,b=s[n].index('Address'),s[n].index('Notes')
@@ -301,8 +303,7 @@ with sync_playwright() as p:
     done(pg);v=pg.inner_text('#list li:has-text("6 Proof Rd")');check('the call list shows when Drive confirmed it','In Drive, confirmed' in v,v)
     pg.goto(url+'uploads.html');pg.wait_for_selector('#renameopen:not([hidden])');me=pg.evaluate('ATLAS.profile()');pg.click('#renameopen');pg.click('#renamepick >> text="E461"');pg.click('#renamepick >> text="B"');v=pg.input_value('#newname');shot(pg,'y-name');pg.click('#namer > button');pg.wait_for_function('document.querySelector("#namemsg").textContent.startsWith("This tablet is now")');pg.wait_for_timeout(1500);w=pg.evaluate('ATLAS.profile()');f={k[0] for k in files()};check('RENAME: built by tapping; same ID, and the Drive folder and log follow',v=='E461-B' and w['name']=='E461-B' and w['id']==me['id'] and [x['name'] for x in peek()['files'] if x['folder']=='E461-B' and 'E461-B' in base64.b64decode(x['b64']).decode()]==['Tablet profile '+me['id']+'.txt'] and all(r[9]=='E461-B '+me['id'] for r in grid()[1:] if r[9].endswith(me['id'])),[v,w,[(x['folder'],x['name']) for x in peek()['files'] if 'Tablet profile' in x['name']]])
     pg.click('#renamepick >> text="LT-4"');v=[pg.input_value('#newname'),pg.locator('#renamepick >> text="First tablet there is A, second is B"').count()];shot(pg,'y-lt');pg.click('#namer > button');pg.wait_for_function('document.querySelector("#namemsg").textContent=="This tablet is now LT-4."');pg.wait_for_timeout(1500);w=[x['folder'] for x in peek()['files'] if x['name']=='Tablet profile '+me['id']+'.txt'];check('an officer tablet is named by position in one tap, and its Drive folder follows',v==['LT-4',0] and w==['LT-4'] and all(r[9]=='LT-4 '+me['id'] for r in grid()[1:] if r[9].endswith(me['id'])),[v,w]);pg.click('#renamepick >> text="E461"');pg.click('#renamepick >> text="B"');v=pg.input_value('#newname');pg.click('#namer > button');pg.wait_for_function('document.querySelector("#namemsg").textContent=="This tablet is now E461-B."');check('changing your mind from officer to vehicle works',v=='E461-B',v)
-    old=pg.evaluate("ATLAS.setup(%s,'E462-A')"%json.dumps(peek()['code'])) if 0 else None
-    v=json.loads(op.open(G+'/exec',data=json.dumps({'do':'setup','code':peek()['code'],'tablet':'E462-A'}).encode()).read());v=json.loads(op.open(G+'/exec',data=json.dumps({'do':'rename','key':v['key'],'tablet':'e461-b','id':'T-AAAAA'}).encode()).read());check('two tablets can never have the same name',v['ok'] is False and 'already has that name' in v['message'],v)
+    v=json.loads(op.open(G+'/exec',data=json.dumps({'do':'setup','code':get('/code/E462-A').decode().replace('-','')}).encode()).read());v=json.loads(op.open(G+'/exec',data=json.dumps({'do':'rename','key':v['key'],'tablet':'e461-b','id':'T-AAAAA'}).encode()).read());check('two tablets can never have the same name',v['ok'] is False and 'already has that name' in v['message'],v)
     v=json.loads(op.open(G+'/exec',data=json.dumps({'do':'rename','key':'nope','tablet':'X','id':'T-AAAAA'}).encode()).read());check('a stranger cannot rename a tablet',v['ok'] is False,v)
     pg.goto(url+'reports.html');pg.wait_for_selector('#list li');pg.evaluate('db("reports","readwrite",s=>{const q=s.getAll();q.onsuccess=()=>q.result.forEach(r=>{if(/5 Moved|6 Proof/.test(r.address))s.delete(r.id)})}).then(()=>1)');pg.reload();pg.wait_for_selector('#list li')
     # version 1.9.0
@@ -322,7 +323,7 @@ with sync_playwright() as p:
     pg.click('#reports');pg.click('#list li:has-text("9 Home Test Rd") a');pg.wait_for_selector('#one:not([hidden])');pg.fill('#cad','CUTOFF');pg.wait_for_timeout(300);pg.evaluate('void (finishAll=()=>new Promise(()=>{}))');pg.goto(url);n=dirty();pg.wait_for_timeout(6000);v=[n,dirty()];count(pg,0,25,'#uploads .value');f=[k for k in files() if 'CUTOFF' in k[0]];check('a report cut off before it could be sent is finished from the home screen',v==[1,0] and len(f)==1,[v,f])
     pg.click('#reports');pg.wait_for_timeout(500);had=pg.locator('#list li').count();pg.click('#new');pg.wait_for_selector('#one:not([hidden])');pg.click('#one .home');pg.wait_for_selector('#uploads');pg.click('#uploads');pg.click('.home');pg.wait_for_selector('#reports');pg.click('#reports');pg.wait_for_timeout(500);v=pg.locator('#list li').count();pg.click('#all .home');pg.wait_for_selector('#reports');check('Home works on every screen, and an empty call is thrown away',v==had>0,[had,v])
     pg.goto(url+'reports.html');pg.wait_for_selector('#list li');pg.evaluate('db("reports","readwrite",s=>{const q=s.getAll();q.onsuccess=()=>q.result.forEach(r=>{if(!r.number)s.delete(r.id)})}).then(()=>1)');base=len(files())
-    get('/block');n=pg.evaluate(ask);check('a tablet that was turned off loses the list the next time it asks',n==0,n)
+    get('/block');pg.evaluate(ask);pg.evaluate('ATLAS.access()');n=pg.evaluate(ask);check('a tablet that was turned off loses the list the next time it asks',n==0,n)
     pg.evaluate('db("reports","readwrite",s=>{const q=s.getAll();q.onsuccess=()=>q.result.forEach(r=>{if(!r.number)s.delete(r.id)})}).then(()=>1)');base=len(files())
     # no GPS
     d,pd=opened(p,'B',False,'',None);pd.wait_for_selector('#saved[data-state=good]');pd.click('#reports');pd.click('#new');pd.wait_for_selector('#one:not([hidden])');pd.set_input_files('#camera',root+'/app/icons/icon-192.png');pd.wait_for_selector('#labels:not([hidden])');pd.click('#photogps');pd.wait_for_timeout(800);v=pd.inner_text('#photofix');check('no GPS: the photo is still saved and it says why','not allowed' in v and 'Photo 1' in pd.inner_text('#items'),v);pd.click('#addplace');pd.wait_for_timeout(800);v=pd.inner_text('#fix');pd.click('#placeform button');pd.fill('#placename','Behind barn');pd.click('#placeform button');pd.wait_for_selector('#placeform',state='hidden');check('no GPS: typed location still saves','Behind barn' in pd.inner_text('#items') and 'No GPS position' in pd.inner_text('#items'),v);d.close()

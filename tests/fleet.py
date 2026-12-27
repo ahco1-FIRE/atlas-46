@@ -3,7 +3,9 @@ Uses the app's real 5 minute timer with a fast-forwarded clock."""
 import http.server,threading,functools,shutil,subprocess,tempfile,os,sys
 from playwright.sync_api import sync_playwright
 root=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..');t=tempfile.mkdtemp();fails=0
-shutil.copytree(root,t+'/src',ignore=shutil.ignore_patterns('.git'));shutil.copytree(root+'/app',t+'/s/a')
+shutil.copytree(root,t+'/src',ignore=shutil.ignore_patterns('.git'))
+g_=t+'/src/app/gate.js';x_=open(g_).read();assert 'const LOCK = true' in x_;open(g_,'w').write(x_.replace('const LOCK = true','const LOCK = false')) # the lock screen has its own test: tests/access.py
+subprocess.run(['node',t+'/src/tools/build.mjs'],check=True,capture_output=True);shutil.copytree(t+'/src/app',t+'/s/a')
 class H(http.server.SimpleHTTPRequestHandler):
     def log_message(s,*a):pass
     def copyfile(s,a,b):

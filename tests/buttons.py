@@ -2,7 +2,8 @@
 are too small for a gloved finger, or do not fit. Made-up people only. Run: python3 tests/buttons.py"""
 import functools,http.server,os,sys,threading
 from playwright.sync_api import sync_playwright
-app=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','app')
+import unlocked
+app=unlocked.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))+'/app'
 class H(http.server.SimpleHTTPRequestHandler):
     def log_message(s,*a):pass
 srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(H,directory=app));srv.daemon_threads=True;threading.Thread(target=srv.serve_forever,daemon=True).start()

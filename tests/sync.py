@@ -1,6 +1,6 @@
 """Sync test. Saves with no internet, kills the app, brings the internet back, and checks what reached the (stand-in) Drive byte for byte.
 Runs the real receiver code. Run: python3 tests/sync.py"""
-import base64,functools,http.server,json,os,re,shutil,signal,subprocess,sys,tempfile,threading,time,urllib.request
+import base64,functools,http.server,json,os,re,shutil,signal,subprocess,sys,tempfile,threading,time,urllib.parse,urllib.request
 from playwright.sync_api import sync_playwright
 root=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..');t=tempfile.mkdtemp();fails=0;shots=os.environ.get('SHOTS')
 def check(n,ok,saw):
@@ -15,7 +15,7 @@ def peek(): # the card each tablet files about itself is checked on its own at t
     a=json.loads(get('/peek'));a['files']=[f for f in a['files'] if not f['name'].startswith('Tablet profile')];return a
 mode=lambda m:get('/mode/'+m)
 shutil.copytree(root,t+'/src',ignore=shutil.ignore_patterns('.git'));js=t+'/src/app/sync.js';s=open(js).read()
-s,n=re.subn(r"const RECEIVER = '.*?';",f"const RECEIVER = '{G}/exec';",s);assert n==1;s=s.replace("30000);\n  }","3000);\n  }");open(js,'w').write(s)
+s,n=re.subn(r"const RECEIVER = '.*?';",f"const RECEIVER = '{G}/exec';",s);assert n==1;assert s.count('go(); }, 30000);')==1;s=s.replace("go(); }, 30000);","go(); }, 3000);");open(js,'w').write(s)
 subprocess.run(['node',t+'/src/tools/build.mjs'],check=True,capture_output=True)
 class H(http.server.SimpleHTTPRequestHandler):
     def log_message(s,*a):pass
@@ -42,15 +42,14 @@ def saveone(pg,txt,photo=False):
     pg.click('#entry button');pg.wait_for_function('document.querySelector("#savemsg").textContent.startsWith("Saved")&&document.querySelector("#text").value===""')
 def kill(prof):
     subprocess.run(['pkill','-9','-f',f'{t}/{prof}']);time.sleep(1)
-def link(pg,name,code=None):
-    pg.fill('#tablet',name);pg.fill('#code',code or peek()['code']);pg.click('#setup > button')
+def link(pg,name,code=None): # through the real lock screen
+    pg.wait_for_selector('#gatecode');pg.fill('#gatecode',code or get('/code/'+urllib.parse.quote(name)).decode());pg.click('#gatego')
 notes=lambda:[f for f in peek()['files'] if f['name'].endswith('.txt')]
 with sync_playwright() as p:
-    c,pg=opened(p,'A',False,'');pg.wait_for_selector('#saved[data-state=good]')
-    pg.wait_for_function('document.querySelector("#uploads .value").textContent!="Checking"');check('home shows the count and that it is not linked',pg.inner_text('#uploads .value')=='0 (not linked yet)',pg.inner_text('#uploads .value'))
-    pg.click('#uploads');pg.wait_for_selector('#setup:not([hidden])')
-    link(pg,'Test Tablet','WRONGCODE234');pg.wait_for_function('document.querySelector("#setupmsg").textContent.includes("not right")');check('wrong setup code is refused',True,pg.inner_text('#setupmsg'))
-    code=peek()['code'];link(pg,'Test Tablet','-'.join([code[:4],code[4:8],code[8:]]).lower());pg.wait_for_selector('#setup',state='hidden');check('right setup code links the tablet, dashes and small letters allowed','Test Tablet' in pg.inner_text('#detail'),pg.inner_text('#detail'))
+    c,pg=opened(p,'A',False,'');pg.wait_for_selector('#saved[data-state=good]',state='attached')
+    pg.wait_for_selector('#gate');check('a new device shows only the lock screen',not pg.is_visible('#reports') and not pg.is_visible('#uploads'),pg.inner_text('#gate h2'))
+    link(pg,'Test Tablet','WRONGCODE234');pg.wait_for_function('document.querySelector("#gate .msg").textContent.includes("not right")');check('wrong code is refused',True,pg.inner_text('#gate .msg'))
+    code=get('/code/Test%20Tablet').decode();link(pg,'Test Tablet',code.lower());pg.wait_for_selector('#gate',state='detached');pg.wait_for_selector('#reports');pg.click('#uploads');pg.wait_for_function('document.querySelector("#detail").textContent.includes("Test Tablet")');check('right code turns the tablet on, dashes and small letters allowed','Test Tablet' in pg.inner_text('#detail'),pg.inner_text('#detail'))
     c.set_offline(True);saveone(pg,'Airplane mode entry with photo',True);v=count(pg,1);check('NO INTERNET: entry saved, count shows 1',v=='1',v);check('nothing in Drive yet',not peek()['files'],len(peek()['files']))
     if shots: pg.screenshot(path=shots+'/uploads-waiting.png',full_page=True)
     kill('A')
@@ -85,9 +84,9 @@ with sync_playwright() as p:
     # two screens open together
     c2pg=c.new_page();c2pg.goto(url+'uploads.html#test');c.set_offline(False);v=count(pg,0);pg.wait_for_timeout(1000);n=len(notes());check('two screens open: still sent only once',v=='0' and n==7,f'count {v}, notes {n}');c2pg.close()
     # second tablet for a different position
-    d,pd=opened(p,'B',False,'');pd.wait_for_selector('#saved[data-state=good]');pd.click('#uploads');saveone(pd,'before linking');v=count(pd,1);check('unlinked tablet still saves',v=='1',v);link(pd,'Safety Officer');v=count(pd,0);fo=sorted({x['folder'] for x in notes()});check('each tablet files into its own folder',v=='0' and fo==['Safety Officer','Test Tablet'],fo);d.close()
-    get('/block');saveone(pg,'after block');pg.wait_for_selector('#setup:not([hidden])');v=pg.inner_text('#wait .value');check('blocked tablet cannot upload, and loses nothing',v=='1' and len(notes())==8,v+', '+pg.inner_text('#detail'))
-    link(pg,'Test Tablet');v=count(pg,0);check('linking it again sends what was waiting',v=='0' and len(notes())==9,v)
+    d,pd=opened(p,'B',False,'uploads.html#test');link(pd,'Safety Officer');pd.wait_for_selector('#gate',state='detached');saveone(pd,'second tablet');v=count(pd,0);pd.wait_for_timeout(500);fo=sorted({x['folder'] for x in notes()});check('each tablet files into its own folder',v=='0' and fo==['Safety Officer','Test Tablet'],fo);d.close()
+    get('/block');saveone(pg,'after block');pg.wait_for_timeout(1500);v=pg.inner_text('#wait .value');check('blocked tablet cannot upload, and loses nothing',v=='1' and len(notes())==8,v+', '+pg.inner_text('#detail'))
+    pg.evaluate('localStorage.removeItem("atlas46-used")');pg.goto('about:blank');pg.goto(url+'uploads.html#test');link(pg,'Test Tablet');pg.wait_for_selector('#gate',state='detached');v=count(pg,0);check('linking it again sends what was waiting',v=='0' and len(notes())==9,v)
     for n,w,h in [('portrait',667,1016),('landscape',1016,667),('phone',360,740)]:
         pg.set_viewport_size({'width':w,'height':h});o=pg.evaluate('document.documentElement.scrollWidth-innerWidth');check('uploads page fits '+n,o<=0,o)
     pg.wait_for_timeout(1500);v=[(f['folder'],f['name']) for f in cards()];ids={n for _,n in v};check('one profile card per tablet, not one per upload, and the two tablets have different IDs',len(v)==2 and len(ids)==2 and {d for d,_ in v}=={'Test Tablet','Safety Officer'},v)

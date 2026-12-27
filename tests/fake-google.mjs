@@ -32,13 +32,16 @@ ctx.Sheets = { Spreadsheets: { get: id => ({ sheets: [{ properties: { sheetId: 0
   clear: (_, id) => { gridOf(id).length = 0 }, batchUpdate: (b, id) => { raw(b, { values: [] }); if (b.valueInputOption !== 'RAW') throw new Error('must be RAW'); b.data.forEach(d => putAll(d, id, d.range)); },
   get: (id, a) => { const g = byId(id).grid; if (!g) return { values: people }; const p = spot(a); return { values: g.slice(p.r, p.r2 + 1).map(x => x.slice(p.c, p.c2 + 1)) } },
   update: (b, id, a, o) => { raw(o, b); putAll(b, id, a); } } } };
-vm.runInContext(src, ctx); vm.runInContext('setUp()', ctx);
+vm.runInContext(src, ctx); const MASTER = 'm'.repeat(64); props.set('master Test', createHash('sha256').update(MASTER).digest('hex'));
+const ask = o => { ctx.E = { postData: { contents: JSON.stringify(o) } }; return JSON.parse(vm.runInContext('doPost(E)', ctx).t); };
 const answers = new Map();
 http.createServer((q, r) => {
   const cors = { 'Access-Control-Allow-Origin': '*' };
   if (q.url.startsWith('/answer/')) { r.writeHead(200, { ...cors, 'Content-Type': 'application/json' }); return r.end(answers.get(q.url)); }
   let b = ''; q.on('data', d => b += d); q.on('end', () => {
-    if (q.url === '/peek') return r.end(JSON.stringify({ mails, code: props.get('SETUP_CODE'), posts, files: [...items.values()].filter(x => x.bytes && !x.trash && !x.parent.trash && !x.sheet).map(x => ({ folder: x.parent.name, name: x.name, b64: x.bytes.toString('base64') })) }));
+    if (q.url === '/peek') return r.end(JSON.stringify({ mails, posts, files: [...items.values()].filter(x => x.bytes && !x.trash && !x.parent.trash && !x.sheet).map(x => ({ folder: x.parent.name, name: x.name, b64: x.bytes.toString('base64') })) }));
+    if (q.url.startsWith('/code/')) { const name = decodeURIComponent(q.url.slice(6)); const old = ask({ do: 'admin', master: MASTER, act: 'list' }); [...old.devices, ...old.codes].filter(d => d.name === name).forEach(d => ask({ do: 'admin', master: MASTER, act: 'remove', slot: d.slot })); return r.end(ask({ do: 'admin', master: MASTER, act: 'code', name, person: 'Lt. Test' }).code); }
+    if (q.url === '/props') return r.end(JSON.stringify(Object.fromEntries(props)));
     if (q.url.startsWith('/mode/')) { mode = q.url.slice(6); return r.end(); }
     if (q.url === '/people') { people = JSON.parse(b); if (![...items.values()].some(x => x.name === 'ATLAS 46 active members')) new Item('ATLAS 46 active members', root, Buffer.from('x')).sheet = true; return r.end(); }
     if (q.url === '/pins') { const x = [...items.values()].find(x => x.name === 'ATLAS 46 map additions' && !x.trash); return r.end(JSON.stringify(x ? x.grid : [])); }
