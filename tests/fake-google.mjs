@@ -41,6 +41,8 @@ http.createServer((q, r) => {
     if (q.url === '/peek') return r.end(JSON.stringify({ mails, code: props.get('SETUP_CODE'), posts, files: [...items.values()].filter(x => x.bytes && !x.trash && !x.parent.trash && !x.sheet).map(x => ({ folder: x.parent.name, name: x.name, b64: x.bytes.toString('base64') })) }));
     if (q.url.startsWith('/mode/')) { mode = q.url.slice(6); return r.end(); }
     if (q.url === '/people') { people = JSON.parse(b); if (![...items.values()].some(x => x.name === 'ATLAS 46 active members')) new Item('ATLAS 46 active members', root, Buffer.from('x')).sheet = true; return r.end(); }
+    if (q.url === '/pins') { const x = [...items.values()].find(x => x.name === 'ATLAS 46 map additions' && !x.trash); return r.end(JSON.stringify(x ? x.grid : [])); }
+    if (q.url.startsWith('/pinstatus/')) { const [, , row, v] = q.url.split('/'); [...items.values()].find(x => x.name === 'ATLAS 46 map additions').grid[+row][0] = v; return r.end(); }
     if (q.url === '/log') { const x = [...items.values()].find(x => x.name === 'ATLAS 46 report log' && !x.trash); return r.end(JSON.stringify(x ? x.grid : [])); }
     if (q.url.startsWith('/oldname/')) { const n = decodeURIComponent(q.url.slice(9)); [...items.values()].filter(x => x.name === 'Field notes.pdf' && x.parent.name === n).forEach(x => { x.name = 'Report.pdf'; }); return r.end(); }
     if (q.url === '/oldlog') { const x = [...items.values()].find(x => x.name === 'ATLAS 46 report log' && !x.trash); x.grid.length = 0; x.grid.push(...JSON.parse(b)); title.set(x.id, 'Sheet1'); props.set('LOG_LOOK', ''); return r.end(); }
