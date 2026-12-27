@@ -12,6 +12,7 @@
 const COMPANY = '@ahco1.com'; /* Reports can only be emailed to company addresses. */
 const UPLOADS = '0AGwtbw8pIFXLUk9PVA';
 const EXPIRE_DAYS = 60;
+const NOTES = 'Field notes.pdf';
 
 function setUp() {
   const p = PropertiesService.getScriptProperties();
@@ -87,10 +88,14 @@ function reportFolder(parent, want) {
   return folder;
 }
 
+/* The finished notes in a folder, whichever name they have. */
+function notesIn(folder, name) { const now = folder.getFilesByName(name); return now.hasNext() || name !== NOTES ? now : folder.getFilesByName('Report.pdf'); }
+
 function put(q) {
   const tablet = tabletFor(q);
   if (!tablet) return { ok: false, why: 'key', message: 'This tablet is not allowed to upload.' };
-  const name = clean(q.name, 150), bytes = Utilities.base64Decode(q.data);
+  /* Called Report.pdf until version 1.9. A tablet that has not updated yet still sends that name, and older folders still hold it. */
+  const name = q.folder && q.name === 'Report.pdf' ? NOTES : clean(q.name, 150), bytes = Utilities.base64Decode(q.data);
   if (!name || !isId(q.id) || (q.folder && !isId(q.folder.id))) return { ok: false, why: 'server', message: 'The entry was not complete.' };
   if (hash(bytes) !== q.sha) return { ok: false, why: 'server', message: 'The upload was damaged on the way.' };
 
@@ -98,7 +103,7 @@ function put(q) {
   try {
     const folder = q.folder ? reportFolder(tablet, q.folder) : tablet;
     /* If the tablet lost signal before it heard "arrived", it sends again. Never file the same thing twice. */
-    const mark = 'ATLAS 46 entry ' + q.id + ' fingerprint ' + q.sha, same = folder.getFilesByName(name);
+    const mark = 'ATLAS 46 entry ' + q.id + ' fingerprint ' + q.sha, same = notesIn(folder, name);
     const blob = Utilities.newBlob(bytes, clean(String(q.mime).replace('/', '_'), 60).replace('_', '/') || 'application/octet-stream', name);
     let file = null;
     while (same.hasNext() && !file) {
@@ -107,6 +112,7 @@ function put(q) {
       if (f.getDescription() === mark || hash(f.getBlob().getBytes()) === q.sha) return { ok: true, sha: q.sha, again: true };
       if (q.replace) file = f;
     }
+    if (file && file.getName() !== name) file.setName(name);
     if (file) Drive.Files.update({}, file.getId(), blob, { supportsAllDrives: true });
     else file = folder.createFile(blob);
     /* Read it back out of Drive. Only a matching copy lets the tablet clear its own. */
@@ -166,7 +172,7 @@ function writeLog(id, log, row, facts) {
   Sheets.Spreadsheets.Values.batchUpdate({ valueInputOption: 'RAW', data: Object.keys(facts).map(h => ({ range: log.tab + A1(log.at[h]) + row, values: [[DAYS.indexOf(h) >= 0 ? serial(facts[h]) : facts[h]]] })) }, id);
 }
 const dayOf = t => Utilities.formatDate(new Date(t), 'America/New_York', 'yyyy-MM-dd');
-/* "26-00999", "26 999" and "26-999" are the same call. */
+/* "26-00999", "26 999" and "26-999" are the same call. A bare "999" gets the year of the call. */
 const callKey = s => String(s || '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean).map(x => x.replace(/^0+(?=.)/, '')).join('-');
 const words = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, n);
 const count = v => /^\d{1,5}$/.test(String(v)) ? Number(v) : '', yes = v => /^(y|true)/i.test(String(v).trim());
@@ -252,7 +258,7 @@ function log(q) {
 /* What needs a person: two reports for one call, no number, nobody on it, and reports past their date. */
 function checks(id, book) {
   const rows = book.rows, today = dayOf(Date.now()), gone = r => /^Deleted/.test(r['Needs attention']), groups = {};
-  rows.forEach((r, n) => { if (!gone(r)) for (const [kind, c] of [['A', 'AHCO Call #'], ['C', 'CAD #']]) { const k = callKey(r[c]); if (k) (groups[kind + k] = groups[kind + k] || new Set()).add(n); } });
+  rows.forEach((r, n) => { if (!gone(r)) for (const [kind, c] of [['A', 'AHCO Call #'], ['C', 'CAD #']]) { let k = callKey(r[c]); if (k && kind === 'A' && /^\d{1,4}$/.test(k)) k = r['Date'].slice(2, 4) + '-' + k; if (k) (groups[kind + k] = groups[kind + k] || new Set()).add(n); } });
   rows.forEach((r, n) => {
     if (gone(r) || !isId(r['Report ID']) || r['Date'] === 'SELF TEST') return;
     const same = new Set(); Object.keys(groups).forEach(k => { if (groups[k].has(n)) groups[k].forEach(m => { if (m !== n) same.add(m); }); });
@@ -339,7 +345,7 @@ function mail(q) {
   if (!isMail(to) || !isId(q.id) || !q.folder || !isId(q.folder.id)) return { ok: false, why: 'server', message: 'The email address is not a company address.' };
   const sent = CacheService.getScriptCache();
   if (sent.get('mail ' + q.id)) return { ok: true, again: true };
-  const folder = reportFolder(tablet, q.folder), found = folder.getFilesByName('Report.pdf');
+  const folder = reportFolder(tablet, q.folder), found = notesIn(folder, NOTES);
   if (!found.hasNext()) return { ok: false, why: 'server', message: 'The report has not reached Drive yet.' };
   const pdf = found.next().getBlob().setName(folder.getName() + '.pdf'), fits = pdf.getBytes().length < 20 * 1024 * 1024;
   const mail = { to: to, name: 'ATLAS 46', subject: 'ATLAS 46 field notes: ' + folder.getName(), attachments: fits ? [pdf] : [],
