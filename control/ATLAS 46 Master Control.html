@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ATLAS 46 Master Control</title>
+<style>
+:root{--ground:#0b0f12;--line:#33404a;--text:#f4f7f8;--soft:#b9c4ca;--red:#f23b3b;--go:#5fe08a;--warn:#ffb84d}
+*{box-sizing:border-box;margin:0}[hidden]{display:none!important}
+body{background:var(--ground);color:var(--text);font:16px/1.45 "Segoe UI",system-ui,sans-serif;padding:28px clamp(16px,4vw,48px) 60px;max-width:1240px;margin:auto}
+h1{font:700 44px/1 "Bahnschrift SemiCondensed","Arial Narrow",Arial,sans-serif}h1 b{color:var(--red)}h1 span{font-size:26px;font-weight:600;margin-left:10px;color:var(--soft)}
+h2{font-size:21px;margin:34px 0 10px}
+.top{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between}
+#said{min-height:26px;margin:14px 0 0;font-weight:600}#said.bad{color:var(--warn)}
+button{font:600 15px "Segoe UI",system-ui,sans-serif;color:var(--text);background:#141b20;border:2px solid #60717d;padding:8px 14px;cursor:pointer}button:hover{border-color:var(--text)}button:disabled{opacity:.5;cursor:default}
+button.red{background:var(--red);border-color:var(--red);color:#0b0f12}button.on{border-color:var(--go);color:var(--go)}
+:focus-visible{outline:3px solid var(--text);outline-offset:2px}
+table{width:100%;border-collapse:collapse}th{text-align:left;color:var(--soft);font-weight:600;font-size:14px;padding:8px 12px 8px 0;border-bottom:2px solid var(--line)}td{padding:12px 12px 12px 0;border-bottom:1px solid var(--line);vertical-align:top}td small{color:var(--soft);display:block}td .acts{display:flex;flex-wrap:wrap;gap:8px}
+.wide{overflow-x:auto}.st{font-weight:700;white-space:nowrap}.st.on{color:var(--go)}.st.off{color:var(--red)}.st.wait{color:var(--warn)}
+form{display:flex;flex-wrap:wrap;gap:14px;align-items:end}label{display:grid;gap:5px;color:var(--soft);font-size:14px}input{font:16px "Segoe UI",system-ui,sans-serif;color:var(--text);background:#141b20;border:2px solid #60717d;padding:9px 11px;width:250px}
+#code{border:2px solid var(--go);padding:18px 20px;margin-top:16px}#code strong{font:700 34px/1.3 Consolas,monospace;letter-spacing:.04em;user-select:all}
+#alloff{border:2px solid var(--red);padding:14px 18px;margin-top:18px;font-weight:600}
+.hint{color:var(--soft);font-size:14px;margin-top:8px;max-width:76ch}ul{list-style:none;padding:0}li{padding:6px 0;border-bottom:1px solid var(--line);color:var(--soft)}li b{color:var(--text)}
+dialog{background:var(--ground);color:var(--text);border:2px solid var(--line);padding:24px;max-width:460px;margin:auto}dialog::backdrop{background:#000a}dialog p{margin-bottom:18px}dialog div{display:flex;gap:10px;justify-content:flex-end}dialog input{width:100%;margin-bottom:18px}
+</style>
+</head>
+<body>
+<div class="top"><h1>ATLAS <b>46</b><span>Master Control</span></h1><div><button id="refresh">Refresh</button> <button id="everyone" class="red">Turn everyone off</button></div></div>
+<p id="said" role="status">Loading the list</p>
+<p id="alloff" hidden>EVERYONE IS TURNED OFF. No device can use ATLAS 46 until you turn it back on.</p>
+<main id="main" hidden>
+<h2>Turn on a new device</h2>
+<form id="add"><label>Device name<input id="name" maxlength="40" required placeholder="Like LT-2 or E461-A" autocomplete="off"></label><label>Who has it<input id="person" maxlength="60" required placeholder="Like Lt. Smith" autocomplete="off"></label><button class="red">Make a one-time code</button></form>
+<div id="code" hidden><p id="codefor"></p><strong id="codetext"></strong><p class="hint">Works once, on one device, for 7 days. It is shown only now. If it gets lost, cancel it below and make another.</p></div>
+<h2>Devices</h2>
+<div class="wide"><table><thead><tr><th>Device</th><th>Who has it</th><th>Status</th><th>Last checked in</th><th></th></tr></thead><tbody id="devices"></tbody></table></div>
+<p class="hint"><b>Turn off</b> waits until nobody has used the device for half an hour, 12 hours at most, so it never cuts off a call. <b>Lost or stolen</b> locks it at once. Either one takes effect the next time the device has internet. A device that never connects locks after 30 days. Notes that were not sent stay on the device, locked.</p>
+<section id="codebox" hidden><h2>Codes not used yet</h2><div class="wide"><table><tbody id="codes"></tbody></table></div></section>
+<h2>Master list in OneDrive</h2>
+<p id="filesaid" class="hint"></p><p style="margin-top:10px"><button id="pickfile">Choose the list file</button></p>
+<h2>What was changed, and by whom</h2>
+<ul id="log"></ul>
+</main>
+<dialog id="ask"><p id="asktext"></p><input id="askinput" hidden maxlength="60"><div><button id="askno">Cancel</button><button id="askyes" class="red"></button></div></dialog>
+<script src="KEY - never share this file.js"></script>
+<script>
+'use strict';
+const RECEIVER = 'https://script.google.com/macros/s/AKfycbyxCLT9GQWoffksBDg47PFr9VGLM_2bUqnmmAKIm9bPscqQCjiQrKQu76RdMNCaV3CBcA/exec';
+const LIST = 'ATLAS 46 master list.csv', $ = id => document.getElementById(id), when = t => t ? new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'Never';
+const make = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+let data = null, busy = false;
+const say = (text, bad) => { $('said').textContent = text; $('said').className = bad ? 'bad' : ''; };
+async function call(act, more = {}) {
+  if (busy) return null; busy = true; document.querySelectorAll('button').forEach(b => { b.disabled = true; });
+  try {
+    if (typeof ATLAS_MASTER_KEY !== 'string') throw new Error('The key file is missing. "KEY - never share this file.js" must be in the same folder as this page.');
+    let a; try { const r = await fetch(RECEIVER, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, credentials: 'omit', body: JSON.stringify({ do: 'admin', master: ATLAS_MASTER_KEY, act, ...more }) }); a = await r.json(); } catch { throw new Error('No connection. Nothing was changed. Check the internet and press Refresh.'); }
+    if (!a.ok) throw new Error(a.message); data = a; return a;
+  } catch (err) { say(err.message, true); return null; }
+  finally { busy = false; document.querySelectorAll('button').forEach(b => { b.disabled = false; }); }
+}
+/* A question before anything that locks a device. */
+function ask(text, yes, value) { return new Promise(ok => { const d = $('ask'), i = $('askinput'); $('asktext').textContent = text; $('askyes').textContent = yes; i.hidden = value === undefined; i.value = value || ''; const end = v => { d.onclose = null; d.close(); ok(v); }; $('askyes').onclick = () => end(i.hidden ? true : i.value.trim()); $('askno').onclick = () => end(false); d.onclose = () => ok(false); d.showModal(); }); }
+function state(d) {
+  if (d.lost) return ['off', 'LOST: locked at once']; if (d.off) return ['off', 'OFF']; if (data.allOff) return ['off', 'OFF (everyone)'];
+  const days = (data.now - d.seen) / 864e5; if (d.seen && days > data.days) return ['wait', 'ON, but locked until it connects']; return ['on', 'ON'];
+}
+async function change(act, d, question, yes, done) { if (question && !await ask(question, yes)) return; if (await call(act, { slot: d.slot })) { show(); say(done); save(); } }
+function show() {
+  $('main').hidden = false; $('alloff').hidden = !data.allOff; $('everyone').textContent = data.allOff ? 'Turn everyone back on' : 'Turn everyone off';
+  $('devices').replaceChildren(...data.devices.map(d => { const [kind, text] = state(d), who = make('td', {}, d.person || 'Not filled in'), acts = make('div', { className: 'acts' });
+    const add = (label, cls, go) => acts.append(make('button', { textContent: label, className: cls, onclick: go }));
+    if (d.off) add('Turn on', 'on', () => change('on', d, '', '', `${d.name} is turned on. It opens the next time it has internet.`));
+    else { add('Turn off', '', () => change('off', d, `Turn off ${d.name}${d.person ? ', ' + d.person : ''}?`, 'Turn off', `${d.name} is turned off. It locks the next time it has internet, but not in the middle of a call.`)); }
+    if (!d.lost) add('Lost or stolen', '', () => change('lost', d, `Lock ${d.name} at once? It does not wait for a call to end. Use this only if the device is lost or stolen.`, 'Lock it', `${d.name} locks the moment it has internet.`));
+    add('Change person', '', async () => { const person = await ask(`Who has ${d.name} now?`, 'Save', d.person); if (person && await call('person', { slot: d.slot, person })) { show(); say(`${d.name} is now listed for ${person}.`); save(); } });
+    add('Remove', '', () => change('remove', d, `Take ${d.name} off the list? It will need a new code to be used again. Its folder in Drive stays.`, 'Remove', `${d.name} was removed.`));
+    return make('tr', {}, make('td', {}, make('b', { textContent: d.name }), make('small', { textContent: [d.device, d.id, d.version && 'version ' + d.version].filter(Boolean).join(', ') })), who, make('td', { className: 'st ' + kind, textContent: text }), make('td', { textContent: when(d.seen) }), make('td', {}, acts)); }));
+  if (!data.devices.length) $('devices').append(make('tr', {}, make('td', { colSpan: 5, textContent: 'No devices yet. Make a code above.' })));
+  $('codebox').hidden = !data.codes.length;
+  $('codes').replaceChildren(...data.codes.map(c => make('tr', {}, make('td', {}, make('b', { textContent: c.name })), make('td', { textContent: c.person }), make('td', { textContent: 'Good until ' + when(c.made + data.codeDays * 864e5) }), make('td', {}, make('button', { textContent: 'Cancel this code', onclick: () => change('remove', c, `Cancel the code for ${c.name}?`, 'Cancel the code', 'The code was canceled.') })))));
+  $('log').replaceChildren(...data.log.map(([t, who, what]) => make('li', {}, when(t) + '  ', make('b', { textContent: who }), ' ' + what)));
+}
+$('add').onsubmit = async e => { e.preventDefault(); const name = $('name').value.trim(), person = $('person').value.trim(), a = await call('code', { name, person }); if (!a) return; show(); $('code').hidden = false; $('codefor').textContent = `Code for ${name}, ${person}:`; $('codetext').textContent = a.code; $('name').value = $('person').value = ''; say('Give this code to them in person or by phone.'); save(); };
+$('refresh').onclick = load;
+$('everyone').onclick = async () => { const off = !data || !data.allOff; if (!await ask(off ? 'Turn off EVERY device, yours too? Each one locks the next time it has internet, but not in the middle of a call.' : 'Turn everyone back on? Devices you turned off one by one stay off.', off ? 'Turn everyone off' : 'Turn everyone on')) return; if (await call(off ? 'alloff' : 'allon')) { show(); say(off ? 'Everyone is turned off.' : 'Everyone is back on.'); save(); } };
+
+/* ---- the copy in OneDrive ---- */
+const cell = v => { v = String(v ?? ''); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+function csv() { const rows = [['Device', 'Who has it', 'Status', 'Last checked in', 'Turned on since', 'Device ID', 'Model', 'Version'], ...data.devices.map(d => [d.name, d.person, state(d)[1], when(d.seen), d.linked ? when(Date.parse(d.linked)) : '', d.id, d.device, d.version]), ...data.codes.map(c => [c.name, c.person, 'Code not used yet', '', '', '', '', '']), [], ['List saved ' + when(Date.now()) + '. To change anything, use ATLAS 46 Master Control. Typing in this file changes nothing.']]; return '\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n') + '\r\n'; }
+const db = work => new Promise((ok, no) => { const r = indexedDB.open('atlas46-control', 1); r.onupgradeneeded = () => r.result.createObjectStore('s'); r.onerror = () => no(r.error); r.onsuccess = () => { try { const q = work(r.result.transaction('s', 'readwrite').objectStore('s')); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); } catch (err) { no(err); } }; });
+let file = null;
+async function save(asked) {
+  if (!data) return; if (!file) { $('filesaid').textContent = `Press the button once and pick "${LIST}" in this folder. After that, it is kept up to date from here.`; return; }
+  try {
+    if (await file.queryPermission({ mode: 'readwrite' }) !== 'granted' && !(asked && await file.requestPermission({ mode: 'readwrite' }) === 'granted')) { $('filesaid').textContent = 'Chrome needs your OK to update the list file. Press the button and choose Allow.'; $('pickfile').textContent = 'Update the list file'; return; }
+    const w = await file.createWritable(); await w.write(csv()); await w.close(); $('filesaid').textContent = `"${file.name}" was updated ${when(Date.now())}.`; $('pickfile').textContent = 'Update the list file';
+  } catch { $('filesaid').textContent = 'The list file could not be updated. If it is open in Excel, close it and press the button.'; $('pickfile').textContent = 'Update the list file'; }
+}
+$('pickfile').onclick = async () => { if (!file) { try { file = await showSaveFilePicker({ suggestedName: LIST, types: [{ description: 'List', accept: { 'text/csv': ['.csv'] } }] }); await db(s => s.put(file, 'file')).catch(() => {}); } catch { return; } } save(true); };
+async function load() { say('Loading the list'); if (await call('list')) { show(); say(`${data.devices.length} device${data.devices.length === 1 ? '' : 's'}. Signed in as ${data.who}.`); save(); } }
+db(s => s.get('file')).then(f => { file = f || null; }).catch(() => {}).then(load);
+</script>
+</body>
+</html>
