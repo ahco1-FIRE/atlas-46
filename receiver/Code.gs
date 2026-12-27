@@ -153,11 +153,11 @@ function logSheet() {
 const tabOf = id => { const all = Sheets.Spreadsheets.get(id).sheets; return (all.filter(s => s.properties.title === 'Reports')[0] || all[0]).properties; };
 const tabName = id => "'" + String(tabOf(id).title || 'Reports').replace(/'/g, "''") + "'!";
 /* Everything on the sheet: where each column is now, and each line as { row, 'Date': ..., ... }. */
-function readLog(id) {
+function readLog(id, older) {
   const tab = tabName(id), all = Sheets.Spreadsheets.Values.get(id, tab + 'A1:AZ6000', { valueRenderOption: 'UNFORMATTED_VALUE' }).values || [];
   const top = all.findIndex(r => r.indexOf('Report ID') >= 0), at = {}; if (top < 0) throw new Error('The report log has lost its title row.');
   all[top].forEach((h, n) => { if (h && !(h in at)) at[h] = n; });
-  const lost = HEADS.filter(h => !(h in at) && !(OLD[h] in at)); if (lost.length) throw new Error('The report log is missing the column ' + lost.join(', '));
+  const lost = HEADS.filter(h => !(h in at) && !(OLD[h] in at)); if (lost.length && !older) throw new Error('The report log is missing the column ' + lost.join(', '));
   const rows = all.slice(top + 1).map((r, n) => { const o = { row: top + 2 + n }; HEADS.forEach(h => { const v = r[h in at ? at[h] : at[OLD[h]]]; o[h] = DAYS.indexOf(h) >= 0 ? undate(v) : String(v == null ? '' : v); }); return o; }).filter(o => HEADS.some(h => o[h]));
   return { tab: tab, at: at, rows: rows };
 }
@@ -173,7 +173,7 @@ const count = v => /^\d{1,5}$/.test(String(v)) ? Number(v) : '', yes = v => /^(y
 
 /* The look of the sheet. Runs once, when the sheet is made or when this version first meets an older one. Lines already there are carried over. */
 function dress(id) {
-  const had = Sheets.Spreadsheets.Values.get(id, tabName(id) + 'A1:AZ6000', { valueRenderOption: 'UNFORMATTED_VALUE' }).values || [], rows = had.length ? readLog(id).rows.filter(o => o['Report ID'] !== SELF) : [];
+  const had = Sheets.Spreadsheets.Values.get(id, tabName(id) + 'A1:AZ6000', { valueRenderOption: 'UNFORMATTED_VALUE' }).values || [], rows = had.length ? readLog(id, true).rows.filter(o => o['Report ID'] !== SELF) : [];
   const book = Sheets.Spreadsheets.get(id), sheet = book.sheets.filter(s => s.properties.title === 'Reports')[0] || book.sheets[0], tab = sheet.properties.sheetId, old = book.sheets.filter(s => s.properties.title === 'Overview')[0], N = HEADS.length, col = h => HEADS.indexOf(h), L = h => 'Reports!$' + A1(col(h)) + '$' + (TOP + 1) + ':$' + A1(col(h));
   const rgb = x => ({ red: parseInt(x.slice(0, 2), 16) / 255, green: parseInt(x.slice(2, 4), 16) / 255, blue: parseInt(x.slice(4), 16) / 255 }), ink = rgb('12181C'), white = rgb('FFFFFF'), red = rgb('B3131B'), soft = rgb('5B6770'), line = rgb('D5DADD'), pale = rgb('F4F6F7'), amber = rgb('FFF1D6');
   const area = (r, r2, c, c2, s) => { const o = { sheetId: s == null ? tab : s, startRowIndex: r, startColumnIndex: c, endColumnIndex: c2 }; if (r2) o.endRowIndex = r2; return o; };
