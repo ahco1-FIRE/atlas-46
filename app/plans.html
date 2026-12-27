@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Preplans - ATLAS 46</title>
+<title>Size-Up - ATLAS 46</title>
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#0b0f12">
 <link rel="manifest" href="manifest.webmanifest">
@@ -25,13 +25,16 @@
     <button id="out" aria-label="Zoom out">&minus;</button>
   </div>
   <button id="where"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5" stroke="currentColor" stroke-width="2.4"/></svg>My location</button>
+  <button id="add"><b aria-hidden="true">+</b>Add to map</button>
+  <div id="cross" hidden aria-hidden="true"></div>
+  <div id="adder" hidden><p>Move the map until the cross is on it.</p><button class="back" id="addme">Use my location</button><button class="pick" id="addhere">It is here</button><button class="back" id="addno">Cancel</button></div>
   <div id="quick" role="group" aria-label="Show on the map"></div>
-  <div id="layerbox" hidden><h3>Show on the map</h3><div class="chips" id="layerlist"></div><button class="pick" id="layersdone">Done</button></div>
+  <div id="layerbox" hidden><h3>Show on the map</h3><div class="chips" id="layerlist"></div><section id="find" class="part" hidden></section><button class="pick" id="layersdone">Done</button></div>
   <p id="note" role="status" hidden></p>
   <ul id="found" hidden></ul>
   <article id="card" hidden></article>
 </main>
-<section id="empty" hidden><h2>Preplans</h2><p id="why"></p><p id="howfar" role="status"></p><button class="pick" id="fetch" hidden>Try now</button><a class="pick" id="link" href="uploads.html" hidden>Link this tablet</a></section>
+<section id="empty" hidden><h2>Size-Up</h2><p id="why"></p><p id="howfar" role="status"></p><button class="pick" id="fetch" hidden>Try now</button><a class="pick" id="link" href="uploads.html" hidden>Link this tablet</a></section>
 <section id="viewer" hidden><div id="vbar"><button id="vclose" class="back">Back</button><p id="vname"></p><button id="vprev" class="back" aria-label="Page before">&lsaquo;</button><span id="vpage"></span><button id="vnext" class="back" aria-label="Next page">&rsaquo;</button></div><div id="vbox"><img id="vimg" alt="" draggable="false"></div></section>
 <script src="sync.js"></script>
 <script src="plans-core.js"></script>

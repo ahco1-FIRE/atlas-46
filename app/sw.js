@@ -1,6 +1,6 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.10.0';
+const VERSION = '1.11.0';
 const FILES = [
  [
   "app.css",
@@ -44,7 +44,7 @@ const FILES = [
  ],
  [
   "./",
-  "sha256-nmypgPaRUIthmLo/JFSfr/b6vInAmWisP3LJ1bfn/Mo="
+  "sha256-ep9diN94EQe8ND8WHaVwvtxRpTIl6/TwERSbbW8R2YU="
  ],
  [
   "jspdf.js",
@@ -60,23 +60,23 @@ const FILES = [
  ],
  [
   "plans-core.js",
-  "sha256-cHv1DpeLbtPdtWYZ8yhkyZc5rsc73qTWiK6vaIaCnCM="
+  "sha256-PmeX1V+yoEz6+Yt3GOi7zLYDL8OMF2JdW4h9lq5RWO8="
  ],
  [
   "plans-map.js",
-  "sha256-GdiN1VhyxqmdeLPSKP1RThkqllnEgqEauOskBjGhf+I="
+  "sha256-UnsdV4GEeY9NDGsww/QuxLwf7bwHVmaMICSWkIsgqUE="
  ],
  [
   "plans.css",
-  "sha256-ERA59CMW8qTC5tum+N2M30Wf6FTAOcIpzgQpyjnosI4="
+  "sha256-0W2wjAuwXm1wuaMQ+SUqI73mpuIxvM9R1To8ev5fsY0="
  ],
  [
   "plans.html",
-  "sha256-vVjUlMXx5f3xPLRWhNdN0+TI1RpLCoWdtrzwBZW5plM="
+  "sha256-veOnCL+Mid5hptcQjY+8fWQCgQdJT5eHS9t87jGOkb4="
  ],
  [
   "plans.js",
-  "sha256-FAMPBiSb4uT5ghhTFP/Iz0Y3DwCl510lGbg2qWlgv/Q="
+  "sha256-v34fv+3hHzo+5LK1l61IyrOBNB4JmZOd9xFrX2iwlvU="
  ],
  [
   "questions.js",
@@ -92,7 +92,7 @@ const FILES = [
  ],
  [
   "sync.js",
-  "sha256-/FoUfnR6sIpDoeG61oUWbgIRY17UTrw5onp0w7cY8Jw="
+  "sha256-mCn4FmJsL7kPFqIkuwvaOeCq2cDPSZxEKMtcLqZ3494="
  ],
  [
   "uploads.html",
@@ -104,7 +104,7 @@ const FILES = [
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.10.0-dd4aa5b0';
+const CACHE = PREFIX + '1.11.0-5a387131';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away
@@ -217,14 +217,14 @@ self.ATLAS = (() => {
   /* Put files in the waiting list. Using the same id again replaces what is still waiting, so only the newest copy is sent.
      folder: { id, name } files them in a folder of their own and keeps its name up to date. replace: true overwrites the file in Drive.
      mail: an address to email that folder's report to. log: facts for this folder's line in the report log. */
-  async function queue({ id, app, by = '', title = '', files = [], folder = null, replace = false, mail = '', reply = '', log = null }) {
+  async function queue({ id, app, by = '', title = '', files = [], folder = null, replace = false, mail = '', reply = '', log = null, pin = null }) {
     const rev = crypto.randomUUID(), list = [];
     for (let i = 0; i < files.length; i++) list.push({ key: `${id}/${rev}/${i}`, name: files[i].name, mime: files[i].mime, sha: await sha(files[i].bytes), sent: false });
     await tx(['entries', 'files'], 'readwrite', t => {
       const entries = t.objectStore('entries'), bytes = t.objectStore('files'), old = entries.get(id);
       old.onsuccess = () => {
         if (old.result) old.result.files.forEach(f => bytes.delete(f.key));
-        entries.put({ id, rev, app, by, title, created: Date.now(), folder, replace, mail, reply, log, files: list });
+        entries.put({ id, rev, app, by, title, created: Date.now(), folder, replace, mail, reply, log, pin, files: list });
         list.forEach((f, i) => bytes.put({ key: f.key, bytes: files[i].bytes }));
       };
     });
@@ -315,6 +315,7 @@ self.ATLAS = (() => {
         }
         if (old) continue;
         if (entry.log) await call({ do: 'log', key: link.key, folder: entry.folder, report: entry.log }); /* a line in the company's report log, after the report itself is safe */
+        if (entry.pin) await call({ do: 'pin', key: link.key, id: entry.id, pin: entry.pin }); /* a new pin for everyone's map, after its photo is safe */
         await ifSame(entry, t => {
           t.objectStore('entries').delete(entry.id);
           entry.files.forEach(f => t.objectStore('files').delete(f.key));
@@ -385,7 +386,7 @@ self.ATLAS = (() => {
       if (!lock) return 'busy';
       planBusy = true; let problem = null, done = false; tell();
       try {
-        const list = (await call({ do: 'plans', key: link.key })).files, have = new Set(await planTx('readonly', f => f.getAllKeys())), old = (await getConfig('plans')) || { files: [] };
+        const answer = await call({ do: 'plans', key: link.key }), list = answer.files; if (Array.isArray(answer.pins)) await setPins(answer.pins); const have = new Set(await planTx('readonly', f => f.getAllKeys())), old = (await getConfig('plans')) || { files: [] };
         const same = new Map(old.files.map(f => [f.name, f.sha])), want = list.filter(f => !have.has(f.name) || same.get(f.name) !== f.sha), got = new Map(list.filter(f => !want.includes(f)).map(f => [f.name, f]));
         /* The list on the tablet only ever names files that are really here. New files are added before old ones go. */
         const note = () => setConfig('plans', { files: [...got.values()], need: list.length, time: Date.now() });
@@ -398,11 +399,22 @@ self.ATLAS = (() => {
         await note(); done = true;
       } catch (err) {
         problem = { why: err.why || 'server', message: err.message };
-        if (err.why === 'key') { await planTx('readwrite', s => { s.clear(); }); await setConfig('plans', null); done = true; }
+        if (err.why === 'key') { await planTx('readwrite', s => { s.clear(); }); await setConfig('plans', null); await setConfig('pins', []); await setConfig('myPins', []); done = true; }
       } finally { planBusy = false; }
       await setConfig('plansTried', { key: link.key, time: Date.now(), done, problem }); tell(); return problem && problem.why;
     });
   }
+  /* ---- pins added with a tablet. 'pins' is what the company has. 'myPins' is what this tablet added or took off that the company list does not show yet. ---- */
+  const setPins = list => tx('config', 'readwrite', t => { const c = t.objectStore('config'), q = c.get('myPins'); q.onsuccess = () => { const has = new Map(list.map(p => [p.id, p])); c.put(list, 'pins'); c.put((q.result || []).filter(p => p.gone ? has.has(p.id) && !has.get(p.id).gone : !has.has(p.id)), 'myPins'); }; });
+  const myPin = p => tx('config', 'readwrite', t => { const c = t.objectStore('config'), q = c.get('myPins'); q.onsuccess = () => c.put([...(q.result || []).filter(x => x.id !== p.id), p], 'myPins'); });
+  async function pins() { const [all, mine] = await Promise.all([getConfig('pins'), getConfig('myPins')]), by = new Map([...(all || []), ...(mine || [])].map(p => [p.id, p])); return [...by.values()].filter(p => !p.gone); }
+  async function addPin(pin, photo) {
+    const id = crypto.randomUUID(), now = new Date(), day = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`, link = await getConfig('link'), files = [];
+    if (photo) { if (photo.size > MAX_FILE) throw new Error('That photo is too large. The limit is 30 MB.'); files.push({ name: `${day} Map pin ${pin.kind.replace(/[^\w ]/g, '')} ${id.slice(0, 8)}.${(photo.type || '').split('/')[1] === 'png' ? 'png' : 'jpg'}`, mime: photo.type || 'image/jpeg', bytes: await photo.arrayBuffer() }); }
+    const p = { ...pin, id, date: day, tablet: link && link.tablet || '' }; await queue({ id, app: 'Map pin', by: pin.by, title: `Map pin: ${pin.kind}`, files, pin: { ...p, photo: files.length ? files[0].name : '' } }); await myPin(p); tell(); return p;
+  }
+  /* Taking one off keeps its line in the company's list, marked Remove. */
+  async function dropPin(p) { await myPin({ id: p.id, gone: true }); await queue({ id: p.id, app: 'Map pin', title: 'Take a map pin off', pin: { id: p.id, gone: true } }); tell(); }
   async function planStatus() { const [p, t, link] = await Promise.all([getConfig('plans'), getConfig('plansTried'), getConfig('link')]); return { have: p ? p.files.length : 0, need: p ? p.need : 0, time: p && p.time, stamp: p ? p.files.filter(f => /json$/.test(f.name)).map(f => f.sha).join() : '', busy: planBusy, problem: t && t.problem, linked: !!link }; }
 
   /* ---- this tablet's profile. Built by itself the first time ATLAS opens and kept for good, so every report can say which tablet it came from.
@@ -447,6 +459,6 @@ self.ATLAS = (() => {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) go(); });
     setInterval(async () => { if ((await status()).waiting) go(); }, 30000);
   }
-  return { save, queue, upload, setup, status, start, roster, profile, forget, rename, receipts, plans: { file: planFile, status: planStatus, refresh: () => getPlans(true) } };
+  return { save, queue, upload, setup, status, start, roster, profile, forget, rename, receipts, plans: { file: planFile, status: planStatus, refresh: () => getPlans(true) }, pins: { list: pins, add: addPin, drop: dropPin } };
 })();
 

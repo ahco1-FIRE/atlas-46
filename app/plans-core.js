@@ -1,8 +1,8 @@
-/* ATLAS Preplans: reads the directory and answers "what do we know about this address?". No screen code here, so the tests can use it too.
+/* ATLAS Size-Up: reads the directory and answers "what do we know about this address?". No screen code here, so the tests can use it too.
    The directory comes only from the locked company Drive. Nothing about any building is in this public file. */
 'use strict';
 self.PLANS = (() => {
-  const SUFFIX = { STREET: 'ST', AVENUE: 'AVE', AV: 'AVE', ROAD: 'RD', DRIVE: 'DR', COURT: 'CT', LANE: 'LN', PLACE: 'PL', CIRCLE: 'CIR', TERRACE: 'TER', BOULEVARD: 'BLVD', PARKWAY: 'PKWY', TURNPIKE: 'TPKE', HIGHWAY: 'HWY', SQUARE: 'SQ', TRAIL: 'TRL', EXTENSION: 'EXT', CROSSING: 'XING', MOUNT: 'MT', MOUNTAIN: 'MTN', SAINT: 'ST', NORTH: 'N', SOUTH: 'S', EAST: 'E', WEST: 'W' };
+  const SUFFIX = { STREET: 'ST', AVENUE: 'AVE', AV: 'AVE', ROAD: 'RD', DRIVE: 'DR', COURT: 'CT', LANE: 'LN', PLACE: 'PL', CIRCLE: 'CIR', TERRACE: 'TER', BOULEVARD: 'BLVD', PARKWAY: 'PKWY', TURNPIKE: 'TPKE', HIGHWAY: 'HWY', SQUARE: 'SQ', TRAIL: 'TRL', EXTENSION: 'EXT', CROSSING: 'XING', PLAZA: 'PLZ', MOUNT: 'MT', MOUNTAIN: 'MTN', SAINT: 'ST', NORTH: 'N', SOUTH: 'S', EAST: 'E', WEST: 'W' };
   /* One spelling for every street, whoever typed it: Beaver Avenue = BEAVER AVE, and NJ-31, State Highway 31 and Rt. 31 are all RT 31. */
   function norm(s) {
     s = String(s || '').toUpperCase().replace(/\bCOUNTY ROAD (?=\d)/, 'COUNTY RT ').replace(/\bNEW JERSEY (?=\d)/, 'NJ ').replace(/['.]/g, '').replace(/[^A-Z0-9]+/g, ' ').trim().split(' ').map(w => SUFFIX[w] || w).join(' ');
@@ -68,10 +68,13 @@ self.PLANS = (() => {
     D.items.forEach(m => { const t = ['Solar Panel', 'Building/House Number'].includes(m.kind) ? m.t : [m.t, m.n].filter(Boolean).join('. '); if (t && !m.same) named.push({ w: norm(t), t: t.length > 70 ? t.slice(0, 67) + '...' : t, item: m, minor: m.kind === 'Solar Panel' ? 5 : 0 }); });
     D.plans.forEach(p => named.push({ w: norm(p.name), t: p.name, place: p.p, plan: p }));
     Object.entries(P.l).forEach(([j, t]) => named.push({ w: norm(t), t, place: +j }));
+    /* Business names from a public list. Ones that match no address keep only their own spot. */
+    const signs = new Map(); (D.names || []).forEach(r => { if (r[0] >= 0) signs.has(r[0]) ? signs.get(r[0]).push(r) : signs.set(r[0], [r]); named.push(r[0] >= 0 ? { w: norm(r[1]), t: r[1], place: r[0], minor: 1 } : { w: norm(r[1]), t: r[1], sign: { t: r[1], what: r[2], phone: r[3], addr: r[4], x: r[5], y: r[6] }, minor: 2 }); });
     D.hydrants.forEach(h => { if (h.t) named.push({ w: norm(h.t), t: h.t, hydrant: h }); });
     D.zones.forEach(z => named.push({ w: norm(z.n), t: z.n, zone: z }));
     const fits = (words, name) => { const w = name.split(' '); let from = 0; return words.every(q => { for (let k = from; k < w.length; k++) if (w[k].startsWith(q)) { from = k + 1; return true; } return false; }); };
-    const home = t => /^Clinton Township$/.test(t) ? 0 : 1;
+    const home = t => /^Clinton Township$/.test(t) ? 0 : 1, ours = t => /^(Clinton Township|Clinton Town|Lebanon)$/.test(t) ? 0 : .6;
+    const spoken = t => ({ 'Clinton Town': 'Town of Clinton', Lebanon: 'Lebanon Borough' })[t] || t; /* the way people say it */
     /* "96 main st lebanon": a town typed at the end without a comma. */
     const short = [...new Set(D.towns.map(t => norm(t.replace(/ (Township|Borough|Town)$/, ''))))].sort((a, b) => b.length - a.length);
     function search(text, most = 30) { const out = look(text, most); if (out.length || /,/.test(text)) return out; const s = norm(text), t = short.find(n => s.endsWith(' ' + n)); return t ? look(s.slice(0, -t.length - 1), 200).sort((a, b) => (norm(townOf(a.place ?? 0)).startsWith(t) ? 0 : 1) - (norm(townOf(b.place ?? 0)).startsWith(t) ? 0 : 1)).slice(0, most) : out; }
@@ -83,12 +86,12 @@ self.PLANS = (() => {
         /* Items on the map whose address the state does not list still have to be findable. */
         D.items.forEach(m => { if (m.p >= 0) return; const a = split(m.a); if (a.n.startsWith(q.n) && fits(words, a.s)) out.push({ item: m, title: m.a.split(',').slice(0, 2).join(','), rank: (a.n === q.n ? 1 : 101) }); });
       } else if (!bare) {
-        names.forEach((s, k) => { if (rows[k].length && fits(words, s)) { const towns = [...new Set(rows[k].map(townOf))]; out.push({ street: k, title: D.streets[k], towns, count: rows[k].length, rank: (s.startsWith(q.s) ? 10 : 14) + Math.min(...towns.map(home)) }); } });
+        names.forEach((s, k) => { if (rows[k].length && fits(words, s)) { const towns = [...new Set(rows[k].map(j => spoken(townOf(j))))]; out.push({ street: k, title: D.streets[k], towns, count: rows[k].length, rank: (s.startsWith(q.s) ? 10 : 14) + Math.min(...towns.map(home), 1) }); } });
       }
       const nameWords = norm(text).split(' ').filter(Boolean);
-      if (nameWords.join('').length > 1) for (const n of named) if (fits(nameWords, n.w)) out.push({ ...n, title: n.t, rank: (n.w.startsWith(nameWords[0]) ? 6 : 16) + (n.plan ? -3 : 0) + (n.minor || 0) });
+      if (nameWords.join('').length > 1) for (const n of named) if (fits(nameWords, n.w)) out.push({ ...n, title: n.t, rank: (n.w.startsWith(nameWords[0]) ? 6 : 16) + (n.plan ? -3 : 0) + (n.minor || 0) + (n.place >= 0 ? ours(townOf(n.place)) : 0) });
       out.sort((a, b) => a.rank - b.rank);
-      const seen = new Set(); return out.filter(r => { const k = [r.place, r.street, r.hydrant && r.hydrant.i, r.zone && r.zone.n, r.item && r.title, r.plan && r.plan.name].join('|'); return !seen.has(k) && seen.add(k); }).slice(0, most);
+      const seen = new Set(); return out.filter(r => { const k = [r.place, r.street, r.hydrant && (r.hydrant.i || r.hydrant.x), r.sign && r.sign.t + r.sign.x, r.zone && r.zone.n, r.item && r.title, r.plan && r.plan.name].join('|'); return !seen.has(k) && seen.add(k); }).slice(0, most);
     }
 
     const inRing = (p, x, y) => { let c = false; for (let a = 0, b = p.length - 2; a < p.length; b = a, a += 2) if (p[a + 1] > y !== p[b + 1] > y && x < (p[b] - p[a]) * (y - p[a + 1]) / (p[b + 1] - p[a + 1]) + p[a]) c = !c; return c; };
@@ -100,7 +103,7 @@ self.PLANS = (() => {
     const ponds = (D.ponds || []).filter(p => p[1] >= .25).map(p => ({ t: p[0], acres: p[1], r: p[2].map(chain) })), lines = (D.hv || []).map(h => ({ volts: h[0], r: [chain(h[1])] })), flood = (D.flood || []).map(f => ({ z: f[0], r: f[1].map(chain) }));
     function edge(shape, x, y) { let b = 1e9, bx = 0, by = 0; for (const p of shape.r) for (let i = 2; i < p.length; i += 2) { const x1 = p[i - 2] * squeeze, y1 = p[i - 1], dx = p[i] * squeeze - x1, dy = p[i + 1] - y1, t = Math.max(0, Math.min(1, ((x * squeeze - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy || 1))), qx = x1 + t * dx, qy = y1 + t * dy, d = Math.hypot(qx - x * squeeze, qy - y); if (d < b) { b = d; bx = qx / squeeze; by = qy; } } return { m: b * YARD, feet: Math.round(b * YARD * FEET / 10) * 10, way: compass(x, y, bx, by), h: shape }; }
     const inShape = (shape, x, y) => shape.r.filter(p => inRing(p, x, y)).length % 2 === 1;
-    const kinds = (...k) => D.items.filter(m => k.includes(m.kind)), landing = kinds('Helicopter Landing Zone', 'Airport or heliport'), marks = kinds('Mile/Road'), limits = kinds('Weight or height limit', 'Bridge Height Restriction', 'Road/Bridge Weight Restriction', 'Road/Bridge Closure'), tracks = kinds('Railroad crossing ID', 'Railroad Crossing'), people = kinds('School or day care', 'Nursing home'), tanks = kinds('Underground fuel tanks');
+    const sets = [], kinds = (...k) => { const l = D.items.filter(m => k.includes(m.kind)); sets.push([k, l]); return l; }, drafts = kinds('Possible draft spot'), landing = kinds('Helicopter Landing Zone', 'Airport or heliport'), marks = kinds('Mile/Road', 'Highway exit'), limits = kinds('Weight or height limit', 'Bridge Height Restriction', 'Road/Bridge Weight Restriction', 'Road/Bridge Closure'), tracks = kinds('Railroad crossing ID', 'Railroad Crossing'), people = kinds('School or day care', 'Nursing home'), tanks = kinds('Underground fuel tanks'), power = kinds('Electric substation');
     const water = kinds('Non-Hydrant Water Source', 'Fill site').filter(m => !/OUT OF SERVICE|\bOOS\b/i.test(m.t + m.n));
 
     /* ---- cross streets: where the state's road pieces of two different names meet ---- */
@@ -119,17 +122,39 @@ self.PLANS = (() => {
       for (const r of list) { const name = [...r.c.names].filter(([k]) => k !== on.key).map(([, n]) => n).join(' and '), dx = (r.c.x - x) * squeeze, dy = r.c.y - y; if (!seen.length || (seen.length === 1 && dx * seen[0].dx + dy * seen[0].dy < 0 && name !== seen[0].name)) seen.push({ name, dx, dy, feet: Math.round(r.m * FEET / 10) * 10, way: compass(x, y, r.c.x, r.c.y) }); if (seen.length === 2) break; }
       return { road: on.n, feet: best.feet, corners: seen };
     }
+    /* ---- pins an officer added with the tablet ---- */
+    function place(q) {
+      const x = Math.round((q.lng - D.from[0]) * 1e5), y = Math.round((q.lat - D.from[1]) * 1e5), said = [q.note, q.near].filter(Boolean).join('. ');
+      const m = { pin: q.id, own: q.tablet, checked: !!q.checked, x, y, src: `Added by ${[q.by, q.tablet].filter(Boolean).join(', ') || 'a tablet'}, ${q.date}` };
+      if (q.kind === 'Hydrant') { Object.assign(m, { i: q.id, t: '', ok: 1, s: 'Not known', flow: q.flow || '', notes: said, addr: q.address || '' }); D.hydrants.push(m); dryAt = null; return m; }
+      Object.assign(m, { i: q.id, k: kindNo(q.kind), kind: q.kind, no: D.items.length, t: '', n: said, a: q.address || '', d: [], p: door(q.address, x, y, 500) }); D.items.push(m); add(m.p, m); sets.forEach(([k, l]) => { if (k.includes(m.kind)) l.push(m); }); if (said) named.push({ w: norm(said), t: said.slice(0, 70), item: m, minor: 0 }); return m;
+    }
+    function unplace(id) { const out = l => { for (let k = l.length - 1; k >= 0; k--) if (l[k].pin === id) l.splice(k, 1); }; out(D.hydrants); out(D.items); sets.forEach(([, l]) => out(l)); at.forEach(l => out(l)); for (let k = named.length - 1; k >= 0; k--) if (named[k].item && named[k].item.pin === id) named.splice(k, 1); dryAt = null; }
+    const pinned = () => [...D.hydrants, ...D.items].filter(m => m.pin);
+
+    /* ---- where is the map missing a hydrant? An address on public water with none within 1,000 feet. ---- */
+    let dryAt = null; const SIDE = 400;
+    function gaps() {
+      if (dryAt) return dryAt; dryAt = new Uint8Array(N); if (!P.w) return dryAt; const near = new Map();
+      D.hydrants.forEach(h => { if (!h.ok) return; const k = Math.floor(h.x / SIDE) + ',' + Math.floor(h.y / SIDE); near.has(k) ? near.get(k).push(h) : near.set(k, [h]); });
+      for (let j = 0; j < P.w.length; j++) { if (P.w[j] < 0) continue; const a = Math.floor(P.x[j] / SIDE), b = Math.floor(P.y[j] / SIDE); let wet = false; for (let u = a - 1; u <= a + 1 && !wet; u++) for (let v = b - 1; v <= b + 1 && !wet; v++) wet = (near.get(u + ',' + v) || []).some(h => meters(P.x[j], P.y[j], h.x, h.y) <= 305); if (!wet) dryAt[j] = 1; }
+      return dryAt;
+    }
+    /* The same, counted by town, for the towns the company's own hydrants reach. */
+    function gapTowns() { const g = gaps(), n = new Map(), mine = new Set(D.hydrants.filter(h => !h.src).map(h => P.t[closest(h.x, h.y, 400)])); for (let j = 0; j < g.length; j++) if (g[j]) n.set(P.t[j], [...(n.get(P.t[j]) || []), j]); return [...n].filter(([t]) => mine.has(t)).map(([t, l]) => ({ town: spoken(D.towns[t]), count: l.length, x: l.map(j => P.x[j]).sort((a, b) => a - b)[l.length >> 1], y: l.map(j => P.y[j]).sort((a, b) => a - b)[l.length >> 1] })).sort((a, b) => b.count - a.count); }
+
     /* Everything about one spot. j is an address, or -1 for a spot on the map with no address of its own. */
     function about(j, x, y) {
       if (j >= 0) { x = P.x[j]; y = P.y[j]; }
       const here = (j >= 0 && at.get(j)) || [], beside = D.items.filter(m => !here.includes(m) && !['Building/House Number', 'Mile/Road', 'Solar Panel', 'School or day care', 'Underground fuel tanks', 'Possible draft spot'].includes(m.kind)).map(m => ({ m, d: meters(x, y, m.x, m.y) })).filter(r => r.d < 60).sort((a, b) => a.d - b.d).map(r => ({ item: r.m, feet: Math.round(r.d * FEET / 10) * 10, way: compass(x, y, r.m.x, r.m.y) }));
       const f = j >= 0 && P.f[j] >= 0 ? D.facts[P.f[j]] : null;
-      return { j, x, y, title: j >= 0 ? address(j) : '', town: j >= 0 ? townOf(j) : '', units: P.u[j] || 0, landmark: P.l[j] || '', here, beside, plans: planAt.get(j) || [], zones: zonesAt(x, y), hydrants: nearest(D.hydrants.filter(h => h.ok), x, y, 3, 1610), dead: nearest(D.hydrants.filter(h => !h.ok), x, y, 3, 300), water: nearest(water, x, y, 1, 5000), area: (j >= 0 && P.a && P.a[j]) || 0,
+      const q = j >= 0 ? j : closest(x, y, 120), dry = q >= 0 && gaps()[q] ? D.systems[P.w[q]] : '';
+      return { dry, signs: signs.get(j) || [], station: nearest(power, x, y, 1, 150)[0] || null, j, x, y, title: j >= 0 ? address(j) : '', town: j >= 0 ? spoken(townOf(j)) : '', units: P.u[j] || 0, landmark: P.l[j] || '', here, beside, plans: planAt.get(j) || [], zones: zonesAt(x, y), hydrants: nearest(D.hydrants.filter(h => h.ok), x, y, 3, 1610), dead: nearest(D.hydrants.filter(h => !h.ok), x, y, 3, 300), water: nearest(water, x, y, 1, 5000), area: (j >= 0 && P.a && P.a[j]) || 0,
         pond: ponds.map(p => edge(p, x, y)).filter(r => r.m < 1610).sort((a, b) => a.m - b.m)[0] || null, power: lines.map(l => edge(l, x, y)).filter(r => r.m < 92).sort((a, b) => a.m - b.m)[0] || null, flood: (flood.find(f => inShape(f, x, y)) || {}).z || '',
-        landing: nearest(landing, x, y, 3, 16000), marks: nearest(marks, x, y, 2, 3300), draft: nearest(kinds('Possible draft spot'), x, y, 2, 3300), limits: nearest(limits, x, y, 4, 2500), tracks: nearest(tracks, x, y, 2, 1000), people: nearest(people.filter(m => !here.includes(m)), x, y, 4, 805), tanks: nearest(tanks.filter(m => !here.includes(m)), x, y, 3, 305),
+        landing: nearest(landing, x, y, 3, 16000), marks: nearest(marks, x, y, 2, 3300), draft: nearest(drafts, x, y, 2, 3300), limits: nearest(limits, x, y, 4, 2500), tracks: nearest(tracks, x, y, 2, 1000), people: nearest(people.filter(m => !here.includes(m)), x, y, 4, 805), tanks: nearest(tanks.filter(m => !here.includes(m)), x, y, 3, 305),
         facts: f && { exact: f[5] || '', use: f[0], stories: f[1], wall: f[2], code: f[3], year: f[4] } };
     }
-    return { streets, cross, ponds, lines, flood, chain, D, N, squeeze, meters, compass, door, search, about, closest, address, townOf, known, zonesAt, nearest, rows, names, at };
+    return { place, unplace, pinned, gaps, gapTowns, streets, cross, ponds, lines, flood, chain, D, N, squeeze, meters, compass, door, search, about, closest, address, townOf: j => spoken(townOf(j)), known, zonesAt, nearest, rows, names, at };
   }
 
   /* A document is stored as one file: how many pages, how long each one is, then the pages as pictures. */

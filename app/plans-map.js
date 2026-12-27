@@ -28,7 +28,6 @@ self.PlanMap = (canvas, book, M, hooks) => {
     if (s.cross) { g.beginPath(); g.moveTo(x - r, y - r); g.lineTo(x + r, y + r); g.moveTo(x + r, y - r); g.lineTo(x - r, y + r); g.lineWidth = 3; g.strokeStyle = '#ff2a2a'; g.stroke(); }
   }
   let drawn = []; /* what can be tapped right now */
-  const all = [...D.hydrants, ...D.items];
   function draw() {
     const t0 = performance.now(), m = z / PLANS.YARD; /* m: screen dots for each meter */
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = look.ground; g.fillRect(0, 0, w, h); g.lineCap = 'round'; g.lineJoin = 'round';
@@ -53,7 +52,8 @@ self.PlanMap = (canvas, book, M, hooks) => {
     if (m > 1.1) for (const j of around('doors')) { const x = sx(P.x[j]), y = sy(P.y[j]); text(P.n[j], x, y, m > 2 ? 15 : 12.5, look.door); }
     if (m < .2) for (const [n, x, y] of M.towns) { const a = sx(x), b = sy(y); if (a > 0 && a < w && b > 0 && b < h) text(n, a, b, 17, look.name, 0, 700); }
     if (show.has('boxes')) for (const q of D.zones) { let x = 0, y = 0; const n = q.p.length / 2; for (let i = 0; i < q.p.length; i += 2) { x += q.p[i] / n; y += q.p[i + 1] / n; } text(q.n, sx(x), sy(y), 18, look.zone, 0, 700); }
-    drawn = []; for (const q of all) { if (!show.has(hooks.group(q))) continue; const x = sx(q.x), y = sy(q.y); if (x < -20 || x > w + 20 || y < -20 || y > h + 20) continue; drawn.push([x, y, q]); }
+    if (show.has('gaps')) { const gap = book.gaps(); g.fillStyle = '#ff4fd8'; const s = m > .55 ? 7 : m > .15 ? 4 : 2.2; g.beginPath(); for (const j of around('doors')) if (gap[j]) { const x = sx(P.x[j]), y = sy(P.y[j]); g.moveTo(x + s, y + (m > 1.1 ? 15 : 0)); g.arc(x, y + (m > 1.1 ? 15 : 0), s, 0, 7); } g.fill(); }
+    drawn = []; for (const q of [...D.hydrants, ...D.items]) { if (!show.has(hooks.group(q))) continue; const x = sx(q.x), y = sy(q.y); if (x < -20 || x > w + 20 || y < -20 || y > h + 20) continue; drawn.push([x, y, q]); }
     /* With only a few things on the screen they can be big, even zoomed all the way out. */
     const few = drawn.length < 70, r = m > .55 ? 15 : m > .2 || few ? 12 : m > .09 || drawn.length < 160 ? 7 : 4; for (const [x, y, q] of drawn) mark(q, x, y, r);
     if (me) { const x = sx(me.x), y = sy(me.y); g.beginPath(); g.arc(x, y, Math.max(12, me.far * m), 0, 7); g.fillStyle = 'rgba(64,156,255,.22)'; g.fill(); g.beginPath(); g.arc(x, y, 9, 0, 7); g.fillStyle = '#409cff'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#fff'; g.stroke(); }
