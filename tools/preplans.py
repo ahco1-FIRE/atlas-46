@@ -237,7 +237,7 @@ if walk:
         if ac<.5 or a['FTYPE_DESCRIPTION'] not in('Lake/Pond','Reservoir'): continue
         g=Polygon([(X(x)*.76,Y(y)) for x,y in max(r['geometry']['rings'],key=len)]).buffer(0);k=tree.nearest(g);d=walk[k][0].distance(g)*1.11
         if d<=25:
-            p=nearest_points(walk[k][0],g)[1];pub('Possible draft spot',(a['WATERBODY_NAME'] or a['GNIS_NAME'] or '').strip(),f"{ac:,.1f} acres, about {round(d*3.28/5)*5} ft from {walk[k][1] or 'a road'}. Found on a map. Nobody has checked depth, bank or access",'',W+p.x/.76/1e5,S+p.y/1e5,'State water map, 2020')
+            p=nearest_points(walk[k][0],g)[1];pub('Possible draft spot',(a['WATERBODY_NAME'] or a['GNIS_NAME'] or '').strip(),f"{ac:,.1f} acres, about {round(d*3.28/5)*5} ft from {'a road' if walk[k][1] in('','Unnamed Segment') else walk[k][1]}. Found on a map. Nobody has checked depth, bank or access",'',W+p.x/.76/1e5,S+p.y/1e5,'State water map, 2020')
 # Power, exits and chemicals from public lists.
 main=[LineString([(X(x)*.76,Y(y)) for x,y in q]) for r in O('roads') if r['attributes']['ROADCLASS']=='S1100' for q in r['geometry']['paths'] if len(q)>1];mainname=[(r['attributes']['PRIMENAME'] or '').strip() for r in O('roads') if r['attributes']['ROADCLASS']=='S1100' for q in r['geometry']['paths'] if len(q)>1]
 exits=[]
@@ -253,6 +253,18 @@ for f,what in [('rcra','Makes a large amount of hazardous waste'),('tri','Report
         a=r['attributes']
         if f=='rcra' and a['INTEREST_TYPE'] not in('LQG','TSD') or re.search('CLOSED',str(a['ACTIVE_STATUS'])) or (a['REGISTRY_ID'],f) in seen: continue
         seen.add((a['REGISTRY_ID'],f));pub('Chemicals on site',a['PRIMARY_NAME'].strip(),what+'. The list keeps old and one-time entries, so it may be gone',f"{a['LOCATION_ADDRESS'].strip()}, {(a['CITY_NAME'] or '').strip().title()}",r['geometry']['x'],r['geometry']['y'],'EPA list, December 2026')
+# Trails, and the parts of a park that matter for getting to someone. Restrooms and playgrounds are left out.
+trails=[]
+for r in O('trails'):
+    a=r['attributes'];c=(a['TRL_COLOR'] or '').replace('Lt ','Light ');park=(a['PARK_NAME'] or '').strip()
+    for q in r['geometry']['paths']:
+        for s in lay(LineString(q),.00001): trails.append([re.sub(r'\s+',' ',a['TRAIL_NAME'] or 'Trail').strip(),'' if c in('NA','') else c,(a['TRL_SRFACE'] or '').replace('Unknown',''),'' if park=='Non-State Land' else park,s])
+PARK={'Parking':'Parking','Unpaved Parking':'Parking, unpaved','Pulloff Parking':'Pull-off parking','Gate - Metal':'Metal gate','Gate - Wire':'Wire gate','Gate - Wood':'Wood gate','Boat Launch':'Boat launch','Cartop Boat Launch':'Small boat launch, no trailers','Entrance':'Entrance','Bridge':'Bridge','Boardwalk':'Boardwalk','Campground':'Campground','Group Campground':'Group campground','Office':'Office','Visitor Contact Station':'Visitor station','Shelter':'Shelter','Picnic Pavilion':'Pavilion','Dam':'Dam','Beach Access':'Beach access','Range - Centerfire Rifle':'Rifle range','Range - Shotgun':'Shotgun range','Range - Archery':'Archery range'}
+for r in O('parkpoi'):
+    a=r['attributes'];k=PARK.get(a['FEATURE_TYPE'])
+    if k and a['OPNS_STAT']!='Closed':
+        n=re.sub(r'\s+',' ',a['FEATURE_NAME'] or '').strip();y=(a['SCRCE_DATE'] or '')[-2:];pub('Park access',k+('' if not n or n.lower() in k.lower() else ': '+n),(a['FACILITY_LABEL'] or '').strip(),'',r['geometry']['x'],r['geometry']['y'],'NJ DEP parks list'+(', 20'+y if y.isdigit() else ''))
+say('Trail pieces:',len(trails),'on',len({(t[0],t[3]) for t in trails}),'trails')
 say('Community hydrants added:',sum(1 for h in hyd if h.get('src')))
 say('From public lists:',dict(collections.Counter(kinds[m['k']] for m in items if m.get('src'))),'Open water:',len(ponds),'Flood areas:',len(flood),'High-voltage lines:',len(hv),'Addresses with a building size:',sum(1 for v in P['a'] if v))
 water=[] if ponds else shp('tl_2025_34019_areawater',.00003);streams=shp('tl_2025_34*_linearwater',.00003);rail=shp('tl_2025_us_rails',.00003)
@@ -268,7 +280,7 @@ for d in sorted(docs,key=lambda d:d['h']):
     while os.path.exists(f"{A.out}/{d['f']}") and os.path.getsize(f"{A.out}/{d['f']}")+len(bodies[d['h']])>7000000: part+=1;d['f']=f"docs-{d['h'][0]}{part}.bin"
     with open(f"{A.out}/{d['f']}",'ab') as o: d['o']=o.tell();o.write(bodies[d['h']])
 today=datetime.date.today().isoformat();put=lambda n,o:open(f'{A.out}/{n}','w').write(json.dumps(o,separators=(',',':')))
-put('index.json',{'v':1,'made':today,'from':[W,S],'size':[X(E),Y(N)],'iar':datetime.datetime.fromisoformat(iar['readAt'].replace('Z','+00:00')).astimezone(zoneinfo.ZoneInfo('America/New_York')).date().isoformat() if iar.get('readAt') else '','tax':newest,'kinds':kinds,'towns':towns,'streets':streets,'facts':facts,'places':P,'items':items,'hydrants':hyd,'zones':zones,'plans':plans,'docs':docs,'ponds':ponds,'flood':flood,'hv':hv})
+put('index.json',{'v':1,'made':today,'from':[W,S],'size':[X(E),Y(N)],'iar':datetime.datetime.fromisoformat(iar['readAt'].replace('Z','+00:00')).astimezone(zoneinfo.ZoneInfo('America/New_York')).date().isoformat() if iar.get('readAt') else '','tax':newest,'kinds':kinds,'towns':towns,'streets':streets,'facts':facts,'places':P,'items':items,'hydrants':hyd,'zones':zones,'plans':plans,'docs':docs,'ponds':ponds,'flood':flood,'hv':hv,'trails':trails})
 # Business names go on the addresses they match. The app's own address reader does the matching, so both always agree.
 b=f'{A.open}/ov_place.json'
 if os.path.exists(b): say(subprocess.run(['node',os.path.dirname(os.path.abspath(__file__))+'/names.mjs',f'{A.out}/index.json',b],check=True,capture_output=True,text=True).stdout.strip())
