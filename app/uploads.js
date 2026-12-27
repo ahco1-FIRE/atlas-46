@@ -46,13 +46,29 @@ $('entry').addEventListener('submit', async e => {
 });
 $('setup').addEventListener('submit', async e => {
   e.preventDefault();
-  const b = $('setup').querySelector('button'); b.disabled = true; $('setupmsg').textContent = 'Linking';
+  const b = $('setup').querySelector('button:not([type])'); b.disabled = true; $('setupmsg').textContent = 'Linking';
   try { await ATLAS.setup($('code').value, $('tablet').value.trim()); $('code').value = ''; $('setupmsg').textContent = ''; }
   catch (err) { $('setupmsg').textContent = err.message; }
   b.disabled = false;
 });
+/* Names are built by tapping: where the tablet lives, then a letter. That keeps every name the same shape. Anything else can still be typed. */
+const HOMES = ['E461', 'E462', 'TL46', 'S46', 'B46', 'C46', 'DC46', 'CAR461', 'CAR462', 'CAR463', 'U46', 'PT46', 'GAT46', 'TRL463', 'STATION', 'SPARE', 'TEST'], LETTERS = ['A', 'B', 'C', 'D'];
+function builder(box, input) {
+  let home = '', letter = 'A';
+  const row = (title, list, now, tap) => { const p = document.createElement('p'), g = document.createElement('div'); p.textContent = title; g.className = 'chips'; g.append(...list.map(t => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.setAttribute('aria-pressed', now() === t); b.onclick = () => { tap(t); if (home) input.value = `${home}-${letter}`; draw(); }; return b; })); return [p, g]; };
+  const draw = () => box.replaceChildren(...row('Where does this tablet live?', HOMES, () => home, t => { home = t; }), ...row('First tablet there is A, second is B', LETTERS, () => letter, t => { letter = t; }));
+  box.style.display = 'grid'; box.style.gap = '.8rem'; draw();
+}
+builder($('renamepick'), $('newname')); builder($('setuppick'), $('tablet'));
+$('renameopen').onclick = () => { $('namer').hidden = !$('namer').hidden; $('namemsg').textContent = ''; if (!$('namer').hidden) $('namer').scrollIntoView({ block: 'start' }); };
+$('namer').addEventListener('submit', async e => {
+  e.preventDefault(); const b = $('namer').querySelector('button:not([type])'); b.disabled = true; $('namemsg').textContent = 'Saving';
+  try { const name = await ATLAS.rename($('newname').value.trim()); $('newname').value = ''; $('namemsg').textContent = `This tablet is now ${name}.`; await showProfile(); }
+  catch (err) { $('namemsg').textContent = 'Not changed. ' + err.message; }
+  b.disabled = false;
+});
 /* What every report from this tablet is signed with. */
-async function showProfile() { const me = await ATLAS.profile(); $('pname').textContent = me.name || 'Not linked yet'; $('pid').textContent = me.id; $('pdevice').textContent = me.device || 'Not known'; $('pversion').textContent = me.version || 'Not known'; $('profile').hidden = false; }
+async function showProfile() { const me = await ATLAS.profile(); $('pname').textContent = me.name || 'Not linked yet'; $('pid').textContent = me.id; $('pdevice').textContent = me.device || 'Not known'; $('pversion').textContent = me.version || 'Not known'; $('profile').hidden = false; $('renameopen').hidden = !me.name; }
 ATLAS.start(() => { show(); showProfile().catch(() => {}); });
 /* The test form is only for checking a tablet: uploads.html#test */
 const testing = () => { $('entry').hidden = location.hash !== '#test'; };

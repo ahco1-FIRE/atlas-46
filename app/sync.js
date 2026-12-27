@@ -87,6 +87,7 @@ self.ATLAS = (() => {
   async function forget(place) {
     const gone = [];
     await tx(['entries', 'files'], 'readwrite', t => { const e = t.objectStore('entries'), q = e.getAll(); q.onsuccess = () => q.result.filter(x => x.folder && x.folder.id === place).forEach(x => { gone.push(x.id); x.files.forEach(f => t.objectStore('files').delete(f.key)); e.delete(x.id); }); });
+    await tx('config', 'readwrite', t => t.objectStore('config').delete('sent ' + place));
     tell(); return { gone, sending };
   }
 
@@ -118,6 +119,19 @@ self.ATLAS = (() => {
     askAndroid();
     upload();
     return a.tablet;
+  }
+
+  /* Give this tablet a new name. Its Drive folder and its lines in the report log follow. The ID never changes. */
+  async function rename(tablet) {
+    const link = await getConfig('link'); if (!link) throw new Error('Link this tablet first.');
+    const me = await profile(), a = await call({ do: 'rename', key: link.key, tablet, id: me.id });
+    await setConfig('link', { ...link, tablet: a.tablet }); tell(); upload(); return a.tablet;
+  }
+
+  /* Proof of delivery for each report, by report ID: { report: time, mails: [{ to, time }] } */
+  async function receipts() {
+    const range = IDBKeyRange.bound('sent ', 'sent!'), [keys, all] = await Promise.all([tx('config', 'readonly', t => t.objectStore('config').getAllKeys(range)), tx('config', 'readonly', t => t.objectStore('config').getAll(range))]);
+    return new Map(keys.map((k, n) => [k.slice(5), all[n]]));
   }
 
   async function sendAll() {
@@ -153,7 +167,9 @@ self.ATLAS = (() => {
         await ifSame(entry, t => {
           t.objectStore('entries').delete(entry.id);
           entry.files.forEach(f => t.objectStore('files').delete(f.key));
-          t.objectStore('config').put({ time: Date.now(), name: entry.title }, 'last');
+          const c = t.objectStore('config'), now = Date.now(); c.put({ time: now, name: entry.title }, 'last');
+          /* The receipt: written only here, after Drive read its copy back and it matched, or after Google took the email. */
+          if (place) { const q = c.get('sent ' + place); q.onsuccess = () => { const v = q.result || { mails: [] }; if (entry.mail) v.mails = [...v.mails, { to: entry.mail, time: now }].slice(-20); else if (entry.log) v.report = now; c.put(v, 'sent ' + place); }; }
         });
         tell();
       } catch (err) {
@@ -246,5 +262,5 @@ self.ATLAS = (() => {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) go(); });
     setInterval(async () => { if ((await status()).waiting) go(); }, 30000);
   }
-  return { save, queue, upload, setup, status, start, roster, profile, forget };
+  return { save, queue, upload, setup, status, start, roster, profile, forget, rename, receipts };
 })();

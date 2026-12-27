@@ -23,10 +23,20 @@
     <div class="row"><span class="label">Model</span><span class="value" id="pdevice"></span></div>
     <div class="row"><span class="label">Version</span><span class="value" id="pversion"></span></div>
   </section>
+  <button class="pick" id="renameopen" hidden>Change the tablet name</button>
+  <form id="namer" hidden>
+    <h3>Change the tablet name</h3>
+    <p class="hint">Needs Wi-Fi. The Drive folder and the report log change to match.</p>
+    <div id="renamepick"></div>
+    <label>Tablet name<input id="newname" maxlength="40" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Like E461-A"></label>
+    <button>Save this name</button>
+    <p class="msg" id="namemsg" role="status"></p>
+  </form>
   <form id="setup" hidden>
     <h3>Link this tablet to the company Drive</h3>
     <p>Do this once, on Wi-Fi.</p>
-    <label>Who this tablet is for<input id="tablet" maxlength="40" required autocomplete="off" placeholder="Example: Test Tablet"></label>
+    <div id="setuppick"></div>
+    <label>Tablet name<input id="tablet" maxlength="40" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Like E461-A"></label>
     <label>Setup code<input id="code" required autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
     <button>Link this tablet</button>
     <p class="msg" id="setupmsg" role="status"></p>

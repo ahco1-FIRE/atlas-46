@@ -44,18 +44,19 @@ const plain = s => s.replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, 
 /* A member left off the report gets no credit for the call, so the finished report says it plainly, at the top. Nothing on the screen gets in the way. */
 function crewGaps(r) {
   const crew = r.crew || [], loose = crew.filter(c => !c.unit).length, last = who => (who || '').toLowerCase().split(/[\s,.]+/).filter(w => /^[a-z\u00c0-\u024f'\u2019-]{2,}$/.test(w) && !/^(jr|sr|ii|iii|iv)$/.test(w)).pop();
-  if (!crew.length) return ['Nobody is listed on this call yet.'];
+  if (!crew.length) return ['Attendance: nobody is listed yet.'];
   const off = who => last(who) && !crew.some(c => c.who.toLowerCase().split(/[\s,]+/).includes(last(who)));
-  return [loose && `${loose} ${loose === 1 ? 'person needs' : 'people need'} a unit or Station 46.`,
-    off(r.by) && `${r.by} is the officer in charge but is not listed. Add them if they were on the call.`,
-    off(r.writer) && last(r.writer) !== last(r.by) && `${r.writer} wrote this report but is not listed. Add them if they were on the call.`].filter(Boolean);
+  const both = last(r.writer) && last(r.writer) === last(r.by);
+  return [loose && `Attendance: ${loose} ${loose === 1 ? 'person needs' : 'people need'} a unit or Station 46.`,
+    off(r.by) && `Attendance: add ${r.by} (${both ? 'officer in charge and writer' : 'officer in charge'}) if on the call.`,
+    off(r.writer) && !both && `Attendance: add ${r.writer} (writer) if on the call.`].filter(Boolean);
 }
 const where = i => i.lat == null ? 'No GPS position. Location typed by the officer.' : `${i.lat.toFixed(6)}, ${i.lon.toFixed(6)}  (within about ${Math.round(i.acc * 3.281)} ft)`;
 const mapLink = i => `https://www.google.com/maps/search/?api=1&query=${i.lat.toFixed(6)},${i.lon.toFixed(6)}`;
 const reportNo = r => r.id.slice(0, 8).toUpperCase();
 /* Page one is for whoever files the RMS report: which call, what is missing, what happened, who came. Notes and pictures follow. The last lines say which tablet it came from. */
 async function buildPdf(r) {
-  const me = await ATLAS.profile(), doc = new jspdf.jsPDF({ unit: 'pt', format: 'letter' }), L = 54, W = 504, END = 722, IN = L + 132; let y = 54;
+  const me = await ATLAS.profile(), doc = new jspdf.jsPDF({ unit: 'pt', format: 'letter' }), L = 54, W = 504, END = 718, IN = L + 132; let y = 54;
   const font = (size, bold, gray = 0) => { doc.setFont('helvetica', bold ? 'bold' : 'normal').setFontSize(size); doc.setTextColor(gray); };
   const cut = (text, size, bold, w) => { font(size, bold); return doc.splitTextToSize(plain(String(text)), w); };
   const room = h => { if (y + h > END) { doc.addPage(); y = 54; } };
@@ -76,12 +77,14 @@ async function buildPdf(r) {
   };
   const pin = i => { room(30); write(where(i), 11); font(11); doc.setTextColor(0, 70, 170); doc.textWithLink('Open in Google Maps', L, y + 11, { url: mapLink(i) }); doc.setTextColor(0); y += 16; };
   const types = r.types || [], a = r.answers || {}, asks = QUESTIONS.build(r), crew = [...(r.crew || [])].sort((x, z) => byLine(x.who, z.who)), signed = r.writer || 'not given';
-  doc.setProperties({ title: `ATLAS 46 report ${called(r)}`, author: plain(r.writer || ''), creator: `ATLAS 46 ${me.version || ''}, ${plain(me.name || 'tablet')} ${me.id}` });
+  doc.setProperties({ title: `ATLAS 46 field notes ${called(r)}`, author: plain(r.writer || ''), creator: `ATLAS 46 ${me.version || ''}, ${plain(me.name || 'tablet')} ${me.id}` });
 
   font(10, true, 80); doc.text('ANNANDALE HOSE COMPANY NO. 1', L, y + 8); font(10, false, 80); doc.text(`Report ID ${reportNo(r)}`, L + W, y + 8, { align: 'right' }); y += 18;
   write(r.address || 'Address not given', 20, true);
   if (types.length) write(types.map(p => QUESTIONS.said(r, p) || QUESTIONS.last(p)).join(', '), 13);
-  y += 2; write('Report Prep: working notes for the RMS. This is not the official report.', 9.5, false, 80); y += 6; rule(0, 1.4); y += 8;
+  /* The notice comes before anything else a reader could take as fact. */
+  y += 8; doc.setDrawColor(0).setLineWidth(1.8).rect(L, y, W, 62); font(17, true); doc.text('FIELD NOTES ONLY. NOT AN OFFICIAL REPORT.', L + W / 2, y + 25, { align: 'center' });
+  font(10.5); doc.text(['These are working notes. They do not serve in any form as an official report.', 'The official report is the one filed in the RMS.'], L + W / 2, y + 41, { align: 'center', lineHeightFactor: 1.25 }); y += 76;
   /* Two columns of facts, side by side. */
   const facts = [['CAD #', r.cad || 'not entered'], ['AHCO Call #', r.number || 'not entered'], ['Officer in charge of report', r.by || 'not given'], ['Report written by', signed], ['Point of contact', [r.poc, r.pocphone].filter(Boolean).join(', ') || 'not given'], ['Date started', day(r.started)]];
   for (let n = 0; n < facts.length; n += 2) {
@@ -93,7 +96,8 @@ async function buildPdf(r) {
 
   const left = asks.filter(q => q.need && !QUESTIONS.answered(r, q)).map(q => q.goes); if (types.some(p => p[1] === 'Medical Support')) left.unshift('Medical Incident Type'); if (!types.length) left.unshift('Incident Primary Type'); if (!r.address) left.unshift('Location');
   const gaps = crewGaps(r);
-  if (gaps.length || left.length) { head('Before you file this in the RMS'); if (gaps.length) row('Check the attendance log', gaps.join('\n')); if (left.length) row('Still needed for the RMS', left.join(', ')); }
+  /* A short list with boxes to tick by hand. */
+  if (gaps.length || left.length) { head('To finish in the RMS'); y += 1; for (const t of [...gaps, left.length && `Fill in: ${left.join(', ')}`].filter(Boolean)) { const lines = cut(t, 11, false, W - 20); room(lines.length * 14.5 + 5); doc.setDrawColor(60).setLineWidth(0.9).rect(L + 1, y + 2.5, 9, 9); font(11); lines.forEach((k, n) => doc.text(k, L + 20, y + 11 + n * 14.5)); y += lines.length * 14.5 + 4; } }
 
   const show = q => {
     const v = a[q.id];
@@ -120,27 +124,27 @@ async function buildPdf(r) {
   const of = kind => r.items.filter(i => i.kind === kind), notes = of('note'), places = of('place'), photos = of('photo');
   if (notes.length) { head('Notes'); for (const i of notes) { room(34); write(`Note ${i.no}${i.by && i.by !== r.writer ? ` (${i.by})` : ''}`, 9.5, true, 80); y += 1; write(i.text, 11); y += 7; } }
   if (places.length) { head('Locations'); for (const i of places) { room(48); write(`Location ${i.no}: ${i.text || 'no description'}`, 11, true); if (i.lat != null) pin(i); else write(where(i), 11); y += 7; } }
-  room(122); head('Where this report came from');
-  row('Report written by', signed); row('Tablet', `${me.name || 'Not linked to Drive yet'}   ID ${me.id}`); row('Tablet model', me.device || 'not known'); row('Report ID', reportNo(r)); row('Made with', `ATLAS 46${me.version ? ' version ' + me.version : ''}, last changed ${day(r.changed)}`);
+  room(80); head('Where this report came from');
+  row('Tablet', `${me.name || 'Not linked to Drive yet'}, ID ${me.id}${me.device ? ` (${me.device})` : ''}`); row('Report ID', `${reportNo(r)}, last changed ${day(r.changed)}, ATLAS 46${me.version ? ' version ' + me.version : ''}`);
 
   /* RMS copy sheet: the same answers in the order of the RMS report itself, box by box, so whoever files it goes straight down the page. Section and box names are from the company's own NERIS report. */
   if (types.length || main.length || groups.length || crew.length) {
-    doc.addPage(); y = 54; write('RMS copy sheet', 18, true); write('Same order and box names as the NERIS report in the RMS. Dispatch fills in the times. A line means the box is still blank.', 9.5, false, 80); y += 2;
-    const word = id => { const v = a[id]; return v == null || v === '' || Array.isArray(v) && !v.length ? '' : Array.isArray(v) ? v.join('\n') : String(v); }, box = (label, v) => row(label, v || '____________'), none = v => /^(Cancelled|Staged \/ Standby|No Incident Found)$/.test(v), acts = a.actions || [];
-    const official = p => p[1] === 'Medical Support' ? 'Medical: pick the exact type' : QUESTIONS.name(p), part = (title, list) => { if (list.some(x => x[1] || x[2])) { head(title); list.forEach(x => box(x[0], x[1])); } };
-    head('INCIDENT INFO'); box('People Present', word('people')); box('Displacement Count', word('displaced')); box('Incident Primary Type', types[0] && official(types[0])); if (types.length > 1) box('Incident Other Types', types.slice(1).map(official).join('\n')); box('Non-FD Aids', word('nonfd'));
+    doc.addPage(); y = 54; write('RMS copy sheet', 18, true); write('Same order and box names as the NERIS report in the RMS. Dispatch fills in the times. Boxes with no answer are listed under "Blank".', 9.5, false, 80); y += 2;
+    const word = id => { const v = a[id]; return v == null || v === '' || Array.isArray(v) && !v.length ? '' : Array.isArray(v) ? v.join('\n') : String(v); }, blank = [], box = (label, v) => v ? row(label, v) : blank.push(label), flush = () => { if (blank.length) row('Blank', blank.splice(0).join(', ')); }, sec = title => { flush(); head(title); }, none = v => /^(Cancelled|Staged \/ Standby|No Incident Found)$/.test(v), acts = a.actions || [];
+    const official = p => p[1] === 'Medical Support' ? 'Medical: pick the exact type' : QUESTIONS.name(p), part = (title, list) => { if (list.some(x => x[1] || x[2])) { sec(title); list.forEach(x => box(x[0], x[1])); } };
+    sec('INCIDENT INFO'); box('People Present', word('people')); box('Displacement Count', word('displaced')); box('Incident Primary Type', types[0] && official(types[0])); if (types.length > 1) box('Incident Other Types', types.slice(1).map(official).join('\n')); box('Non-FD Aids', word('nonfd'));
     box('Action / No Action', acts.length ? acts.every(none) ? 'No Action' : 'Action' : ''); box(acts.length && acts.every(none) ? 'No Action reason' : 'Actions', acts.join('\n')); box('Impediment Narrative', word('impede')); box('Outcome Narrative', word('outcome'));
-    head('MUTUAL AID INFO'); if (a.aid && a.aid !== 'None') { box('Name of Department', [word('aiddept'), word('aidother')].filter(Boolean).join('\n')); box('Aid Type', word('aidtype')); box('Aid Direction', a.aid); } else row('Mutual aid', a.aid ? 'None' : '____________');
-    head('LOCATION INFO'); box('Location', r.address); box('In Use', word('inuse')); box('Intended', word('intended')); box('Use Type', word('use')); if (a.vacancy) box('Vacancy Cause', word('vacancy'));
+    sec('MUTUAL AID INFO'); if (a.aid && a.aid !== 'None') { box('Name of Department', [word('aiddept'), word('aidother')].filter(Boolean).join('\n')); box('Aid Type', word('aidtype')); box('Aid Direction', a.aid); } else box('Mutual aid', a.aid ? 'None' : '');
+    sec('LOCATION INFO'); box('Location', r.address); box('In Use', word('inuse')); box('Intended', word('intended')); box('Use Type', word('use')); if (a.vacancy) box('Vacancy Cause', word('vacancy'));
     const from = ids => asks.filter(q => ids.includes(q.id)).map(q => [q.goes, word(q.id), q.need]);
     part('FIRE INFO', from(['arrival', 'spread', 'damage', 'floor', 'room', 'causein', 'causeout', 'acres', 'water', 'invest']));
     part('ALARM AND SUPPRESSION INFO', from(['smoke', 'smoketype', 'smokeworks', 'smokeop', 'firealarm', 'firealarmtype', 'firealarmop', 'otheralarm', 'sprinkler', 'sprinklertype', 'sprinklerop', 'cooking']));
-    head('UNIT RESPONSE INFO'); if (crew.length) for (const u of [...UNITS, '']) { const on = crew.filter(c => c.unit === u).map(c => c.who); if (on.length) row(u === STATION ? '46FIRE' : u || 'No unit yet', on.join('\n')); } else box('Units and people', '');
-    if (r.poc || r.pocphone) { head('PARTY(S) SECTION'); box('Name', r.poc); box('Phone #', r.pocphone); }
-    if ((a.vehicles || []).length) { head('VEHICLE INFO'); a.vehicles.forEach(c => { box('Plate #', c.plate); box('State', c.state); box('Description', [c.color, c.make, c.type].filter(Boolean).join(' ')); }); }
+    sec('UNIT RESPONSE INFO'); if (crew.length) for (const u of [...UNITS, '']) { const on = crew.filter(c => c.unit === u).map(c => c.who); if (on.length) row(u === STATION ? '46FIRE' : u || 'No unit yet', on.join('\n')); } else box('Units and people', '');
+    if (r.poc || r.pocphone) { sec('PARTY(S) SECTION'); box('Name', r.poc); box('Phone #', r.pocphone); }
+    if ((a.vehicles || []).length) { sec('VEHICLE INFO'); a.vehicles.forEach(c => { box('Plate #', c.plate); box('State', c.state); box('Description', [c.color, c.make, c.type].filter(Boolean).join(' ')); }); }
     part('CASUALTY RESCUE INFO', [['Casualty / Rescue', word('hurt')]]);
     part('HAZSIT INFO', from(['evacuated', 'disposition'])); part('CHEMICALS INFO', from(['released', 'chemical', 'amount', 'into', 'relcause']));
-    if (photos.length) { doc.addPage(); y = 54; }
+    flush(); if (photos.length) { doc.addPage(); y = 54; }
   }
 
   /* Pictures last, two across, each with its label, note and position under it. */
@@ -166,7 +170,7 @@ async function buildPdf(r) {
   }
 
   const n = doc.getNumberOfPages(), foot = plain([r.number ? 'AHCO ' + r.number : r.cad ? 'CAD ' + r.cad : 'No call number', r.address].filter(Boolean).join('   '));
-  for (let p = 1; p <= n; p++) { doc.setPage(p); y = 744; rule(); font(8.5, false, 80); doc.text(doc.splitTextToSize(foot, 250)[0], L, 756); doc.text(plain(`${(me.name || 'Tablet').slice(0, 30)} ${me.id}   Report ${reportNo(r)}   Page ${p} of ${n}`), L + W, 756, { align: 'right' }); }
+  for (let p = 1; p <= n; p++) { doc.setPage(p); y = 744; rule(); font(8.5, true); doc.text('FIELD NOTES ONLY. NOT AN OFFICIAL REPORT.', L + W / 2, 738, { align: 'center' }); font(8.5, false, 80); doc.text(doc.splitTextToSize(foot, 250)[0], L, 756); doc.text(plain(`${(me.name || 'Tablet').slice(0, 30)} ${me.id}   Report ${reportNo(r)}   Page ${p} of ${n}`), L + W, 756, { align: 'right' }); }
   return doc.output('arraybuffer');
 }
 
@@ -228,21 +232,54 @@ async function tidy() {
   }
 }
 
+/* ---- proof of delivery. "Confirmed" is only ever said after Drive read its copy back and it matched what is on the tablet. ---- */
+const clock = t => { const d = new Date(t), at = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); return d.toDateString() === new Date().toDateString() ? at : `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${at}`; };
+let told = null, toastTimer;
+function toast(t) { clearTimeout(toastTimer); $('toast').textContent = t; $('toast').hidden = false; toastTimer = setTimeout(() => { $('toast').hidden = true; }, 7000); }
+/* A message pops up on whatever screen is open when a report or an email gets through. */
+function announce(all, proof, waiting) {
+  const now = new Map([...proof].map(([id, v]) => [id, [v.report || 0, (v.mails || []).length]]));
+  if (told) for (const r of all) {
+    const [a, m] = now.get(r.id) || [0, 0], [b, k] = told.get(r.id) || [0, 0], name = r.number ? 'Call ' + r.number : r.address || called(r);
+    if (m > k) toast(`${name}: email sent.`); else if (a > b && !r.dirty && !waiting(r.id)) toast(`${name}: report is in the company Drive.`); else if (a > b) now.set(r.id, [b, m]); /* parts are still going, so say it when the last one lands */
+  }
+  told = now;
+}
+let pressed = false;
+function drawReceipts(s, got, open) {
+  $('drivebox').hidden = !!report.private; const r = report, rows = [], row = (text, kind) => { const li = make('li', text); li.dataset.state = kind; rows.push(li); }, mine = s.list.filter(e => e.folder && e.folder.id === r.id), late = mine.filter(e => !e.mail);
+  if (!s.tablet) row('This tablet is not linked to Drive yet. The report is saved here.', 'wait');
+  else if (open && (r.dirty || late.length)) row(s.sending ? 'Sending now.' : s.problem && s.problem.why !== 'net' ? `Not sent yet. ${s.problem.message} It keeps trying.` : navigator.onLine === false || s.problem ? 'No internet. Saved on this tablet. It sends by itself on Wi-Fi.' : 'Changed since it was last sent. It sends by itself in a few seconds.', 'wait');
+  else if (got && got.report) { const p = r.items.filter(i => i.kind === 'photo').length; row(`Report${p ? ` and ${p} photo${p === 1 ? '' : 's'}` : ''} in the company Drive. Confirmed ${clock(got.report)}.`, 'good'); }
+  else if (r.sent) row('In the company Drive.', 'good');
+  const who = m => (roster.find(x => x[2] === m) || [, m])[1];
+  for (const e of mine) if (e.mail) row(`Email to ${who(e.mail)}: waiting. It goes out by itself on Wi-Fi.`, 'wait');
+  for (const m of (got && got.mails || []).slice().reverse()) row(`Email to ${who(m.to)}: sent ${clock(m.time)}.`, 'good');
+  $('receipts').replaceChildren(...rows); $('sendnow').disabled = pressed || !hasAny(r); $('sendnow').textContent = pressed ? 'Sending' : 'Send to Drive now';
+}
+$('sendnow').onclick = async () => {
+  if (pressed) return; pressed = true; $('sendnow').disabled = true; $('sendnow').textContent = 'Sending';
+  try { await saveAnswers(); await savePhotoText(); clearTimeout(timer); await finishAll(); await Promise.race([ATLAS.upload(), new Promise(ok => setTimeout(ok, 20000))]); } finally { pressed = false; await state(); }
+};
+
 /* ---- screens ---- */
 async function state() {
   drawTabs();
   /* Read the reports before the waiting list. A report joins that list before it stops being "dirty", so this order can never show "In Drive" too early. */
   const all = (await db('reports', 'readonly', q => q.getAll())).sort((a, b) => b.started - a.started), dirty = report && report.dirty;
-  const s = await ATLAS.status(), waiting = id => s.list.filter(e => e.folder && e.folder.id === id).length;
+  const s = await ATLAS.status(), proof = await ATLAS.receipts().catch(() => new Map()), waiting = id => s.list.filter(e => e.folder && e.folder.id === id).length;
+  announce(all, proof, waiting);
   if (report) {
     const n = waiting(report.id);
-    $('state').textContent = report.private ? 'Private. Saved on this tablet only.' : !s.tablet ? 'Saved on this tablet. This tablet is not linked to Drive yet.' : dirty || report.dirty || n ? 'Saved on this tablet. Uploads by itself on Wi-Fi.' : report.sent ? 'Saved on this tablet and in the company Drive.' : '';
+    const got = proof.get(report.id), sure = !dirty && !report.dirty && !n && report.sent; drawReceipts(s, got, !!(dirty || report.dirty || n));
+    $('state').dataset.state = report.private || !sure ? '' : 'good';
+    $('state').textContent = report.private ? 'Private. Saved on this tablet only.' : !s.tablet ? 'Saved on this tablet. This tablet is not linked to Drive yet.' : dirty || report.dirty || n ? 'Saved on this tablet. Uploads by itself on Wi-Fi.' : report.sent ? `In the company Drive.${got && got.report ? ` Confirmed ${clock(got.report)}.` : ''}` : '';
     return;
   }
   $('none').hidden = all.length > 0;
   $('list').replaceChildren(...all.map(r => {
     const li = make('li'), a = make('a'), n = r.items.length; a.href = '#' + r.id;
-    a.append(make('b', [r.number ? 'Call ' + r.number : r.cad ? 'CAD ' + r.cad : 'No call number yet', (r.types || []).map(p => QUESTIONS.said(r, p) || QUESTIONS.last(p))[0]].filter(Boolean).join(': ')), make('span', `${r.address ? r.address + '\n' : ''}${day(r.started)}, ${n} item${n === 1 ? '' : 's'}. ${(r.crew || []).length ? '' : 'Nobody listed yet. '}${r.private ? 'Private, only on this tablet' : r.dirty || waiting(r.id) || !s.tablet ? 'Waiting to upload' : 'In Drive'}`));
+    a.append(make('b', [r.number ? 'Call ' + r.number : r.cad ? 'CAD ' + r.cad : 'No call number yet', (r.types || []).map(p => QUESTIONS.said(r, p) || QUESTIONS.last(p))[0]].filter(Boolean).join(': ')), make('span', `${r.address ? r.address + '\n' : ''}${day(r.started)}, ${n} item${n === 1 ? '' : 's'}. ${(r.crew || []).length ? '' : 'Nobody listed yet. '}${r.private ? 'Private, only on this tablet' : r.dirty || waiting(r.id) || !s.tablet ? 'Waiting to upload' : `In Drive${(proof.get(r.id) || {}).report ? ', confirmed ' + clock(proof.get(r.id).report) : ''}`}`));
     li.append(a); return li;
   }));
 }
@@ -572,7 +609,8 @@ const match = (list, find) => { const words = find.toLowerCase().split(/\s+/).fi
 function choices() {
   const picked = onUnit(report, ''), find = finding.toLowerCase(), all = (report.crew || []).map(c => c.who), list = members.length ? recent().filter(w => members.includes(w)) : recent();
   if (find) return match([...new Set([...members, ...list, ...all])], find).sort(byLine).slice(0, 12);
-  return [...new Set([...picked, ...(everyone ? members : list).filter(w => !all.includes(w)).slice(0, everyone ? 999 : 12)])].sort(byLine);
+  const led = [report.by, report.writer].filter(w => members.includes(w)); /* whoever ran or wrote the call is offered first, because they are the easiest to forget */
+  return [...new Set([...picked, ...(everyone ? members : [...new Set([...led, ...list])]).filter(w => !all.includes(w)).slice(0, everyone ? 999 : 12)])].sort(byLine);
 }
 function drawPeople() {
   const box = $('people'); if (!box) return;
@@ -717,17 +755,16 @@ function drawMail() {
   const line = officers(), say = t => { $('mailmsg').textContent = t; };
   const chip = (mail, who, small) => {
     const b = tile(who, small, sendTo.has(mail) || sendAll && line.has(mail)); b.type = 'button'; b.dataset.mail = mail; if (!mail) b.disabled = true;
-    b.onclick = () => { if (sendAll && line.has(mail)) return say('Already in all line officers.'); if (sendTo.has(mail)) sendTo.delete(mail); else if (sendTo.size >= MOST) return say(`Up to ${MOST} people. Tap one to take them off first.`); else sendTo.set(mail, who); $('to').value = ''; say(''); drawMail(); };
+    b.onclick = () => { if (sendAll && line.has(mail)) { sendAll = false; say('All officers cleared. Tap the ones you want.'); return drawMail(); } if (sendTo.has(mail)) sendTo.delete(mail); else if (sendTo.size >= MOST) return say(`Up to ${MOST} people. Tap one to take them off first.`); else sendTo.set(mail, who); $('to').value = ''; say(''); drawMail(); };
     return b;
   };
-  const all = tile('All line officers', sendAll ? [...line.values()].join(', ') : `${line.size} people, one tap`, sendAll); all.type = 'button'; all.id = 'mailall'; all.onclick = () => { sendAll = !sendAll; if (sendAll) for (const m of line.keys()) sendTo.delete(m); say(''); drawMail(); };
-  $('mailall').replaceWith(line.size ? all : Object.assign(make('p', 'The officer list loads the next time this tablet is on Wi-Fi.', 'hint'), { id: 'mailall' }));
-  const quick = sendAll ? new Map() : new Map(line); for (const [m, w] of sendTo) if (!quick.has(m)) quick.set(m, w);
-  $('mailto').replaceChildren(...[...quick].map(([m, w]) => chip(m, w)));
+  $('mailall').hidden = !line.size; $('mailall').textContent = sendAll ? 'Clear all officers' : `Select all ${line.size} officers`; $('mailall').onclick = () => { sendAll = !sendAll; if (sendAll) for (const m of line.keys()) sendTo.delete(m); say(''); drawMail(); };
+  const quick = new Map(line); for (const [m, w] of sendTo) if (!quick.has(m)) quick.set(m, w);
+  $('mailto').replaceChildren(...line.size ? [] : [make('p', 'The officer list loads the next time this tablet is on Wi-Fi.', 'hint')], ...[...quick].map(([m, w]) => chip(m, w)));
   const find = $('to').value.trim(), known = [...roster].sort((a, b) => byLine(whoIs(a), whoIs(b))), hits = find && !find.includes('@') ? new Set(match(known.map(whoIs), find)) : null;
   $('mailfound').replaceChildren(...known.filter(m => hits ? hits.has(whoIs(m)) : wholeRoster).map(m => chip(isMail(m[2] || '') ? m[2] : '', m[1], `${m[0]}  ${isMail(m[2] || '') ? m[2] : 'No company email'}`)));
   $('mailroster').textContent = wholeRoster ? 'Hide the roster' : 'Show the full roster'; $('mailroster').hidden = !known.length;
-  const n = sendTo.size; $('mailgo').textContent = sendAll ? 'Send to all line officers' + (n ? ` and ${n} more` : '') : n > 1 ? `Send to ${n} people` : n ? `Send to ${[...sendTo.values()][0]}` : 'Send';
+  const n = sendTo.size; $('mailgo').textContent = sendAll ? `Send to all ${line.size} officers` + (n ? ` and ${n} more` : '') : n > 1 ? `Send to ${n} people` : n ? `Send to ${[...sendTo.values()][0]}` : 'Send';
 }
 $('to').oninput = drawMail; $('mailroster').onclick = () => { wholeRoster = !wholeRoster; drawMail(); };
 $('mailform').onsubmit = async e => {
@@ -736,7 +773,7 @@ $('mailform').onsubmit = async e => {
   if (typed && !sendTo.has(typed) && sendTo.size >= MOST) return say(`Up to ${MOST} people. Tap one to take them off first.`);
   if (typed) sendTo.set(typed, typed);
   if (!sendTo.size && !sendAll) return say('Tap who should get it first.');
-  const list = [...new Map([...(sendAll ? officers() : []), ...sendTo])], names = [...(sendAll ? ['all line officers'] : []), ...sendTo.values()].join(', '); sendTo = new Map(); sendAll = false; $('to').value = ''; drawMail();
+  const list = [...new Map([...(sendAll ? officers() : []), ...sendTo])], names = [...(sendAll ? ['all officers'] : []), ...sendTo.values()].join(', '); sendTo = new Map(); sendAll = false; $('to').value = ''; drawMail();
   await saveAnswers(); await savePhotoText(); await finishAll(); /* the newest report goes first, then the emails */
   for (const [to, who] of list) await ATLAS.queue({ id: crypto.randomUUID(), app: 'Report', by: r.by, title: `Email report ${called(r)} to ${who}`, folder: folderOf(r), mail: to });
   say(`Set to send to ${names}. It goes out by itself on Wi-Fi.`);

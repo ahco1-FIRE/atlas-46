@@ -18,9 +18,11 @@
   <p id="none" hidden>No calls on this tablet yet.</p>
 </main>
 <main id="one" hidden>
-  <header class="bar"><a class="back home" href="./"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5M6 9.5V20h12V9.5" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>Home</a><h2 id="title"></h2><a class="back" id="calls" href="#">All calls</a></header>
-  <p id="state" role="status"></p>
+  <div id="top">
+  <header class="bar"><a class="back" id="calls" href="#" aria-label="Back to all calls"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4 7 12l8 8" fill="none" stroke="currentColor" stroke-width="2.6"/></svg>Back</a><h2 id="title"></h2><a class="back home" href="./"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5M6 9.5V20h12V9.5" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>Home</a></header>
   <nav id="tabs" aria-label="Parts of the report"></nav>
+  </div>
+  <p id="state" role="status"></p>
   <section class="block step" id="call">
     <label>Address<input id="address" maxlength="120" autocomplete="off" autocapitalize="words" placeholder="Number, street, town"></label>
     <div class="pair">
@@ -82,14 +84,18 @@
   <section class="block step" id="finish">
     <h3>More, if you have time</h3>
     <div id="groups"></div>
+    <div id="drivebox">
+      <h3 class="next">Send to the company Drive</h3>
+      <button class="big" id="sendnow">Send to Drive now</button>
+      <ul id="receipts" aria-live="polite"></ul>
+    </div>
     <h3 class="next">Email this report</h3>
     <div id="mailoff" hidden><p class="hint">This report is private, so it cannot be emailed. To send it, go to the Call tab and turn off Keep private.</p><button class="small" id="erase">Delete this report from the tablet</button></div>
     <form id="mailform">
-      <p class="hint">Nothing is emailed unless you send it here. Pick up to 4 people, or all line officers.</p>
-      <button type="button" id="mailall">All line officers</button>
+      <p class="hint">Nothing is emailed unless you send it here. Pick up to 4 people.</p>
       <div class="chips" id="mailto"></div>
       <label>Someone else<input id="to" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Name, line number or company email"></label>
-      <button type="button" class="link" id="mailroster">Show the full roster</button>
+      <div class="links"><button type="button" class="link" id="mailroster">Show the full roster</button><button type="button" class="link" id="mailall"></button></div>
       <div class="chips wide" id="mailfound"></div>
       <button class="go" id="mailgo">Send</button>
       <p class="msg" id="mailmsg" role="status"></p>
@@ -97,6 +103,7 @@
   </section>
   <button class="big" id="next"></button>
 </main>
+<p id="toast" role="status" hidden></p>
 <script src="sync.js"></script>
 <script src="jspdf.js" defer></script>
 <script src="neris.js" defer></script>

@@ -1,10 +1,10 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.7.0';
+const VERSION = '1.8.0';
 const FILES = [
  [
   "app.css",
-  "sha256-d9UWsnoE24s6P9TInQtv2VV+mcNylfxfplLhyb71vjw="
+  "sha256-FZnHAGDQEhCX7Qh5dLIRzl0A9Fq4USvuimWsLJvjWlk="
  ],
  [
   "app.js",
@@ -64,27 +64,27 @@ const FILES = [
  ],
  [
   "reports.html",
-  "sha256-1i4Kr9/eMon2cCxuwZDNK3LVgaOO4ldxkZWpBlbCrRQ="
+  "sha256-Yf7uZPwQ7ywgvQP86AHIZf9UFER0anaLptkudNmVRtM="
  ],
  [
   "reports.js",
-  "sha256-DVtHJbRsqT9XIS2g9nGKkI19gXwlKis3wOcBChtsltQ="
+  "sha256-L+1cee/7zf485uHgO3lur2UsyC9jcOAiTlilJmqCEls="
  ],
  [
   "sync.js",
-  "sha256-T2enqgiPhTjHeaqCrgJhIg9AmdN4JrCNnwlRBe7cGHU="
+  "sha256-u0P4DPujM3z88p4NTtpT4v6RvNb5Zqs7fG66OeMwUJA="
  ],
  [
   "uploads.html",
-  "sha256-kwQpAp/ZXscR48som7OQ90/lWuF7GpI/9wBxgCmGldw="
+  "sha256-casFX0GjZjFew/kGcl0po8EKVYOw82Hnwtnuz1FbnRE="
  ],
  [
   "uploads.js",
-  "sha256-6KYW2fr60H6v5xm27aR057VaxE+2BqROwuS30D9CUoY="
+  "sha256-KJD/SnR7qEbbf5h+TSeRDusxG8Os1lELyoYz4wMibng="
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.7.0-a3c3e43d';
+const CACHE = PREFIX + '1.8.0-c3be8974';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away
@@ -218,6 +218,7 @@ self.ATLAS = (() => {
   async function forget(place) {
     const gone = [];
     await tx(['entries', 'files'], 'readwrite', t => { const e = t.objectStore('entries'), q = e.getAll(); q.onsuccess = () => q.result.filter(x => x.folder && x.folder.id === place).forEach(x => { gone.push(x.id); x.files.forEach(f => t.objectStore('files').delete(f.key)); e.delete(x.id); }); });
+    await tx('config', 'readwrite', t => t.objectStore('config').delete('sent ' + place));
     tell(); return { gone, sending };
   }
 
@@ -249,6 +250,19 @@ self.ATLAS = (() => {
     askAndroid();
     upload();
     return a.tablet;
+  }
+
+  /* Give this tablet a new name. Its Drive folder and its lines in the report log follow. The ID never changes. */
+  async function rename(tablet) {
+    const link = await getConfig('link'); if (!link) throw new Error('Link this tablet first.');
+    const me = await profile(), a = await call({ do: 'rename', key: link.key, tablet, id: me.id });
+    await setConfig('link', { ...link, tablet: a.tablet }); tell(); upload(); return a.tablet;
+  }
+
+  /* Proof of delivery for each report, by report ID: { report: time, mails: [{ to, time }] } */
+  async function receipts() {
+    const range = IDBKeyRange.bound('sent ', 'sent!'), [keys, all] = await Promise.all([tx('config', 'readonly', t => t.objectStore('config').getAllKeys(range)), tx('config', 'readonly', t => t.objectStore('config').getAll(range))]);
+    return new Map(keys.map((k, n) => [k.slice(5), all[n]]));
   }
 
   async function sendAll() {
@@ -284,7 +298,9 @@ self.ATLAS = (() => {
         await ifSame(entry, t => {
           t.objectStore('entries').delete(entry.id);
           entry.files.forEach(f => t.objectStore('files').delete(f.key));
-          t.objectStore('config').put({ time: Date.now(), name: entry.title }, 'last');
+          const c = t.objectStore('config'), now = Date.now(); c.put({ time: now, name: entry.title }, 'last');
+          /* The receipt: written only here, after Drive read its copy back and it matched, or after Google took the email. */
+          if (place) { const q = c.get('sent ' + place); q.onsuccess = () => { const v = q.result || { mails: [] }; if (entry.mail) v.mails = [...v.mails, { to: entry.mail, time: now }].slice(-20); else if (entry.log) v.report = now; c.put(v, 'sent ' + place); }; }
         });
         tell();
       } catch (err) {
@@ -377,6 +393,6 @@ self.ATLAS = (() => {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) go(); });
     setInterval(async () => { if ((await status()).waiting) go(); }, 30000);
   }
-  return { save, queue, upload, setup, status, start, roster, profile, forget };
+  return { save, queue, upload, setup, status, start, roster, profile, forget, rename, receipts };
 })();
 
