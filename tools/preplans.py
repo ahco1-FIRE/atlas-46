@@ -2,12 +2,14 @@
 Run: python3 tools/preplans.py --iar map.json --docs folder --archive archive.json --open folder --out folder
   --iar      copy of the IamResponding map (hydrants, markers, zones, documents)
   --docs     the files attached to it            --archive  the company's own older preplans, typed up as facts
+  --county   county-wide roads.json, towns.json and stations.json (checked fire house list), so the map reaches every station
+  --photos   folder made by tools/photos.py: photos.json and photo-*.bin, passed along as they are
   --open     New Jersey's free map data (roads, addr, parcels, structs, towns .json and the Census water and rail files)
 Out: index.json (what is where), map.json (the map drawing), docs-0 to docs-f (the documents, their pages as pictures, grouped so there are few files to fetch), manifest.json (the list with fingerprints)."""
 import argparse,collections,datetime,glob,hashlib,html,html.parser,json,math,os,re,struct,subprocess,sys,tempfile,time,zoneinfo
 import shapefile
 from shapely.geometry import shape,box,LineString,Polygon
-A=argparse.ArgumentParser();A.add_argument('--around',default='');A.add_argument('--miles',type=float,default=5);[A.add_argument('--'+k) for k in ['iar','docs','archive','open','out']];A=A.parse_args()
+A=argparse.ArgumentParser();A.add_argument('--around',default='');A.add_argument('--miles',type=float,default=5);[A.add_argument('--'+k) for k in ['iar','docs','archive','open','out','county','photos']];A=A.parse_args()
 os.makedirs(A.out,exist_ok=True);read=lambda p:json.load(open(p)) if p and os.path.exists(p) else None
 said=[];say=lambda *a:(said.append(' '.join(map(str,a))),print(*a))
 
@@ -155,6 +157,22 @@ for r in O('roads'):
     c={'S1100':0,'S1630':1,'S1200':2,'S1400':3}.get(a['ROADCLASS'],4)
     for q in r['geometry']['paths']:
         for s in lay(LineString(q),.00002): roads.append([c,up(ri,rn,(a['PRIMENAME'] or '').strip()),s])
+# Past the edge of the detailed map: just the roads and town lines, out to every fire house in the county.
+C=lambda n:read(f'{A.county}/{n}.json') if A.county else None
+stations=[{'no':t['no'],'name':t['name'],'addr':t['addr'],'town':t['town'],'x':X(t['lng']),'y':Y(t['lat'])} for t in C('stations') or []];edge_=None
+if stations:
+    fx=[t['lng'] for t in C('stations')];fy=[t['lat'] for t in C('stations')];FAR=box(min(W,min(fx)-.03),min(S,min(fy)-.03),max(E,max(fx)+.03),max(N,max(fy)+.03));b=FAR.bounds;edge_=[X(b[0]),Y(b[1]),X(b[2]),Y(b[3])];outer=FAR.difference(frame);inner=len(roads)
+    for r in C('roads') or []:
+        a=r['attributes']
+        if a['STATUSTYP'] not in('A',None): continue
+        c={'S1100':0,'S1630':1,'S1200':2,'S1400':3}.get(a['ROADCLASS'],4)
+        for q in r['geometry']['paths']:
+            g=LineString(q)
+            if not g.intersects(outer): continue
+            g=g.intersection(outer).simplify(.00004)
+            for p in getattr(g,'geoms',[g]):
+                if p.geom_type=='LineString' and not p.is_empty: roads.append([c,up(ri,rn,(a['PRIMENAME'] or '').strip()),steps(p.coords)])
+    say('Fire houses:',len(stations),'Road pieces past the detailed map:',len(roads)-inner)
 bld=[];foot=[]
 for r in O('structs'):
     for q in r['geometry'].get('rings',[])[:1]:
@@ -272,9 +290,6 @@ for e in (O('ov_infrastructure') or {'features':[]})['features']:
 for r in O('altfuel'):
     a=r['attributes'];n=[f"{a[c]} {l}" for c,l in [('EV_DC_FAST','fast'),('EV_LEVEL_2','regular')] if a[c]];src='US DOE station list, '+(a['UPDATED_AT'] or '')[:7]
     if a['STATUS_CODE']=='E' and a['FUEL_TYPE'] in('ELEC','LPG'): pub('EV charging' if a['FUEL_TYPE']=='ELEC' else 'Propane fuel station',a['STATION_NAME'].strip(),'Chargers: '+', '.join(n) if n else '',f"{a['STREET_ADDRESS'].strip()}, {a['CITY'].strip()}",r['geometry']['x'],r['geometry']['y'],src)
-for g in (O('nwps') or {'gauges':[]})['gauges']:
-    if 'Reservoir' not in g['name']: pub('River gauge',g['name'].strip(),g['lid'],'',g['longitude'],g['latitude'],'National Weather Service')
-for c in O('cams'): pub('Traffic camera',c['name'],c['tour'],c['where'],c['lng'],c['lat'],'NJDOT, 511NJ')
 say('Trail pieces:',len(trails),'on',len({(t[0],t[3]) for t in trails}),'trails')
 say('Community hydrants added:',sum(1 for h in hyd if h.get('src')))
 say('From public lists:',dict(collections.Counter(kinds[m['k']] for m in items if m.get('src'))),'Open water:',len(ponds),'Flood areas:',len(flood),'High-voltage lines:',len(hv),'Addresses with a building size:',sum(1 for v in P['a'] if v))
@@ -282,6 +297,17 @@ water=[] if ponds else shp('tl_2025_34019_areawater',.00003);streams=shp('tl_202
 border=[[n,s] for n,r in edges for s in lay(LineString(r),.0001)]
 big={};[big.__setitem__(n,max(big.get(n,Polygon()),Polygon(r).buffer(0).intersection(frame),key=lambda g:g.area)) for n,r in edges]
 lab=[[n,X(c.x),Y(c.y)] for n,g in big.items() if g.area>2e-5 for c in [g.representative_point()]] # one label for each town, inside the part you can see
+if stations:
+    seen=set()
+    for t in C('towns') or []:
+        n=re.sub(r' Borough$','',t['attributes']['MUN_LABEL'].strip())
+        for q in t['geometry']['rings']:
+            if len(q)<4: continue
+            g=LineString(q).intersection(outer)
+            for p in getattr(g,'geoms',[g]):
+                if p.geom_type=='LineString' and not p.is_empty: border.append([n,steps(p.coords)])
+        g=max((Polygon(q).buffer(0) for q in t['geometry']['rings'] if len(q)>3),key=lambda g:g.area).intersection(FAR)
+        if n not in big and g.area>2e-4: c=g.representative_point();lab.append([n,X(c.x),Y(c.y)])
 say('Map:',len(roads),'road pieces,',len(bld),'buildings,',len(water),'ponds and rivers,',len(streams),'streams,',len(rail),'rail lines')
 # A document always lands in the same group, so adding one later changes one file and not all of them.
 for old in glob.glob(A.out+'/docs-*.bin'): os.remove(old)
@@ -291,11 +317,16 @@ for d in sorted(docs,key=lambda d:d['h']):
     while os.path.exists(f"{A.out}/{d['f']}") and os.path.getsize(f"{A.out}/{d['f']}")+len(bodies[d['h']])>7000000: part+=1;d['f']=f"docs-{d['h'][0]}{part}.bin"
     with open(f"{A.out}/{d['f']}",'ab') as o: d['o']=o.tell();o.write(bodies[d['h']])
 today=datetime.date.today().isoformat();put=lambda n,o:open(f'{A.out}/{n}','w').write(json.dumps(o,separators=(',',':')))
-put('index.json',{'v':1,'made':today,'from':[W,S],'size':[X(E),Y(N)],'iar':datetime.datetime.fromisoformat(iar['readAt'].replace('Z','+00:00')).astimezone(zoneinfo.ZoneInfo('America/New_York')).date().isoformat() if iar.get('readAt') else '','tax':newest,'kinds':kinds,'towns':towns,'streets':streets,'facts':facts,'places':P,'items':items,'hydrants':hyd,'zones':zones,'plans':plans,'docs':docs,'ponds':ponds,'flood':flood,'hv':hv,'trails':trails})
+put('index.json',{'v':1,'made':today,'from':[W,S],'size':[X(E),Y(N)],**({'far':edge_,'stations':stations} if stations else {}),'iar':datetime.datetime.fromisoformat(iar['readAt'].replace('Z','+00:00')).astimezone(zoneinfo.ZoneInfo('America/New_York')).date().isoformat() if iar.get('readAt') else '','tax':newest,'kinds':kinds,'towns':towns,'streets':streets,'facts':facts,'places':P,'items':items,'hydrants':hyd,'zones':zones,'plans':plans,'docs':docs,'ponds':ponds,'flood':flood,'hv':hv,'trails':trails})
 # Business names go on the addresses they match. The app's own address reader does the matching, so both always agree.
 b=f'{A.open}/ov_place.json'
 if os.path.exists(b): say(subprocess.run(['node',os.path.dirname(os.path.abspath(__file__))+'/names.mjs',f'{A.out}/index.json',b],check=True,capture_output=True,text=True).stdout.strip())
 put('map.json',{'v':1,'names':rn,'roads':roads,'buildings':bld,'water':water,'streams':streams,'rail':rail,'border':border,'towns':lab})
 files=[]
-for f in ['index.json','map.json',*sorted({d['f'] for d in docs})]: b=open(f'{A.out}/{f}','rb').read();files.append({'name':f,'size':len(b),'sha':hashlib.sha256(b).hexdigest()})
+pics=[]
+if A.photos:
+    import shutil
+    for old in glob.glob(A.out+'/photo*'): os.remove(old)
+    for p in ['photos.json',*sorted(os.path.basename(p) for p in glob.glob(A.photos+'/photo-*.bin'))]: shutil.copy(f'{A.photos}/{p}',A.out);pics.append(p)
+for f in ['index.json','map.json',*sorted({d['f'] for d in docs}),*pics]: b=open(f'{A.out}/{f}','rb').read();files.append({'name':f,'size':len(b),'sha':hashlib.sha256(b).hexdigest()})
 put('manifest.json',{'made':today,'files':files});say('Files:',len(files),'Total MB:',round(sum(f['size'] for f in files)/1048576,1),'Largest MB:',round(max(f['size'] for f in files)/1048576,1))
