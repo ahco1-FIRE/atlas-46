@@ -126,35 +126,23 @@ self.PLANS = (() => {
     function place(q) {
       const x = Math.round((q.lng - D.from[0]) * 1e5), y = Math.round((q.lat - D.from[1]) * 1e5), said = [q.note, q.near].filter(Boolean).join('. ');
       const m = { pin: q.id, own: q.tablet, checked: !!q.checked, x, y, src: `Added by ${[q.by, q.tablet].filter(Boolean).join(', ') || 'a tablet'}, ${q.date}` };
-      if (q.kind === 'Hydrant') { Object.assign(m, { i: q.id, t: '', ok: 1, s: 'Not known', flow: q.flow || '', notes: said, addr: q.address || '' }); D.hydrants.push(m); dryAt = null; return m; }
+      if (q.kind === 'Hydrant') { Object.assign(m, { i: q.id, t: '', ok: 1, s: 'Not known', flow: q.flow || '', notes: said, addr: q.address || '' }); D.hydrants.push(m); return m; }
       Object.assign(m, { i: q.id, k: kindNo(q.kind), kind: q.kind, no: D.items.length, t: '', n: said, a: q.address || '', d: [], p: door(q.address, x, y, 500) }); D.items.push(m); add(m.p, m); sets.forEach(([k, l]) => { if (k.includes(m.kind)) l.push(m); }); if (said) named.push({ w: norm(said), t: said.slice(0, 70), item: m, minor: 0 }); return m;
     }
-    function unplace(id) { const out = l => { for (let k = l.length - 1; k >= 0; k--) if (l[k].pin === id) l.splice(k, 1); }; out(D.hydrants); out(D.items); sets.forEach(([, l]) => out(l)); at.forEach(l => out(l)); for (let k = named.length - 1; k >= 0; k--) if (named[k].item && named[k].item.pin === id) named.splice(k, 1); dryAt = null; }
+    function unplace(id) { const out = l => { for (let k = l.length - 1; k >= 0; k--) if (l[k].pin === id) l.splice(k, 1); }; out(D.hydrants); out(D.items); sets.forEach(([, l]) => out(l)); at.forEach(l => out(l)); for (let k = named.length - 1; k >= 0; k--) if (named[k].item && named[k].item.pin === id) named.splice(k, 1); }
     const pinned = () => [...D.hydrants, ...D.items].filter(m => m.pin);
-
-    /* ---- where is the map missing a hydrant? An address on public water with none within 1,000 feet. ---- */
-    let dryAt = null; const SIDE = 400;
-    function gaps() {
-      if (dryAt) return dryAt; dryAt = new Uint8Array(N); if (!P.w) return dryAt; const near = new Map();
-      D.hydrants.forEach(h => { if (!h.ok) return; const k = Math.floor(h.x / SIDE) + ',' + Math.floor(h.y / SIDE); near.has(k) ? near.get(k).push(h) : near.set(k, [h]); });
-      for (let j = 0; j < P.w.length; j++) { if (P.w[j] < 0) continue; const a = Math.floor(P.x[j] / SIDE), b = Math.floor(P.y[j] / SIDE); let wet = false; for (let u = a - 1; u <= a + 1 && !wet; u++) for (let v = b - 1; v <= b + 1 && !wet; v++) wet = (near.get(u + ',' + v) || []).some(h => meters(P.x[j], P.y[j], h.x, h.y) <= 305); if (!wet) dryAt[j] = 1; }
-      return dryAt;
-    }
-    /* The same, counted by town, for the towns the company's own hydrants reach. */
-    function gapTowns() { const g = gaps(), n = new Map(), mine = new Set(D.hydrants.filter(h => !h.src).map(h => P.t[closest(h.x, h.y, 400)])); for (let j = 0; j < g.length; j++) if (g[j]) n.set(P.t[j], [...(n.get(P.t[j]) || []), j]); return [...n].filter(([t]) => mine.has(t)).map(([t, l]) => ({ town: spoken(D.towns[t]), count: l.length, x: l.map(j => P.x[j]).sort((a, b) => a - b)[l.length >> 1], y: l.map(j => P.y[j]).sort((a, b) => a - b)[l.length >> 1] })).sort((a, b) => b.count - a.count); }
 
     /* Everything about one spot. j is an address, or -1 for a spot on the map with no address of its own. */
     function about(j, x, y) {
       if (j >= 0) { x = P.x[j]; y = P.y[j]; }
       const here = (j >= 0 && at.get(j)) || [], beside = D.items.filter(m => !here.includes(m) && !['Building/House Number', 'Mile/Road', 'Solar Panel', 'School or day care', 'Underground fuel tanks', 'Possible draft spot'].includes(m.kind)).map(m => ({ m, d: meters(x, y, m.x, m.y) })).filter(r => r.d < 60).sort((a, b) => a.d - b.d).map(r => ({ item: r.m, feet: Math.round(r.d * FEET / 10) * 10, way: compass(x, y, r.m.x, r.m.y) }));
       const f = j >= 0 && P.f[j] >= 0 ? D.facts[P.f[j]] : null;
-      const q = j >= 0 ? j : closest(x, y, 120), dry = q >= 0 && gaps()[q] ? D.systems[P.w[q]] : '';
-      return { dry, signs: signs.get(j) || [], station: nearest(power, x, y, 1, 150)[0] || null, j, x, y, title: j >= 0 ? address(j) : '', town: j >= 0 ? spoken(townOf(j)) : '', units: P.u[j] || 0, landmark: P.l[j] || '', here, beside, plans: planAt.get(j) || [], zones: zonesAt(x, y), hydrants: nearest(D.hydrants.filter(h => h.ok), x, y, 3, 1610), dead: nearest(D.hydrants.filter(h => !h.ok), x, y, 3, 300), water: nearest(water, x, y, 1, 5000), area: (j >= 0 && P.a && P.a[j]) || 0,
+      return { signs: signs.get(j) || [], station: nearest(power, x, y, 1, 150)[0] || null, j, x, y, title: j >= 0 ? address(j) : '', town: j >= 0 ? spoken(townOf(j)) : '', units: P.u[j] || 0, landmark: P.l[j] || '', here, beside, plans: planAt.get(j) || [], zones: zonesAt(x, y), hydrants: nearest(D.hydrants.filter(h => h.ok), x, y, 3, 1610), dead: nearest(D.hydrants.filter(h => !h.ok), x, y, 3, 300), water: nearest(water, x, y, 1, 5000), area: (j >= 0 && P.a && P.a[j]) || 0,
         pond: ponds.map(p => edge(p, x, y)).filter(r => r.m < 1610).sort((a, b) => a.m - b.m)[0] || null, power: lines.map(l => edge(l, x, y)).filter(r => r.m < 92).sort((a, b) => a.m - b.m)[0] || null, flood: (flood.find(f => inShape(f, x, y)) || {}).z || '',
         landing: nearest(landing, x, y, 3, 16000), marks: nearest(marks, x, y, 2, 3300), draft: nearest(drafts, x, y, 2, 3300), limits: nearest(limits, x, y, 4, 2500), tracks: nearest(tracks, x, y, 2, 1000), people: nearest(people.filter(m => !here.includes(m)), x, y, 4, 805), tanks: nearest(tanks.filter(m => !here.includes(m)), x, y, 3, 305),
         facts: f && { exact: f[5] || '', use: f[0], stories: f[1], wall: f[2], code: f[3], year: f[4] } };
     }
-    return { place, unplace, pinned, gaps, gapTowns, streets, cross, ponds, lines, flood, chain, D, N, squeeze, meters, compass, door, search, about, closest, address, townOf: j => spoken(townOf(j)), known, zonesAt, nearest, rows, names, at };
+    return { place, unplace, pinned, streets, cross, ponds, lines, flood, chain, D, N, squeeze, meters, compass, door, search, about, closest, address, townOf: j => spoken(townOf(j)), known, zonesAt, nearest, rows, names, at };
   }
 
   /* A document is stored as one file: how many pages, how long each one is, then the pages as pictures. */
