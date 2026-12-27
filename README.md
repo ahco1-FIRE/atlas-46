@@ -12,7 +12,7 @@ App: https://atlas46.ahco1.com  Install page: https://atlas46.ahco1.com/install
 | `app/sync.js` | ATLAS Sync. Every app saves through `ATLAS.save()`. It uploads by itself and clears the tablet only after Drive confirms. |
 | `app/reports.js` | Field reports: notes, labeled photos, locations and the finished PDF. Uses jsPDF (`app/jspdf.js`, MIT license). |
 | `app/questions.js` | Which questions show for which type of call. `app/neris.js` holds the official NERIS answer lists, made by `tools/neris.py`. |
-| `app/plans*` | Recon: the offline map, address search, My location and Add to map. The building data is NOT here: it comes from the locked company Drive. |
+| `app/plans*` | Recon: the offline map, address search, My location, trails and tools (Add to map, Measure, Danger zone). The building data is NOT here: it comes from the locked company Drive. |
 | `tools/names.mjs` | Puts public business names on the addresses they match. Called by `preplans.py`. |
 | `tools/preplans.py` | Builds that data into a folder for the company Drive. Never commit its input or output. |
 | `tests/plans.py` | Proves Recon with a made-up town (`tests/faketown.py`), with everything switched off. Must also pass. |
