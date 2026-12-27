@@ -1,6 +1,6 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.13.0';
+const VERSION = '1.14.0';
 const FILES = [
  [
   "app.css",
@@ -55,6 +55,10 @@ const FILES = [
   "sha256-l8/xU8l2XyW1uvtpOPMyOfuY8yEXWeGqVv+aUYbIFkk="
  ],
  [
+  "live.js",
+  "sha256-oLTxcK4ERiH3GDmZFF9+/Uj/wmtdxZstOWHmw9nTBOY="
+ ],
+ [
   "manifest.webmanifest",
   "sha256-+sie3qU9z3rOiqwMiDIK2XKFkfR6SsfKzcuHYDnjsBM="
  ],
@@ -64,7 +68,7 @@ const FILES = [
  ],
  [
   "plans-core.js",
-  "sha256-83XqrPxXkuWjlkxlIOp8s0Fsv6X9xjx3/d9CAYfzwIM="
+  "sha256-AzUoCsKftQZki7SdgTt6uB5by2rvHvaCKtM1aBzIQr4="
  ],
  [
   "plans-map.js",
@@ -72,15 +76,15 @@ const FILES = [
  ],
  [
   "plans.css",
-  "sha256-RpW0+PMWTneXXca9JLVSrnJWNCTxrbiPGmFNzLlPyOE="
+  "sha256-b5X4ThbdpGn6+D55cdRRH2sJWLRhop85NLAFvI9ztKg="
  ],
  [
   "plans.html",
-  "sha256-7wUtCpoBzZ6hzeMrO23Tj60lN6YuffNC7CoVrC5SlA8="
+  "sha256-WbTOA7Den6kRl/W1HK9ydwchQNW6eGiWUj9eclApBwE="
  ],
  [
   "plans.js",
-  "sha256-OuQi5QsKdpJBsfw6kUK5jOQpmXEyBfqfpiPe3ifrv2M="
+  "sha256-vwMLyc7aoZHk5Yz2js6UuZmSPOBxx+drONF5cZdy2NM="
  ],
  [
   "questions.js",
@@ -108,7 +112,7 @@ const FILES = [
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.13.0-f9cc8273';
+const CACHE = PREFIX + '1.14.0-ab1fba2f';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away

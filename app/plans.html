@@ -16,6 +16,7 @@
   <a class="back home" id="home" href="./"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5M6 9.5V20h12V9.5" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>Home</a>
   <div id="ask"><input id="q" type="text" inputmode="text" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Address, street or name" placeholder="Address, street or name"><button id="clear" aria-label="Clear" hidden>&times;</button></div>
 </header>
+<button id="livebar" hidden></button>
 <a id="backnotes" href="reports.html" hidden>Back to Field Notes</a>
 <main id="stage">
   <canvas id="map" aria-label="Map"></canvas>
@@ -26,7 +27,7 @@
   </div>
   <button id="where"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5" stroke="currentColor" stroke-width="2.4"/></svg>My location</button>
   <button id="toolbtn">Tools</button>
-  <div id="toolbox" hidden><button id="add"><b aria-hidden="true">+</b><span>Add to map<small>Hydrant, Knox box, landing zone</small></span></button><button id="measure"><b aria-hidden="true">&#8596;</b><span>Measure<small>Distance and lengths of 5-inch hose</small></span></button><button id="danger"><b aria-hidden="true">&#9678;</b><span>Danger zone<small>Who is inside a circle</small></span></button><button id="toolno" class="back">Close</button></div>
+  <div id="toolbox" hidden><button id="add"><b aria-hidden="true">+</b><span>Add to map<small>Hydrant, Knox box, landing zone</small></span></button><button id="measure"><b aria-hidden="true">&#8596;</b><span>Measure<small>Distance and lengths of 5-inch hose</small></span></button><button id="danger"><b aria-hidden="true">&#9678;</b><span>Danger zone<small>Who is inside a circle</small></span></button><button id="live"><b aria-hidden="true">&#8767;</b><span>Live<small>Warnings, wind, rivers, cameras. Needs internet</small></span></button><button id="toolno" class="back">Close</button></div>
   <button id="ringbtn" hidden></button>
   <div id="ruler" hidden><p id="rulerline" role="status"></p><p class="src" id="rulerhelp"></p><button class="back" id="ruleundo">Undo</button><button class="back" id="ruleclear">Start over</button><button class="pick" id="ruledone">Done</button></div>
   <div id="cross" hidden aria-hidden="true"></div>
@@ -43,6 +44,7 @@
 <script src="gate.js"></script>
 <script src="plans-core.js"></script>
 <script src="plans-map.js"></script>
+<script src="live.js"></script>
 <script src="plans.js"></script>
 </body>
 </html>

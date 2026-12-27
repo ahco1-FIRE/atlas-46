@@ -55,7 +55,7 @@ self.PLANS = (() => {
       const typed = m.kind === 'Building/House Number' && split(m.t).n && split(m.t).s ? m.t : ''; m.p = typed ? door(typed, m.x, m.y, 800) : -1;
       /* The same goes for an address typed anywhere in a note, if it exists close to the pin. */
       if (m.p < 0) for (const f of (m.t + ' . ' + m.n).matchAll(/(?<!\d\s+)(?<!\d-)\b(\d{1,4}[A-Za-z]?(?:-\d+)?\s+(?:(?:RT|RTE|ROUTE|US|NJ)[ .-]*(?:RT[ .]*)?\d{1,3}|(?:[A-Za-z.]+\s+){1,3}?(?:ROAD|RD|STREET|ST|AVENUE|AVE|DRIVE|DR|LANE|LN|COURT|CT|PLACE|PL|CIRCLE|CIR|TERRACE|WAY|RUN)))\b/gi)) { m.p = door(f[1], m.x, m.y, 500); if (m.p >= 0) break; }
-      if (m.p < 0) m.p = door(m.a, m.x, m.y); if (m.p < 0) m.p = make(typed || m.a, m.x, m.y);
+      if (m.p < 0) m.p = door(m.a, m.x, m.y); if (m.p < 0 && m.kind !== 'Traffic camera') m.p = make(typed || m.a, m.x, m.y);
       m.same = !!typed && m.p >= 0 && names[P.s[m.p]] === split(typed).s && P.n[m.p].toUpperCase() === split(typed).n; add(m.p, m);
     });
     const planAt = new Map();
@@ -65,7 +65,7 @@ self.PLANS = (() => {
 
     /* ---- search: a number and street, a street, or a name ---- */
     const named = [];
-    D.items.forEach(m => { const t = ['Solar Panel', 'Building/House Number'].includes(m.kind) ? m.t : [m.t, m.n].filter(Boolean).join('. '); if (t && !m.same) named.push({ w: norm(t), t: t.length > 70 ? t.slice(0, 67) + '...' : t, item: m, minor: m.kind === 'Solar Panel' ? 5 : 0 }); });
+    D.items.forEach(m => { if (m.kind === 'Gate') return; if (['River gauge', 'Traffic camera'].includes(m.kind)) return named.push({ w: norm(m.kind === 'River gauge' ? m.t : m.a + ' camera'), t: m.kind === 'River gauge' ? m.t : m.a, item: m, minor: 2 }); const t = ['Solar Panel', 'Building/House Number'].includes(m.kind) ? m.t : [m.t, m.n].filter(Boolean).join('. '); if (t && !m.same) named.push({ w: norm(t), t: t.length > 70 ? t.slice(0, 67) + '...' : t, item: m, minor: m.kind === 'Solar Panel' ? 5 : 0 }); });
     D.plans.forEach(p => named.push({ w: norm(p.name), t: p.name, place: p.p, plan: p }));
     Object.entries(P.l).forEach(([j, t]) => named.push({ w: norm(t), t, place: +j }));
     /* Business names from a public list. Ones that match no address keep only their own spot. */
