@@ -1,10 +1,10 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.12.0';
+const VERSION = '1.13.0';
 const FILES = [
  [
   "app.css",
-  "sha256-jtZ0AC1jFw/uK9JEjWso2OZLTWXyNY+iRm2+QwWmFOc="
+  "sha256-s2hbrJjynQdjYbmNwpCJwj7RAicQl1WrKm3h30OqzUQ="
  ],
  [
   "app.js",
@@ -27,6 +27,10 @@ const FILES = [
   "sha256-Gxd29/+xNHAK3qgCruPAsB4f1zFKf2qO3xhX20RbQ7M="
  ],
  [
+  "gate.js",
+  "sha256-tdoQJWFrBdA82BZyEvfXxsYrRKhHrH9HUVm4cgiF9fc="
+ ],
+ [
   "icons/apple-touch-icon.png",
   "sha256-YXu6A2SGAqq0L7c39AT4fXXX2isGsIlBkaAuC8mBcEQ="
  ],
@@ -44,7 +48,7 @@ const FILES = [
  ],
  [
   "./",
-  "sha256-B8sS6kXMI4gk1jvgU7OqLm4JI5PPvdA82a5rKGAcuzk="
+  "sha256-qwwmyD3Bb/MWNU8yw3ERlmdbmyf+RWlBbw5mATQ3hi8="
  ],
  [
   "jspdf.js",
@@ -72,7 +76,7 @@ const FILES = [
  ],
  [
   "plans.html",
-  "sha256-Yc7L7iRQXAvM45d0W9vNOEf2T9hxq9iOO2ja3LPvF8Y="
+  "sha256-7wUtCpoBzZ6hzeMrO23Tj60lN6YuffNC7CoVrC5SlA8="
  ],
  [
   "plans.js",
@@ -84,7 +88,7 @@ const FILES = [
  ],
  [
   "reports.html",
-  "sha256-y98PBFx/43UZAsRAYf/zZ0v2IZsdDRSUTceAuu8A7Oc="
+  "sha256-z0zGHyIAHeEG9wugtF+CpMzLt/cdQ2yFw0tGnB3YQQE="
  ],
  [
   "reports.js",
@@ -92,19 +96,19 @@ const FILES = [
  ],
  [
   "sync.js",
-  "sha256-mCn4FmJsL7kPFqIkuwvaOeCq2cDPSZxEKMtcLqZ3494="
+  "sha256-5PgJpzTaFYC4qHBbA4JWNU8MyH53nJTQrXwudGnQLjc="
  ],
  [
   "uploads.html",
-  "sha256-/D5um68W7BzVY8i8ipTE6zz51G8hNzRNNrgu3J1wAoM="
+  "sha256-gdoL/heZfmdfxU/elYUXhPFTy53RNYi/akIZXEyVJqo="
  ],
  [
   "uploads.js",
-  "sha256-QKrGD6eSVRMWZwkdOruvq89RYIy5E3WFcMQYIElyRQ8="
+  "sha256-Wbdf2hftmWGz55acodsFO8BVeZ5JCpbJY2lQWCCy6pE="
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.12.0-a8adb871';
+const CACHE = PREFIX + '1.13.0-f9cc8273';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away
@@ -258,18 +262,55 @@ self.ATLAS = (() => {
       answer = await r.json(); /* A Wi-Fi sign-in page is not JSON, so it can never count as "arrived". */
     } catch { throw Object.assign(new Error('No connection to the company Drive.'), { why: 'net' }); }
     finally { clearTimeout(timer); }
-    if (!answer || answer.ok !== true) throw Object.assign(new Error((answer && answer.message) || 'The company Drive refused it.'), { why: (answer && answer.why) || 'server' });
+    if (!answer || answer.ok !== true) throw Object.assign(new Error((answer && answer.message) || 'The company Drive refused it.'), { why: (answer && answer.why) || 'server', off: !!(answer && answer.off), lost: !!(answer && answer.lost), gone: !!(answer && answer.gone) });
     return answer;
   }
 
-  async function setup(code, tablet) {
-    const a = await call({ do: 'setup', code: code.toUpperCase().replace(/[^A-Z0-9]/g, ''), tablet });
+  /* Activate this device with a one-time code from Master Control. The code already says which device this is and who has it. */
+  async function setup(code) {
+    const a = await call({ do: 'setup', code: code.toUpperCase().replace(/[^A-Z0-9]/g, '') });
     await setConfig('link', { key: a.key, tablet: a.tablet });
+    await setConfig('access', { seen: Date.now(), days: a.days, person: a.person });
+    await setConfig('plansTried', null); await setConfig('rosterTried', null);
     await setConfig('problem', null);
     tell();
     askAndroid();
     upload();
     return a.tablet;
+  }
+
+  /* ---- who may use ATLAS 46. The company list decides. This device only remembers what it was told last, so it works with no internet.
+     access: { seen: last time the list said yes, days: how long that is good for, person, no: { time, lost, gone } once the list said no, shut: true once it has locked } ---- */
+  const HOUR = 36e5, IDLE = HOUR / 2, LONGEST = 12 * HOUR;
+  async function access(idle = Infinity) {
+    const [link, a] = await Promise.all([getConfig('link'), getConfig('access')]), now = Date.now();
+    if (!link) return { state: 'new' };
+    if (!a) { await setConfig('access', { seen: now, days: 30 }); return { state: 'on', left: 30 }; } /* linked before access control existed */
+    const ends = a.seen + a.days * 24 * HOUR, since = a.no ? a.no.time : now > ends ? ends : 0, left = Math.max(0, Math.ceil((ends - now) / 24 / HOUR));
+    if (!since) return { state: 'on', left, person: a.person };
+    const state = a.no ? (a.no.gone ? 'new' : 'off') : 'late';
+    /* Never in the middle of a call: wait until nobody has touched it for half an hour, but never longer than 12 hours. A lost device does not wait. */
+    if (!a.shut && !(a.no && a.no.lost) && idle < IDLE && now - since < LONGEST) return { state: 'on', left, person: a.person, soon: state };
+    if (!a.shut) await shut(state !== 'late');
+    if (state === 'late' && a.pass && now - a.pass < LONGEST) return { state: 'on', left: 0, person: a.person };
+    return { state, pass: state === 'late' && !a.pass };
+  }
+  /* Someone grabbed a tablet that sat in a drawer for a month, on a call with no signal. It opens for 12 hours, once, until it checks in. */
+  const onCall = async () => { await setConfig('access', { ...(await getConfig('access')), pass: Date.now() }); tell(); };
+  /* Lock. If the list said no, the company's names, map and preplans are erased. Notes and photos made here are kept, locked, and go out if it is turned back on. */
+  async function shut(erase) {
+    if (erase) { await planTx('readwrite', s => { s.clear(); }); for (const [k, v] of [['roster', []], ['plans', null], ['pins', []], ['myPins', []], ['plansTried', null], ['rosterTried', null]]) await setConfig(k, v); }
+    await setConfig('access', { ...(await getConfig('access')), shut: true }); tell();
+  }
+  const refusal = async err => { const a = (await getConfig('access')) || { seen: Date.now(), days: 30 }; await setConfig('access', { ...a, no: { time: a.no ? a.no.time : Date.now(), lost: err.lost, gone: err.gone } }); tell(); };
+  let checked = 0;
+  async function checkIn(now) {
+    const link = await getConfig('link'); if (!link || self.navigator.onLine === false || (!now && Date.now() - checked < 60000)) return;
+    checked = Date.now();
+    try {
+      const me = await profile(), a = await call({ do: 'hello', key: link.key, id: me.id, device: me.device || '', version: me.version || '' }), old = (await getConfig('access')) || {};
+      await setConfig('access', { seen: Date.now(), days: a.days, person: a.person }); if (old.no || old.shut) { await setConfig('problem', null); upload(); } tell();
+    } catch (err) { if (err.why === 'key') await refusal(err); else checked = 0; } /* no signal or a Google problem never locks anything */
   }
 
   /* Give this tablet a new name. Its Drive folder and its lines in the report log follow. The ID never changes. */
@@ -365,7 +406,7 @@ self.ATLAS = (() => {
       if (Array.isArray(a.list)) await setConfig('roster', a.list);
     } catch (err) {
       if (err.why === 'net') return; /* keep the copy we have and ask again next time */
-      if (err.why === 'key') await setConfig('roster', []);
+      if (err.why === 'key') return refusal(err); /* what is erased, and when, is decided in one place: access() */
     }
     await setConfig('rosterTried', { key: link.key, time: Date.now(), v: 2 });
     tell();
@@ -399,7 +440,7 @@ self.ATLAS = (() => {
         await note(); done = true;
       } catch (err) {
         problem = { why: err.why || 'server', message: err.message };
-        if (err.why === 'key') { await planTx('readwrite', s => { s.clear(); }); await setConfig('plans', null); await setConfig('pins', []); await setConfig('myPins', []); done = true; }
+        if (err.why === 'key') await refusal(err);
       } finally { planBusy = false; }
       await setConfig('plansTried', { key: link.key, time: Date.now(), done, problem }); tell(); return problem && problem.why;
     });
@@ -453,12 +494,13 @@ self.ATLAS = (() => {
   /* Call once per page. Uploads on open, when Wi-Fi returns, when the app comes back into view, and every 30 seconds while anything waits. */
   function start(onChange) {
     if (onChange) { listeners.add(onChange); onChange(); }
-    const go = () => upload();
+    const go = () => { checkIn(); upload(); };
     go();
     addEventListener('online', go);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) go(); });
     setInterval(async () => { if ((await status()).waiting) go(); }, 30000);
+    setInterval(() => { if (!document.hidden) checkIn(); }, 5 * 60000);
   }
-  return { save, queue, upload, setup, status, start, roster, profile, forget, rename, receipts, plans: { file: planFile, status: planStatus, refresh: () => getPlans(true) }, pins: { list: pins, add: addPin, drop: dropPin } };
+  return { save, queue, upload, setup, access, checkIn, onCall, status, start, roster, profile, forget, rename, receipts, plans: { file: planFile, status: planStatus, refresh: () => getPlans(true) }, pins: { list: pins, add: addPin, drop: dropPin } };
 })();
 

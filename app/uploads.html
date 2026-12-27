@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="shut">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -19,6 +19,8 @@
   </section>
   <section class="status" id="profile" hidden>
     <div class="row"><span class="label">Tablet name</span><span class="value" id="pname"></span></div>
+    <div class="row"><span class="label">Turned on for</span><span class="value" id="pperson"></span></div>
+    <div class="row"><span class="label">Connect to Wi-Fi within</span><span class="value" id="pleft"></span></div>
     <div class="row"><span class="label">Tablet ID</span><span class="value" id="pid"></span></div>
     <div class="row"><span class="label">Model</span><span class="value" id="pdevice"></span></div>
     <div class="row"><span class="label">Version</span><span class="value" id="pversion"></span></div>
@@ -31,15 +33,6 @@
     <label>Tablet name<input id="newname" maxlength="40" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Like E461-A or LT-4"></label>
     <button>Save this name</button>
     <p class="msg" id="namemsg" role="status"></p>
-  </form>
-  <form id="setup" hidden>
-    <h3>Link this tablet to the company Drive</h3>
-    <p>Do this once, on Wi-Fi.</p>
-    <div id="setuppick"></div>
-    <label>Tablet name<input id="tablet" maxlength="40" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Like E461-A or LT-4"></label>
-    <label>Setup code<input id="code" required autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
-    <button>Link this tablet</button>
-    <p class="msg" id="setupmsg" role="status"></p>
   </form>
   <form id="entry" hidden>
     <h3>Test entry</h3>
@@ -56,6 +49,7 @@
   <section id="listbox" hidden><h3>Waiting on this tablet</h3><ul id="list"></ul></section>
 </main>
 <script src="sync.js"></script>
+<script src="gate.js"></script>
 <script src="uploads.js"></script>
 </body>
 </html>

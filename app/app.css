@@ -105,3 +105,10 @@ textarea{resize:vertical}
 @media (max-height:480px){#top{position:static}#tabs{position:sticky;top:0;z-index:2}}
 #namer{display:grid;gap:1rem}#namer .chips{margin:0}#namer h3+p{margin-top:-.4rem}#namebuild{display:grid;gap:.8rem}#namebuild p{color:var(--soft);font-weight:600}
 .apps{display:grid;grid-template-columns:1fr 1fr;gap:1rem}.apps .main{padding-inline:.4rem}@media(max-width:480px){.apps{gap:.6rem}.apps .main{font-size:1.55rem}}
+
+/* the lock screen */
+.shut body>*:not(#gate){visibility:hidden!important}
+#gate{position:fixed;inset:0;z-index:99;overflow:auto;background:var(--ground);display:grid;align-content:center;justify-items:center;padding:1.5rem;gap:1.25rem;text-align:center}
+#gate>*{width:100%;max-width:34rem}#gate h1{font-size:clamp(4rem,14vw,7rem)}#gate form{border:0;padding:0;text-align:left}#gate input{font-size:1.75rem;letter-spacing:.06em;text-transform:uppercase}#gate input::placeholder{letter-spacing:.06em}
+#gate details{text-align:left}#gate summary{color:var(--soft);min-height:3.5rem;align-content:center;cursor:pointer}
+#due{font-weight:600;border:2px solid #ffb84d;color:#ffb84d;padding:.9rem 1.2rem;background:var(--ground)}

@@ -10,13 +10,12 @@ async function show() {
   $('wait').querySelector('.value').textContent = s.waiting;
   $('detail').textContent =
     !s.on ? 'Uploads are not turned on yet. Entries stay saved on this tablet.' :
-    s.problem && s.problem.why === 'key' ? 'Uploads are turned off for this tablet. Entries stay saved here. Link it again below.' :
+    s.problem && s.problem.why === 'key' ? 'Uploads are turned off for this tablet. Entries stay saved here.' :
     !s.tablet ? 'Not linked yet. Entries stay saved on this tablet.' :
     s.sending && s.waiting ? 'Uploading now' :
     s.waiting && s.problem && s.problem.why === 'server' ? s.problem.message + ' It will keep trying.' :
     s.waiting ? 'Saved here. Uploads by itself on Wi-Fi.' :
     s.last ? `Last upload ${clock(s.last.time)}. Folder: ${s.tablet}` : `Linked. Folder: ${s.tablet}`;
-  $('setup').hidden = !s.on || !!(s.tablet && !(s.problem && s.problem.why === 'key'));
   $('listbox').hidden = !s.waiting;
   $('list').replaceChildren(...s.list.map(e => {
     const li = document.createElement('li'), n = e.files.length - 1;
@@ -44,13 +43,6 @@ $('entry').addEventListener('submit', async e => {
   } catch (err) { $('savemsg').textContent = 'NOT saved. ' + err.message; }
   b.disabled = false;
 });
-$('setup').addEventListener('submit', async e => {
-  e.preventDefault();
-  const b = $('setup').querySelector('button:not([type])'); b.disabled = true; $('setupmsg').textContent = 'Linking';
-  try { await ATLAS.setup($('code').value, $('tablet').value.trim()); $('code').value = ''; $('setupmsg').textContent = ''; }
-  catch (err) { $('setupmsg').textContent = err.message; }
-  b.disabled = false;
-});
 /* Names are built by tapping: where the tablet lives, then a letter. That keeps every name the same shape. Anything else can still be typed. */
 const HOMES = ['E461', 'E462', 'TL46', 'S46', 'B46', 'C46', 'DC46', 'CAR461', 'CAR462', 'CAR463', 'U46', 'PT46', 'GAT46', 'TRL463', 'STATION', 'SPARE', 'TEST'], LETTERS = ['A', 'B', 'C', 'D'];
 /* Officer tablets go by position, never by a person's name. Lieutenants are numbered by seniority (Lt. Beim, 26 December 2026). */
@@ -61,7 +53,7 @@ function builder(box, input) {
   const draw = () => box.replaceChildren(...row('An officer carries it', OFFICERS, () => officer, t => { officer = t; home = ''; }), ...row('Or it stays in one place', HOMES, () => home, t => { home = t; officer = ''; }), ...(officer ? [] : row('First tablet there is A, second is B', LETTERS, () => letter, t => { letter = t; })));
   box.style.display = 'grid'; box.style.gap = '.8rem'; draw();
 }
-builder($('renamepick'), $('newname')); builder($('setuppick'), $('tablet'));
+builder($('renamepick'), $('newname'));
 $('renameopen').onclick = () => { $('namer').hidden = !$('namer').hidden; $('namemsg').textContent = ''; if (!$('namer').hidden) $('namer').scrollIntoView({ block: 'start' }); };
 $('namer').addEventListener('submit', async e => {
   e.preventDefault(); const b = $('namer').querySelector('button:not([type])'); b.disabled = true; $('namemsg').textContent = 'Saving';
@@ -70,7 +62,7 @@ $('namer').addEventListener('submit', async e => {
   b.disabled = false;
 });
 /* What every report from this tablet is signed with. */
-async function showProfile() { const me = await ATLAS.profile(); $('pname').textContent = me.name || 'Not linked yet'; $('pid').textContent = me.id; $('pdevice').textContent = me.device || 'Not known'; $('pversion').textContent = me.version || 'Not known'; $('profile').hidden = false; $('renameopen').hidden = !me.name; }
+async function showProfile() { const [me, a] = await Promise.all([ATLAS.profile(), ATLAS.access(0)]); $('pperson').textContent = a.person || 'Not set'; $('pleft').textContent = a.left === undefined ? '' : `${a.left} days`; $('pname').textContent = me.name || 'Not linked yet'; $('pid').textContent = me.id; $('pdevice').textContent = me.device || 'Not known'; $('pversion').textContent = me.version || 'Not known'; $('profile').hidden = false; $('renameopen').hidden = !me.name; }
 ATLAS.start(() => { show(); showProfile().catch(() => {}); });
 /* The test form is only for checking a tablet: uploads.html#test */
 const testing = () => { $('entry').hidden = location.hash !== '#test'; };
