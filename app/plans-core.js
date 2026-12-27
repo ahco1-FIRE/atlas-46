@@ -1,4 +1,4 @@
-/* ATLAS Size-Up: reads the directory and answers "what do we know about this address?". No screen code here, so the tests can use it too.
+/* ATLAS Recon: reads the directory and answers "what do we know about this address?". No screen code here, so the tests can use it too.
    The directory comes only from the locked company Drive. Nothing about any building is in this public file. */
 'use strict';
 self.PLANS = (() => {

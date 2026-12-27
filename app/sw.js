@@ -1,6 +1,6 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.11.0';
+const VERSION = '1.11.1';
 const FILES = [
  [
   "app.css",
@@ -44,7 +44,7 @@ const FILES = [
  ],
  [
   "./",
-  "sha256-ep9diN94EQe8ND8WHaVwvtxRpTIl6/TwERSbbW8R2YU="
+  "sha256-B8sS6kXMI4gk1jvgU7OqLm4JI5PPvdA82a5rKGAcuzk="
  ],
  [
   "jspdf.js",
@@ -60,7 +60,7 @@ const FILES = [
  ],
  [
   "plans-core.js",
-  "sha256-PmeX1V+yoEz6+Yt3GOi7zLYDL8OMF2JdW4h9lq5RWO8="
+  "sha256-4AtU7mrE4Age17rjeyVOJhctoP0eqNvTZNTLWDK8ee0="
  ],
  [
   "plans-map.js",
@@ -72,11 +72,11 @@ const FILES = [
  ],
  [
   "plans.html",
-  "sha256-veOnCL+Mid5hptcQjY+8fWQCgQdJT5eHS9t87jGOkb4="
+  "sha256-nYT5QDx2riu+DmmKZ+S3oz+GtFza7OXwe/OFo/awjGI="
  ],
  [
   "plans.js",
-  "sha256-v34fv+3hHzo+5LK1l61IyrOBNB4JmZOd9xFrX2iwlvU="
+  "sha256-ew9PNYJH2R8KP8B3+OM8t1pE9Y1aVGQpDaP+3/ZX24I="
  ],
  [
   "questions.js",
@@ -104,7 +104,7 @@ const FILES = [
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.11.0-5a387131';
+const CACHE = PREFIX + '1.11.1-c98b8242';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away

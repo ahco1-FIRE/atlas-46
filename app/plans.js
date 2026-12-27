@@ -1,4 +1,4 @@
-/* ATLAS Size-Up: type an address, get everything the company knows about it. Works with no internet once the directory is on the tablet. */
+/* ATLAS Recon: type an address, get everything the company knows about it. Works with no internet once the directory is on the tablet. */
 'use strict';
 const $ = id => document.getElementById(id), el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const memory = { get: k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* only a convenience */ } } };
@@ -25,12 +25,12 @@ let book = null, map = null, stamp = '', on = new Set((memory.get('atlas46-layer
 const json = b => JSON.parse(new TextDecoder().decode(b));
 async function load() {
   const s = await ATLAS.plans.status();
-  if (book) { await pins(); if (s.stamp !== stamp && !s.busy) { stamp = s.stamp; say('Size-Up was updated. It shows the next time you open this screen.'); } return; }
+  if (book) { await pins(); if (s.stamp !== stamp && !s.busy) { stamp = s.stamp; say('Recon was updated. It shows the next time you open this screen.'); } return; }
   const [a, b] = await Promise.all([ATLAS.plans.file('index.json'), ATLAS.plans.file('map.json')]);
   if (book) return; const added = await ATLAS.pins.list(); if (book) return;
   if (!a || !b) {
     $('stage').hidden = $('ask').hidden = true; $('empty').hidden = false; $('link').hidden = s.linked; $('fetch').hidden = !s.linked || s.busy;
-    $('why').textContent = !s.linked ? 'This tablet is not linked to the company Drive yet, so Size-Up is empty.' : 'The map and preplans are not on this tablet yet. They come from the company Drive the first time it is on Wi-Fi, and then work with no signal.';
+    $('why').textContent = !s.linked ? 'This tablet is not linked to the company Drive yet, so Recon is empty.' : 'The map and preplans are not on this tablet yet. They come from the company Drive the first time it is on Wi-Fi, and then work with no signal.';
     $('howfar').textContent = s.busy ? `Loading: ${s.have} of ${s.need || 'all'} files` : s.problem ? s.problem.message : s.linked && s.need === 0 && s.time ? 'There are no preplans in the company Drive yet.' : ''; return;
   }
   stamp = s.stamp; book = PLANS.open(json(a)); added.forEach(book.place); $('empty').hidden = true; $('stage').hidden = $('ask').hidden = false;
@@ -228,4 +228,4 @@ $('q').addEventListener('input', look); $('q').addEventListener('focus', () => {
 $('clear').onclick = () => { $('q').value = ''; look(); closeCard(); if (map) map.pin(null); $('q').focus(); };
 $('fetch').onclick = async () => { $('fetch').hidden = true; await ATLAS.plans.refresh(); load(); };
 ATLAS.status().then(s => { tablet = s.tablet || ''; });
-layers(); ATLAS.start(() => { load().catch(err => { $('empty').hidden = false; $('stage').hidden = true; $('why').textContent = 'Size-Up could not be opened on this tablet. Tap Try now on Wi-Fi.'; $('fetch').hidden = false; console.error(err); }); });
+layers(); ATLAS.start(() => { load().catch(err => { $('empty').hidden = false; $('stage').hidden = true; $('why').textContent = 'Recon could not be opened on this tablet. Tap Try now on Wi-Fi.'; $('fetch').hidden = false; console.error(err); }); });
