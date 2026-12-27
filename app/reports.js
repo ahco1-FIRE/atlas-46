@@ -1,5 +1,5 @@
 /* ATLAS Reports. Everything is saved on the tablet as it is entered. Photos upload as they are taken.
-   The finished report (Report.pdf) is rebuilt and sent again whenever the report changes. */
+   The finished report (Field notes.pdf) is rebuilt and sent again whenever the report changes. */
 'use strict';
 const $ = id => document.getElementById(id);
 const make = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
@@ -124,7 +124,7 @@ async function buildPdf(r) {
   const of = kind => r.items.filter(i => i.kind === kind), notes = of('note'), places = of('place'), photos = of('photo');
   if (notes.length) { head('Notes'); for (const i of notes) { room(34); write(`Note ${i.no}${i.by && i.by !== r.writer ? ` (${i.by})` : ''}`, 9.5, true, 80); y += 1; write(i.text, 11); y += 7; } }
   if (places.length) { head('Locations'); for (const i of places) { room(48); write(`Location ${i.no}: ${i.text || 'no description'}`, 11, true); if (i.lat != null) pin(i); else write(where(i), 11); y += 7; } }
-  room(80); head('Where this report came from');
+  room(80); head('Where these notes came from');
   row('Tablet', `${me.name || 'Not linked to Drive yet'}, ID ${me.id}${me.device ? ` (${me.device})` : ''}`); row('Report ID', `${reportNo(r)}, last changed ${day(r.changed)}, ATLAS 46${me.version ? ' version ' + me.version : ''}`);
 
   /* RMS copy sheet: the same answers in the order of the RMS report itself, box by box, so whoever files it goes straight down the page. Section and box names are from the company's own NERIS report. */
@@ -188,7 +188,7 @@ function finishAll() { return busy = (busy || Promise.resolve()).catch(() => {})
     const now = await db('reports', 'readonly', s => s.get(stored.id)); if (!now) continue;
     if (!now.private && !stored.private) {
       for (const [i, copy] of marked) await ATLAS.queue({ id: i.markId, app: 'Report', by: stored.by, title: `Photo ${i.no} with drawing, report ${called(stored)}`, folder: folderOf(stored), replace: true, files: [{ name: `Photo ${i.no} marked.jpg`, mime: 'image/jpeg', bytes: copy }] });
-      await ATLAS.queue({ id: stored.id, app: 'Report', by: stored.by, title: `Report ${called(stored)}`, folder: folderOf(stored), replace: true, log: logOf(stored, me), files: [{ name: 'Report.pdf', mime: 'application/pdf', bytes }] });
+      await ATLAS.queue({ id: stored.id, app: 'Report', by: stored.by, title: `Report ${called(stored)}`, folder: folderOf(stored), replace: true, log: logOf(stored, me), files: [{ name: 'Field notes.pdf', mime: 'application/pdf', bytes }] });
     }
     /* Mark it done only if nothing changed meanwhile. One transaction, so a change cannot slip in between. */
     await db('reports', 'readwrite', s => { const q = s.get(stored.id); q.onsuccess = () => { const now = q.result; if (now && now.changed === at) { now.dirty = false; if (!now.private) { now.sent = now.logged = true; now.items.forEach(i => { delete i.redraw; }); } s.put(now); if (report && report.id === now.id) { report.dirty = false; report.sent = now.sent; report.items = now.items; } } }; });
@@ -341,6 +341,8 @@ async function goStep(id) {
 $('next').onclick = () => { const n = STEPS[STEPS.findIndex(x => x[0] === step) + 1]; if (n) goStep(n[0]); else location.hash = ''; };
 
 async function route() {
+  if (report && report.number !== $('number').value.trim()) await change(r => { r.number = $('number').value.trim(); });
+  await fixNumber(); /* the Android back button leaves without ever leaving the box */
   await saveOpenNote(); await saveAnswers(); await savePhotoText(); labeling = []; stopSearches();
   /* A report that was opened and left empty is thrown away. */
   if (report && !hasAny(report) && !report.sent) await db('reports', 'readwrite', s => s.delete(report.id));
@@ -363,6 +365,10 @@ $('new').onclick = async () => {
   const r = { id: crypto.randomUUID(), address: '', cad: '', number: '', by: '', writer: '', poc: '', pocphone: '', started: Date.now(), changed: Date.now(), dirty: false, next: { photo: 1, note: 1, place: 1 }, items: [] };
   await keep(r); location.hash = r.id;
 };
+/* The RMS writes a call as 26-00105. Officers type 105, 26 105 or 26-105. All of them become the RMS form, using the year the call was started, so one call is never filed two ways. Anything else is left exactly as typed. */
+const callNo = (t, started) => { const yy = String(new Date(started).getFullYear()).slice(2), m = /^(\d\d)[\s\/.-]+(\d{1,5})$/.exec(t.trim()) || /^()(\d{1,4})$/.exec(t.trim()) || new RegExp(`^(${yy})(\\d{5})$`).exec(t.trim()); return m && +m[2] ? `${m[1] || yy}-${m[2].padStart(5, '0')}` : t.trim(); };
+async function fixNumber() { const r = report; if (!r || !r.number) return; const n = callNo(r.number, r.started); if (n === r.number) return; $('number').value = n; await change(q => { q.number = n; }); await state(); }
+$('number').addEventListener('change', () => { fixNumber().catch(() => {}); });
 for (const k of FIELDS) $(k).addEventListener('input', () => { change(r => { r[k] = $(k).value.trim(); }).then(state); });
 /* Officer in charge: type a name or line number and tap it, or just type any name. */
 let roster = [];

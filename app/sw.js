@@ -1,6 +1,6 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.8.1';
+const VERSION = '1.9.0';
 const FILES = [
  [
   "app.css",
@@ -8,7 +8,7 @@ const FILES = [
  ],
  [
   "app.js",
-  "sha256-Gq16oL7KPY11g9phg8vVOUEvcZaUR92m8gBwsYFCmDg="
+  "sha256-D/zXADf25nQkA1z6wRrE+p7I8ufb22R8j0pJtXNwHHE="
  ],
  [
   "fonts/barlow-condensed-latin-600-normal.woff2",
@@ -44,7 +44,7 @@ const FILES = [
  ],
  [
   "./",
-  "sha256-8/zdGF8fp340Ph87XKxEncYyvh1UlcgVaNApnQ5yOkE="
+  "sha256-4yzQRZcnlFuoFedY5yY0ckHxi75BLEAnqNt40FgenJY="
  ],
  [
   "jspdf.js",
@@ -64,11 +64,11 @@ const FILES = [
  ],
  [
   "reports.html",
-  "sha256-Yf7uZPwQ7ywgvQP86AHIZf9UFER0anaLptkudNmVRtM="
+  "sha256-xu48XMswlViFwBo43/mORRGLB9Sa8Mb1Rp60FEU4Q5M="
  ],
  [
   "reports.js",
-  "sha256-L+1cee/7zf485uHgO3lur2UsyC9jcOAiTlilJmqCEls="
+  "sha256-lMc5rLQbBshirerDTKgA1AVgUANmKC1uyRJWRqyK+M4="
  ],
  [
   "sync.js",
@@ -84,7 +84,7 @@ const FILES = [
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.8.1-94ae32a9';
+const CACHE = PREFIX + '1.9.0-02800047';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away
