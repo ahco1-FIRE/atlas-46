@@ -7,7 +7,7 @@
    After an update: run check and read the log before deploying.
    The report log is a Google Sheet named "ATLAS 46 report log" at the top of the uploads drive. It is made and kept up to date here.
    Reports expire 60 days after their last change. Run turnOnDeleting or turnOffDeleting to choose whether expired ones go to the Trash or are only marked.
-   Approved 26 December 2026, as reported by Lt. Beim: these are working notes, and the RMS holds the official report. To save one, type Yes under Keep in the log.
+   Approved 26 December 2026, as reported by Lt. Beim: these are working notes, and the RMS holds the official report. To save one, pick Yes under Keep in the log.
    Change the setup code: delete the SETUP_CODE line there, then run setUp again. Linked tablets keep working. */
 const COMPANY = '@ahco1.com'; /* Reports can only be emailed to company addresses. */
 const UPLOADS = '0AGwtbw8pIFXLUk9PVA';
@@ -33,6 +33,7 @@ function doPost(e) {
     if (q.do === 'put') return reply(put(q));
     if (q.do === 'mail') return reply(mail(q));
     if (q.do === 'log') return reply(log(q));
+    if (q.do === 'rename') return reply(rename(q));
     if (q.do === 'roster') return reply(roster(q));
     return reply({ ok: false, why: 'server', message: 'Unknown request.' });
   } catch (err) {
@@ -133,32 +134,104 @@ function members(mail) {
   return null;
 }
 
-/* ---- the report log: one line for every report from every tablet, so nobody has to know which tablet made it. Columns A to N are written here. "Keep" and "Notes" belong to people and are never touched. ---- */
-const LOG = 'ATLAS 46 report log', HEADS = ['Date', 'AHCO Call #', 'CAD #', 'Address', 'Type of call', 'Officer in charge', 'Written by', 'People', 'Photos', 'Tablet', 'Folder', 'Last change', 'Expires', 'Check', 'Keep (type Yes)', 'Notes', 'Report ID'];
-const COL = { ahco: 1, cad: 2, tablet: 9, link: 10, expires: 12, check: 13, keep: 14, id: 16 };
+/* ---- the report log: one line for every report from every tablet, so nobody has to know which tablet made it.
+   Columns are found by their titles, so people may sort, filter, move or add columns. Do not rename a title. "Filed in RMS", "Keep" and "Notes" belong to people and are never written here. ---- */
+const LOG = 'ATLAS 46 report log', TOP = 4, HEADS = ['Date', 'AHCO Call #', 'CAD #', 'Address', 'Type of call', 'Officer in charge', 'Needs attention', 'Filed in RMS', 'Keep', 'Notes', 'Folder', 'Written by', 'People', 'Photos', 'Tablet', 'Last change', 'Deletes on', 'Report ID'];
+const OLD = { 'Needs attention': 'Check', 'Keep': 'Keep (type Yes)', 'Deletes on': 'Expires' }, WIDE = [105, 120, 110, 260, 250, 180, 270, 105, 80, 260, 110, 180, 75, 75, 170, 115, 115, 110], DAYS = ['Date', 'Last change', 'Deletes on'];
+const SELF = '00000000-0000-4000-8000-000000000046'; /* the line the self-check used to leave */
+const A1 = n => (n > 25 ? String.fromCharCode(64 + Math.floor(n / 26)) : '') + String.fromCharCode(65 + n % 26);
+/* Real dates, so the sheet can sort and filter by month. Google counts days from December 30, 1899. */
+const serial = d => /^\d{4}-\d\d-\d\d$/.test(d) ? Math.round(Date.parse(d + 'T00:00:00Z') / 864e5) + 25569 : d, undate = v => typeof v === 'number' ? new Date((v - 25569) * 864e5).toISOString().slice(0, 10) : String(v == null ? '' : v);
 function logSheet() {
   const p = PropertiesService.getScriptProperties(), known = p.getProperty('LOG_SHEET');
-  if (known) try { if (!DriveApp.getFileById(known).isTrashed()) return known; } catch (err) { /* made again below */ }
+  if (known && p.getProperty('LOG_LOOK') === '2') try { if (!DriveApp.getFileById(known).isTrashed()) return known; } catch (err) { /* made again below */ }
   const found = DriveApp.getFolderById(UPLOADS).getFilesByName(LOG); let id = null;
   while (found.hasNext() && !id) { const f = found.next(); if (!f.isTrashed()) id = f.getId(); }
-  if (!id) {
-    id = Drive.Files.create({ name: LOG, mimeType: 'application/vnd.google-apps.spreadsheet', parents: [UPLOADS] }, null, { supportsAllDrives: true }).id;
-    Sheets.Spreadsheets.Values.update({ values: [HEADS] }, id, 'A1:Q1', { valueInputOption: 'RAW' });
-    const tab = Sheets.Spreadsheets.get(id).sheets[0].properties.sheetId;
-    Sheets.Spreadsheets.batchUpdate({ requests: [
-      { updateSheetProperties: { properties: { sheetId: tab, gridProperties: { frozenRowCount: 1 } }, fields: 'gridProperties.frozenRowCount' } },
-      { repeatCell: { range: { sheetId: tab, startRowIndex: 0, endRowIndex: 1 }, cell: { userEnteredFormat: { textFormat: { bold: true } } }, fields: 'userEnteredFormat.textFormat.bold' } },
-      { setBasicFilter: { filter: { range: { sheetId: tab, startRowIndex: 0, startColumnIndex: 0, endColumnIndex: HEADS.length } } } },
-    ] }, id);
-  }
-  p.setProperty('LOG_SHEET', id); return id;
+  if (!id) id = Drive.Files.create({ name: LOG, mimeType: 'application/vnd.google-apps.spreadsheet', parents: [UPLOADS] }, null, { supportsAllDrives: true }).id;
+  dress(id); p.setProperty('LOG_SHEET', id); p.setProperty('LOG_LOOK', '2'); return id;
 }
-const logRows = id => (Sheets.Spreadsheets.Values.get(id, 'A2:Q5000').values || []).map(r => HEADS.map((_, n) => String(r[n] == null ? '' : r[n])));
+const tabOf = id => { const all = Sheets.Spreadsheets.get(id).sheets; return (all.filter(s => s.properties.title === 'Reports')[0] || all[0]).properties; };
+const tabName = id => "'" + String(tabOf(id).title || 'Reports').replace(/'/g, "''") + "'!";
+/* Everything on the sheet: where each column is now, and each line as { row, 'Date': ..., ... }. */
+function readLog(id) {
+  const tab = tabName(id), all = Sheets.Spreadsheets.Values.get(id, tab + 'A1:AZ6000', { valueRenderOption: 'UNFORMATTED_VALUE' }).values || [];
+  const top = all.findIndex(r => r.indexOf('Report ID') >= 0), at = {}; if (top < 0) throw new Error('The report log has lost its title row.');
+  all[top].forEach((h, n) => { if (h && !(h in at)) at[h] = n; });
+  const lost = HEADS.filter(h => !(h in at) && !(OLD[h] in at)); if (lost.length) throw new Error('The report log is missing the column ' + lost.join(', '));
+  const rows = all.slice(top + 1).map((r, n) => { const o = { row: top + 2 + n }; HEADS.forEach(h => { const v = r[h in at ? at[h] : at[OLD[h]]]; o[h] = DAYS.indexOf(h) >= 0 ? undate(v) : String(v == null ? '' : v); }); return o; }).filter(o => HEADS.some(h => o[h]));
+  return { tab: tab, at: at, rows: rows };
+}
+/* Writes only the cells named, so what people typed anywhere else on the line stays. RAW keeps words as words: a cell that starts with = can never run as a formula. */
+function writeLog(id, log, row, facts) {
+  Sheets.Spreadsheets.Values.batchUpdate({ valueInputOption: 'RAW', data: Object.keys(facts).map(h => ({ range: log.tab + A1(log.at[h]) + row, values: [[DAYS.indexOf(h) >= 0 ? serial(facts[h]) : facts[h]]] })) }, id);
+}
 const dayOf = t => Utilities.formatDate(new Date(t), 'America/New_York', 'yyyy-MM-dd');
 /* "26-00999", "26 999" and "26-999" are the same call. */
 const callKey = s => String(s || '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean).map(x => x.replace(/^0+(?=.)/, '')).join('-');
-/* Words only. RAW means a cell that starts with = stays plain text and can never run as a formula. */
 const words = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, n);
+const count = v => /^\d{1,5}$/.test(String(v)) ? Number(v) : '', yes = v => /^(y|true)/i.test(String(v).trim());
+
+/* The look of the sheet. Runs once, when the sheet is made or when this version first meets an older one. Lines already there are carried over. */
+function dress(id) {
+  const had = Sheets.Spreadsheets.Values.get(id, tabName(id) + 'A1:AZ6000', { valueRenderOption: 'UNFORMATTED_VALUE' }).values || [], rows = had.length ? readLog(id).rows.filter(o => o['Report ID'] !== SELF) : [];
+  const book = Sheets.Spreadsheets.get(id), sheet = book.sheets.filter(s => s.properties.title === 'Reports')[0] || book.sheets[0], tab = sheet.properties.sheetId, old = book.sheets.filter(s => s.properties.title === 'Overview')[0], N = HEADS.length, col = h => HEADS.indexOf(h), L = h => 'Reports!$' + A1(col(h)) + '$' + (TOP + 1) + ':$' + A1(col(h));
+  const rgb = x => ({ red: parseInt(x.slice(0, 2), 16) / 255, green: parseInt(x.slice(2, 4), 16) / 255, blue: parseInt(x.slice(4), 16) / 255 }), ink = rgb('12181C'), white = rgb('FFFFFF'), red = rgb('B3131B'), soft = rgb('5B6770'), line = rgb('D5DADD'), pale = rgb('F4F6F7'), amber = rgb('FFF1D6');
+  const area = (r, r2, c, c2, s) => { const o = { sheetId: s == null ? tab : s, startRowIndex: r, startColumnIndex: c, endColumnIndex: c2 }; if (r2) o.endRowIndex = r2; return o; };
+  const fmt = (range, f, fields) => ({ repeatCell: { range: range, cell: { userEnteredFormat: f }, fields: fields.split(' ').map(x => 'userEnteredFormat.' + x).join(',') } });
+  const type = (size, bold, color) => ({ fontFamily: 'Arial', fontSize: size, bold: bold, foregroundColor: color }), all = 'backgroundColor textFormat verticalAlignment wrapStrategy horizontalAlignment padding';
+  const first = [];
+  if (sheet.basicFilter) first.push({ clearBasicFilter: { sheetId: tab } });
+  if (sheet.properties.gridProperties && sheet.properties.gridProperties.columnCount < N) first.push({ appendDimension: { sheetId: tab, dimension: 'COLUMNS', length: N - sheet.properties.gridProperties.columnCount } });
+  (sheet.protectedRanges || []).forEach(x => first.push({ deleteProtectedRange: { protectedRangeId: x.protectedRangeId } }));
+  (sheet.conditionalFormats || []).forEach(() => first.push({ deleteConditionalFormatRule: { sheetId: tab, index: 0 } }));
+  first.push({ updateSheetProperties: { properties: { sheetId: tab, title: 'Reports', tabColor: red, gridProperties: { frozenRowCount: TOP, hideGridlines: true } }, fields: 'title,tabColor,gridProperties.frozenRowCount,gridProperties.hideGridlines' } });
+  if (old) first.push({ deleteSheet: { sheetId: old.properties.sheetId } });
+  Sheets.Spreadsheets.batchUpdate({ requests: first }, id);
+  const body = rows.map(o => HEADS.map(h => DAYS.indexOf(h) >= 0 ? serial(o[h]) : h === 'People' || h === 'Photos' ? count(o[h]) : o[h]));
+  Sheets.Spreadsheets.Values.clear({}, id, 'Reports!A1:AZ6000');
+  Sheets.Spreadsheets.Values.update({ values: [['ATLAS 46 REPORT LOG'], ['Annandale Hose Company No. 1. Field notes only. This is not an official report. The official report is the one in the RMS.'], ['White columns fill themselves in. The three shaded columns are yours: Filed in RMS, Keep (saves a report from the 60-day delete) and Notes.'], HEADS].concat(body) }, id, 'Reports!A1:' + A1(N - 1) + (TOP + body.length), { valueInputOption: 'RAW' });
+  const mine = col('Filed in RMS'), R = [
+    fmt(area(0, null, 0, N), { backgroundColor: white, textFormat: type(10, false, ink), verticalAlignment: 'MIDDLE', wrapStrategy: 'WRAP', horizontalAlignment: 'LEFT', padding: { left: 8, right: 8, top: 5, bottom: 5 } }, all),
+    fmt(area(0, 3, 0, N), { backgroundColor: ink, wrapStrategy: 'OVERFLOW_CELL' }, 'backgroundColor wrapStrategy'),
+    fmt(area(0, 1, 0, N), { textFormat: type(18, true, white) }, 'textFormat'), fmt(area(1, 2, 0, N), { textFormat: type(10, true, rgb('FFB84D')) }, 'textFormat'), fmt(area(2, 3, 0, N), { textFormat: type(10, false, rgb('C9D1D6')) }, 'textFormat'),
+    fmt(area(3, 4, 0, N), { backgroundColor: red, textFormat: type(10, true, white) }, 'backgroundColor textFormat'),
+    fmt(area(TOP, null, mine, mine + 3), { backgroundColor: pale }, 'backgroundColor'),
+    fmt(area(TOP, null, 1, 2), { textFormat: type(11, true, ink) }, 'textFormat'),
+    { updateBorders: { range: area(TOP, null, 0, N), innerHorizontal: { style: 'SOLID', color: line }, bottom: { style: 'SOLID', color: line } } },
+    { setBasicFilter: { filter: { range: area(3, null, 0, N) } } },
+    { updateDimensionProperties: { range: { sheetId: tab, dimension: 'ROWS', startIndex: 0, endIndex: 1 }, properties: { pixelSize: 44 }, fields: 'pixelSize' } },
+    { updateDimensionProperties: { range: { sheetId: tab, dimension: 'ROWS', startIndex: 3, endIndex: 4 }, properties: { pixelSize: 40 }, fields: 'pixelSize' } },
+    { updateDimensionProperties: { range: { sheetId: tab, dimension: 'COLUMNS', startIndex: N - 1, endIndex: N }, properties: { hiddenByUser: true }, fields: 'hiddenByUser' } },
+    { addProtectedRange: { protectedRange: { range: area(3, 4, 0, N), warningOnly: true, description: 'ATLAS 46 finds its columns by these titles. You can move columns, but do not rename them.' } } },
+    { addConditionalFormatRule: { index: 0, rule: { ranges: [area(TOP, null, 0, N)], booleanRule: { condition: { type: 'CUSTOM_FORMULA', values: [{ userEnteredValue: '=LEFT($' + A1(col('Needs attention')) + (TOP + 1) + ',7)="Deleted"' }] }, format: { textFormat: { foregroundColor: rgb('9AA4AA'), strikethrough: false } } } } } },
+    { addConditionalFormatRule: { index: 1, rule: { ranges: [area(TOP, null, col('Needs attention'), col('Needs attention') + 1)], booleanRule: { condition: { type: 'NOT_BLANK' }, format: { backgroundColor: amber, textFormat: { bold: true, foregroundColor: rgb('7A4A00') } } } } } },
+    { addConditionalFormatRule: { index: 2, rule: { ranges: [area(TOP, null, mine, mine + 2)], booleanRule: { condition: { type: 'TEXT_EQ', values: [{ userEnteredValue: 'Yes' }] }, format: { backgroundColor: rgb('D9F2E1'), textFormat: { bold: true, foregroundColor: rgb('10602F') } } } } } },
+    { setDataValidation: { range: area(TOP, null, mine, mine + 2), rule: { condition: { type: 'ONE_OF_LIST', values: [{ userEnteredValue: 'Yes' }] }, showCustomUi: true, strict: false } } },
+  ];
+  WIDE.forEach((w, n) => R.push({ updateDimensionProperties: { range: { sheetId: tab, dimension: 'COLUMNS', startIndex: n, endIndex: n + 1 }, properties: { pixelSize: w }, fields: 'pixelSize' } }));
+  DAYS.forEach(h => R.push(fmt(area(TOP, null, col(h), col(h) + 1), { numberFormat: { type: 'DATE', pattern: 'mmm d, yyyy' } }, 'numberFormat')));
+  ['People', 'Photos', 'Filed in RMS', 'Keep'].forEach(h => R.push(fmt(area(3, null, col(h), col(h) + 1), { horizontalAlignment: 'CENTER' }, 'horizontalAlignment')));
+  /* The Overview tab: numbers that work themselves out. */
+  const O = 46, cell = (v, f) => ({ userEnteredValue: typeof v === 'number' ? { numberValue: v } : v[0] === '=' ? { formulaValue: v } : { stringValue: v }, userEnteredFormat: f }), live = '(' + L('Report ID') + '<>"")*(LEFT(' + L('Needs attention') + ',7)<>"Deleted")*(' + L('Date') + '<>"SELF TEST")', real = '(' + L('Report ID') + '<>"")*ISNUMBER(' + L('Date') + ')';
+  const big = { textFormat: type(26, true, ink), horizontalAlignment: 'LEFT', numberFormat: { type: 'NUMBER', pattern: '0' } }, small = { textFormat: type(10, false, soft), wrapStrategy: 'WRAP', verticalAlignment: 'TOP' }, h2 = { textFormat: type(13, true, ink) };
+  const put = (r, c, list) => ({ updateCells: { start: { sheetId: O, rowIndex: r, columnIndex: c }, rows: list.map(x => ({ values: x })), fields: 'userEnteredValue,userEnteredFormat' } });
+  R.push({ addSheet: { properties: { sheetId: O, title: 'Overview', index: 1, tabColor: ink, gridProperties: { rowCount: 60, columnCount: 10, hideGridlines: true } } } },
+    fmt(area(0, 60, 0, 10, O), { backgroundColor: white, textFormat: type(10, false, ink) }, 'backgroundColor textFormat'), fmt(area(0, 2, 0, 10, O), { backgroundColor: ink }, 'backgroundColor'),
+    put(0, 0, [[cell('OVERVIEW', { backgroundColor: ink, textFormat: type(18, true, white) })], [cell('Counts from the Reports tab. It updates by itself. ATLAS 46 field notes only, not the official call count.', { backgroundColor: ink, textFormat: type(10, true, rgb('FFB84D')) })]]),
+    put(3, 0, [[cell('=SUMPRODUCT(' + real + ')', big), cell('=SUMPRODUCT(' + live + '*(LEFT(' + L('Filed in RMS') + ',1)<>"Y"))', big), cell('=SUMPRODUCT(' + live + '*(' + L('Needs attention') + '<>""))', big), cell('=SUMPRODUCT(' + live + '*(' + L('AHCO Call #') + '=""))', big)],
+      [cell('Reports made', small), cell('Not marked as filed in the RMS', small), cell('Need attention', small), cell('No AHCO call number yet', small)]]),
+    put(7, 0, [[cell('Calls by month', h2)]]), put(8, 0, [[cell('=IFERROR(QUERY({ARRAYFORMULA(IF(ISNUMBER(' + L('Date') + '),TEXT(' + L('Date') + ',"yyyy-mm"),"")),' + L('Report ID') + '},"select Col1, count(Col2) where Col1 <> \'\' group by Col1 order by Col1 desc limit 12 label Col1 \'Month\', count(Col2) \'Reports\'",0),"No reports yet")', {})]]),
+    put(7, 3, [[cell('Calls by type', h2)]]), put(8, 3, [[cell('=IFERROR(QUERY({' + L('Type of call') + ',' + L('Report ID') + ',ARRAYFORMULA(IF(ISNUMBER(' + L('Date') + '),1,0))},"select Col1, count(Col2) where Col1 <> \'\' and Col3 = 1 group by Col1 order by count(Col2) desc limit 20 label Col1 \'Type\', count(Col2) \'Reports\'",0),"No reports yet")', {})]]),
+    fmt(area(8, 9, 0, 2, O), { textFormat: type(10, true, soft) }, 'textFormat'), fmt(area(8, 9, 3, 5, O), { textFormat: type(10, true, soft) }, 'textFormat'));
+  [190, 190, 190, 330, 90].forEach((w, n) => R.push({ updateDimensionProperties: { range: { sheetId: O, dimension: 'COLUMNS', startIndex: n, endIndex: n + 1 }, properties: { pixelSize: w }, fields: 'pixelSize' } }));
+  Sheets.Spreadsheets.batchUpdate({ requests: R }, id);
+  const log = readLog(id); log.rows.forEach(o => folderLink(id, log, o.row, o['Folder']));
+}
+/* "Open folder" instead of a long address. Only a Drive address made by Google is ever turned into a link. */
+function folderLink(id, log, row, url) {
+  if (!/^https:\/\/drive\.google\.com\/[\w\/?=.&-]+$/.test(url)) return;
+  Sheets.Spreadsheets.Values.update({ values: [['=HYPERLINK("' + url + '","Open folder")']] }, id, log.tab + A1(log.at['Folder']) + row, { valueInputOption: 'USER_ENTERED' });
+}
 
 function log(q) {
   const tablet = tabletFor(q), r = q.report || {};
@@ -166,28 +239,28 @@ function log(q) {
   if (!q.folder || !isId(q.folder.id)) return { ok: false, why: 'server', message: 'The entry was not complete.' };
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
-    const folder = reportFolder(tablet, q.folder), id = logSheet(), rows = logRows(id), at = rows.findIndex(x => x[COL.id] === q.folder.id);
-    const line = [words(r.date, 10), words(r.number, 30), words(r.cad, 30), words(r.address, 120), words(r.type, 160), words(r.by, 60), words(r.writer, 60), words(r.people, 5), words(r.photos, 5), words(tablet.getName() + (r.tablet ? ' ' + r.tablet : ''), 60), folder.getUrl(), dayOf(Date.now()), dayOf(Date.now() + EXPIRE_DAYS * 864e5), ''];
-    const full = at < 0 ? [...line, '', '', q.folder.id] : [...line, ...rows[at].slice(COL.keep)];
-    if (at < 0) { Sheets.Spreadsheets.Values.append({ values: [full] }, id, 'A1:Q1', { valueInputOption: 'RAW', insertDataOption: 'INSERT_ROWS' }); rows.push(full); }
-    else { Sheets.Spreadsheets.Values.update({ values: [line] }, id, 'A' + (at + 2) + ':N' + (at + 2), { valueInputOption: 'RAW' }); rows[at] = full; }
-    checks(id, rows);
+    const folder = reportFolder(tablet, q.folder), id = logSheet(), book = readLog(id), had = book.rows.filter(x => x['Report ID'] === q.folder.id)[0];
+    const facts = { 'Date': words(r.date, 10), 'AHCO Call #': words(r.number, 30), 'CAD #': words(r.cad, 30), 'Address': words(r.address, 120), 'Type of call': words(r.type, 160), 'Officer in charge': words(r.by, 60), 'Written by': words(r.writer, 60), 'People': count(r.people), 'Photos': count(r.photos),
+      'Tablet': words(tablet.getName() + (r.tablet ? ' ' + r.tablet : ''), 60), 'Last change': dayOf(Date.now()), 'Deletes on': dayOf(Date.now() + EXPIRE_DAYS * 864e5), 'Needs attention': '', 'Report ID': q.folder.id };
+    const row = had ? had.row : book.rows.reduce((m, x) => Math.max(m, x.row), TOP) + 1;
+    if (!had && row > (tabOf(id).gridProperties || { rowCount: 1e9 }).rowCount) Sheets.Spreadsheets.batchUpdate({ requests: [{ appendDimension: { sheetId: tabOf(id).sheetId, dimension: 'ROWS', length: 500 } }] }, id);
+    writeLog(id, book, row, facts); folderLink(id, book, row, folder.getUrl());
+    checks(id, readLog(id));
     return { ok: true };
   } finally { lock.releaseLock(); }
 }
-/* The Check column: two reports for one call, and reports past their date. */
-function checks(id, rows) {
-  const today = dayOf(Date.now()), gone = r => /^Deleted/.test(r[COL.check]), groups = {};
-  rows.forEach((r, n) => { if (!gone(r)) for (const [kind, c] of [['A', COL.ahco], ['C', COL.cad]]) { const k = callKey(r[c]); if (k) (groups[kind + k] = groups[kind + k] || new Set()).add(n); } });
-  const say = rows.map((r, n) => {
-    if (gone(r)) return r[COL.check];
+/* What needs a person: two reports for one call, no number, nobody on it, and reports past their date. */
+function checks(id, book) {
+  const rows = book.rows, today = dayOf(Date.now()), gone = r => /^Deleted/.test(r['Needs attention']), groups = {};
+  rows.forEach((r, n) => { if (!gone(r)) for (const [kind, c] of [['A', 'AHCO Call #'], ['C', 'CAD #']]) { const k = callKey(r[c]); if (k) (groups[kind + k] = groups[kind + k] || new Set()).add(n); } });
+  rows.forEach((r, n) => {
+    if (gone(r) || !isId(r['Report ID']) || r['Date'] === 'SELF TEST') return;
     const same = new Set(); Object.keys(groups).forEach(k => { if (groups[k].has(n)) groups[k].forEach(m => { if (m !== n) same.add(m); }); });
-    const out = []; if (same.size) out.push('SAME CALL as ' + [...same].sort((a, b) => a - b).map(m => 'report ' + rows[m][COL.id].slice(0, 8).toUpperCase() + ' from ' + rows[m][COL.tablet]).join(', '));
-    if (r[COL.expires] && r[COL.expires] <= today) out.push(/^y/i.test(r[COL.keep].trim()) ? 'Past ' + EXPIRE_DAYS + ' days, being kept' : 'EXPIRED');
-    return out.join('. ');
+    const out = []; if (same.size) out.push('SAME CALL as ' + [...same].sort((a, b) => a - b).map(m => 'report ' + rows[m]['Report ID'].slice(0, 8).toUpperCase() + ' from ' + rows[m]['Tablet']).join(', '));
+    if (!r['AHCO Call #']) out.push('No AHCO number'); if (r['People'] === '0') out.push('Nobody on attendance');
+    if (r['Deletes on'] && r['Deletes on'] <= today) out.push(yes(r['Keep']) ? 'Past ' + EXPIRE_DAYS + ' days, being kept' : 'EXPIRED');
+    const say = out.join('. '); if (say !== r['Needs attention']) { writeLog(id, book, r.row, { 'Needs attention': say }); r['Needs attention'] = say; }
   });
-  if (say.some((t, n) => t !== rows[n][COL.check])) Sheets.Spreadsheets.Values.update({ values: say.map(t => [t]) }, id, 'N2:N' + (rows.length + 1), { valueInputOption: 'RAW' });
-  rows.forEach((r, n) => { r[COL.check] = say[n]; });
 }
 /* Once a day: mark what has expired. Deletes only if the switch is on, only folders this receiver made for that report, and only into the Trash, where Google keeps them 30 more days. */
 function sweep() {
@@ -195,16 +268,33 @@ function sweep() {
   if (p.getProperty('SWEPT') === today || !p.getProperty('LOG_SHEET')) return;
   const lock = LockService.getScriptLock(); if (!lock.tryLock(2000)) return;
   try {
-    p.setProperty('SWEPT', today); const id = logSheet(), rows = logRows(id); checks(id, rows);
+    p.setProperty('SWEPT', today); const id = logSheet(), book = readLog(id); checks(id, book);
     if (p.getProperty('DELETE_EXPIRED') !== 'yes') return;
     const slots = p.getProperties(); let left = 20;
-    rows.forEach((r, n) => {
-      if (!/(^|\. )EXPIRED/.test(r[COL.check]) || !isId(r[COL.id]) || left-- <= 0) return;
-      const slot = Object.keys(slots).find(k => k.indexOf('report ') === 0 && k.slice(-36) === r[COL.id]); if (!slot) return;
+    book.rows.forEach(r => {
+      if (!/(^|\. )EXPIRED/.test(r['Needs attention']) || !isId(r['Report ID']) || left-- <= 0) return;
+      const slot = Object.keys(slots).find(k => k.indexOf('report ') === 0 && k.slice(-36) === r['Report ID']); if (!slot) return;
       let said;
-      try { DriveApp.getFolderById(slots[slot]).setTrashed(true); p.deleteProperty(slot); said = 'Deleted ' + today; } catch (err) { said = (r[COL.check].split('EXPIRED')[0]) + 'EXPIRED, but this account is not allowed to delete. Give atlas@ the Content manager role, or delete the folder by hand'; }
-      Sheets.Spreadsheets.Values.update({ values: [[said]] }, id, 'N' + (n + 2), { valueInputOption: 'RAW' });
+      try { DriveApp.getFolderById(slots[slot]).setTrashed(true); p.deleteProperty(slot); said = 'Deleted ' + today; } catch (err) { said = (r['Needs attention'].split('EXPIRED')[0]) + 'EXPIRED, but this account is not allowed to delete. Give atlas@ the Content manager role, or delete the folder by hand'; }
+      writeLog(id, book, r.row, { 'Needs attention': said });
     });
+  } finally { lock.releaseLock(); }
+}
+
+/* A tablet gets a new name, like E461-A. Its folder and its lines in the log follow. Two tablets can never share a name. */
+function rename(q) {
+  const folder = tabletFor(q), name = clean(q.tablet, 40);
+  if (!folder) return { ok: false, why: 'key', message: 'This tablet is not allowed to upload.' };
+  if (!name) return { ok: false, why: 'server', message: 'Pick a name first.' };
+  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    const p = PropertiesService.getScriptProperties(), slot = 'tablet ' + hash(String(q.key)), all = p.getProperties();
+    const taken = Object.keys(all).some(k => k.indexOf('tablet ') === 0 && k !== slot && JSON.parse(all[k]).name.toLowerCase() === name.toLowerCase()), same = DriveApp.getFolderById(UPLOADS).getFoldersByName(name); let other = taken;
+    while (same.hasNext()) { const f = same.next(); if (!f.isTrashed() && f.getId() !== folder.getId()) other = true; }
+    if (other) return { ok: false, why: 'server', message: 'Another tablet already has that name. Pick the next letter.' };
+    folder.setName(name); p.setProperty(slot, JSON.stringify(Object.assign(JSON.parse(all[slot]), { name: name, folder: folder.getId() })));
+    if (/^T-[A-Z0-9]{5}$/.test(q.id) && p.getProperty('LOG_SHEET')) try { const id = logSheet(), book = readLog(id); book.rows.forEach(r => { if (r['Tablet'].slice(-7) === q.id) writeLog(id, book, r.row, { 'Tablet': name + ' ' + q.id }); }); checks(id, readLog(id)); } catch (err) { console.error(err); }
+    return { ok: true, tablet: name };
   } finally { lock.releaseLock(); }
 }
 
@@ -229,11 +319,11 @@ function check() {
     return n + ' copy';
   });
   test('Report log', () => {
-    const id = logSheet(), me = '00000000-0000-4000-8000-000000000046', before = logRows(id).length, at = () => logRows(id).findIndex(r => r[COL.id] === me);
-    const line = ['SELF TEST', '=1+1', '', 'This line is made by the self-check. It can be deleted.']; while (line.length < HEADS.length - 1) line.push(''); line.push(me);
-    if (at() < 0) Sheets.Spreadsheets.Values.append({ values: [line] }, id, 'A1:Q1', { valueInputOption: 'RAW', insertDataOption: 'INSERT_ROWS' });
-    const r = logRows(id)[at()]; if (r[COL.ahco] !== '=1+1') throw new Error('words did not stay words'); checks(id, logRows(id));
-    return before + ' lines before, ' + logRows(id).length + ' now';
+    const id = logSheet(), book = readLog(id), row = book.rows.reduce((m, x) => Math.max(m, x.row), TOP) + 1;
+    writeLog(id, book, row, { 'Notes': 'typed by a person' }); writeLog(id, book, row, { 'Address': '=1+1', 'Date': '2026-01-02' }); const got = readLog(id).rows.filter(r => r.row === row)[0]; writeLog(id, book, row, { 'Address': '', 'Date': '', 'Notes': '' });
+    if (got['Notes'] !== 'typed by a person') throw new Error('a note typed by a person was lost');
+    if (got['Address'] !== '=1+1' || got['Date'] !== '2026-01-02') throw new Error('words or dates did not come back the same');
+    const now = readLog(id); checks(id, now); return now.rows.length + ' reports, ' + HEADS.length + ' columns found';
   });
   test('Allowed to delete', () => { const f = top.createFolder('Delete test'); f.setTrashed(true); if (!DriveApp.getFolderById(f.getId()).isTrashed()) throw new Error('still there'); return 'yes, a throwaway folder went to the Trash'; });
   test('Deleting expired reports', () => PropertiesService.getScriptProperties().getProperty('DELETE_EXPIRED') === 'yes' ? 'ON' : 'off, they are only marked');
@@ -252,9 +342,9 @@ function mail(q) {
   const folder = reportFolder(tablet, q.folder), found = folder.getFilesByName('Report.pdf');
   if (!found.hasNext()) return { ok: false, why: 'server', message: 'The report has not reached Drive yet.' };
   const pdf = found.next().getBlob().setName(folder.getName() + '.pdf'), fits = pdf.getBytes().length < 20 * 1024 * 1024;
-  const mail = { to: to, name: 'ATLAS 46', subject: 'ATLAS 46 report: ' + folder.getName(), attachments: fits ? [pdf] : [],
-    body: (fits ? 'The report is attached.' : 'The report is too large to attach.') + '\r\n\r\nOfficer in charge of report: ' + (clean(q.by, 60) || 'not given') +
-      '\r\n\r\nThese are working notes for the RMS report. They are not the official report.\r\n\r\nFull-size photos are in the company Drive, for those with access:\r\n' + folder.getUrl() + '\r\n' };
+  const mail = { to: to, name: 'ATLAS 46', subject: 'ATLAS 46 field notes: ' + folder.getName(), attachments: fits ? [pdf] : [],
+    body: 'FIELD NOTES ONLY. THIS IS NOT AN OFFICIAL REPORT.\r\nWorking notes to help write the RMS report. The official report is the one filed in the RMS.\r\n\r\n' + (fits ? 'The notes are attached.' : 'The notes are too large to attach.') + '\r\n\r\nOfficer in charge of report: ' + (clean(q.by, 60) || 'not given') +
+      '\r\n\r\nFull-size photos are in the company Drive, for those with access:\r\n' + folder.getUrl() + '\r\n' };
   if (isMail(q.reply)) mail.replyTo = String(q.reply).trim().toLowerCase();
   MailApp.sendEmail(mail);
   sent.put('mail ' + q.id, '1', 21600);
