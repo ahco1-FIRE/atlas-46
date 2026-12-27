@@ -10,6 +10,8 @@ App: https://atlas46.ahco1.com  Install page: https://atlas46.ahco1.com/install
 | --- | --- |
 | `app/` | Everything the tablet downloads. GitHub Pages publishes this folder. |
 | `app/sync.js` | ATLAS Sync. Every app saves through `ATLAS.save()`. It uploads by itself and clears the tablet only after Drive confirms. |
+| `app/gate.js` | The lock screen. Each device needs a one-time code, and can be turned off from Master Control. The company list in the receiver decides. |
+| `control/` | Master Control, the page that makes codes and turns devices on and off. It does nothing without a key file, which must NEVER be put here. |
 | `app/reports.js` | Field reports: notes, labeled photos, locations and the finished PDF. Uses jsPDF (`app/jspdf.js`, MIT license). |
 | `app/questions.js` | Which questions show for which type of call. `app/neris.js` holds the official NERIS answer lists, made by `tools/neris.py`. |
 | `app/plans*` | Recon: the offline map, address search, My location, trails and tools (Add to map, Measure, Danger zone). The building data is NOT here: it comes from the locked company Drive. |
@@ -22,6 +24,7 @@ App: https://atlas46.ahco1.com  Install page: https://atlas46.ahco1.com/install
 | `tests/smoke.py` | Proves the app opens with the server off. Must pass before publishing. |
 | `tests/fleet.py` | Proves one publish updates several tablets, including one that was offline. Must also pass. |
 | `tests/reports.py` | Proves a report written offline survives a crash and arrives as one folder with a readable PDF. Must also pass. |
+| `tests/access.py`, `tests/control.py` | Prove the lock screen and Master Control. Must also pass. |
 | `tests/sync.py` | Proves entries saved offline survive a crash and reach Drive once, byte for byte. Must also pass. |
 
 To release: change `VERSION`, run `node tools/build.mjs`, run all the tests, commit, push to `main`.
