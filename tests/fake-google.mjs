@@ -20,7 +20,7 @@ const ctx = vm.createContext({ console: { log() {}, error: e => console.error(e)
   Drive: { Files: { create: m => { const x = new Item(m.name, byId(m.parents[0]), Buffer.from('x')); x.sheet = true; x.grid = []; return { id: x.id } }, update: (_, id, b) => { byId(id).bytes = Buffer.from(b.bytes.map(x => x & 255)); } } }, CacheService: { getScriptCache: () => ({ get: k => cache.get(k), put: (k, v) => cache.set(k, v) }) }, MailApp: { getRemainingDailyQuota: () => 100, sendEmail: m => mails.push({ to: m.to, subject: m.subject, body: m.body, reply: m.replyTo || '', attached: m.attachments.map(a => a.mimeName) }) },
   LockService: { getScriptLock: () => ({ waitLock() {}, tryLock: () => true, releaseLock() {} }) },
   ContentService: { MimeType: { JSON: 1 }, createTextOutput: t => ({ t, setMimeType() { return this } }) },
-  Utilities: { DigestAlgorithm: { SHA_256: 1 }, formatDate: d => new Date(+d + skip * 864e5).toISOString().slice(0, 10), sleep() {}, getUuid: randomUUID, base64Decode: s => signed(Buffer.from(s, 'base64')), newBlob: (b, mime, name) => ({ bytes: typeof b === 'string' ? signed(Buffer.from(b)) : b, mime, name }),
+  Utilities: { DigestAlgorithm: { SHA_256: 1 }, formatDate: d => new Date(+d + skip * 864e5).toISOString().slice(0, 10), sleep() {}, getUuid: randomUUID, base64Encode: b => Buffer.from(b.map(x => x & 255)).toString('base64'), base64Decode: s => signed(Buffer.from(s, 'base64')), newBlob: (b, mime, name) => ({ bytes: typeof b === 'string' ? signed(Buffer.from(b)) : b, mime, name }),
     computeDigest: (_, v) => signed(createHash('sha256').update(typeof v === 'string' ? v : Buffer.from(v.map(x => x & 255))).digest()) } });
 let people = [];
 // A small stand-in for Google Sheets: values only, by A1 range. The member list and the report log are separate sheets.
@@ -50,6 +50,7 @@ http.createServer((q, r) => {
     if (q.url.startsWith('/role/')) { contributor = q.url.endsWith('contributor'); return r.end(); }
     if (q.url === '/sweep') { try { props.delete('SWEPT'); vm.runInContext('sweep()', ctx); return r.end('ok'); } catch (e) { return r.end('ERR ' + e.stack); } }
     if (q.url === '/check') { const said = []; ctx.console.log = t => said.push(t); vm.runInContext('check()', ctx); ctx.console.log = () => {}; return r.end(JSON.stringify(said)); }
+    if (q.url.startsWith('/drop/')) { const f = root.getFoldersByName('ATLAS 46 preplans'), at = f.hasNext() ? f.next() : root.createFolder('ATLAS 46 preplans'), n = decodeURIComponent(q.url.slice(6)), o = at.getFilesByName(n); while (o.hasNext()) o.next().trash = true; new Item(n, at, Buffer.from(b, 'base64')); return r.end(); }
     if (q.url === '/block') { for (const k of props.keys()) if (k.startsWith('tablet')) props.delete(k); return r.end(); }
     if (q.method === 'OPTIONS') { r.writeHead(405); return r.end(); } // Google does not answer these
     posts++;
