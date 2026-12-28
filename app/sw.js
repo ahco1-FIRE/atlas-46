@@ -1,6 +1,6 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.18.0';
+const VERSION = '1.19.0';
 const FILES = [
  [
   "app.css",
@@ -40,7 +40,7 @@ const FILES = [
  ],
  [
   "hose.js",
-  "sha256-v2yBZg4t/r1K7+pD3fJYNKsWVpwm6Wf9QFuV4wVaLYg="
+  "sha256-nnmrZoUczRdZ/4+fURWKstiS0dvGOBP+n9x4sDd40fg="
  ],
  [
   "icons/apple-touch-icon.png",
@@ -92,7 +92,7 @@ const FILES = [
  ],
  [
   "plans-hose.js",
-  "sha256-0IZOjzTtMhBWzi+k9ugrcGa6gMgkRqnNxTmlULPFBh0="
+  "sha256-hhWMCB2tNo8Krp0TS9k9xeME7ACpnuuPtIq1rPsT/gA="
  ],
  [
   "plans-map.js",
@@ -108,7 +108,7 @@ const FILES = [
  ],
  [
   "plans.html",
-  "sha256-OcYytbh6BELg2L0hPqYRZbDRdnPGAcFkzWZnb74LYGI="
+  "sha256-uNwoql3Kni5sujvwo8d/o9E8H1DlzQ5uIxv2L5KCMXg="
  ],
  [
   "plans.js",
@@ -152,7 +152,7 @@ const FILES = [
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.18.0-016967b1';
+const CACHE = PREFIX + '1.19.0-264f03ff';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away

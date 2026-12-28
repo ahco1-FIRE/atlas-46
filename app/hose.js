@@ -162,7 +162,14 @@ self.HOSE = (() => {
       return { k, at, way, gone };
     }
     const lane = (d, side) => back(curb(d.k, d.at, d.at, side)[0]);
-    /* Where the rigs go, by our own SOG 3(c) and 5(b): the first engine just past the building, the tower in front of it, the second engine at the hydrant, and everything else parked out of the way with a lane kept open.
+    /* Side C: a street behind the building that a rig could work from. It must be straight out the back, within 200 ft, with no other building in between. */
+    function rear(f) {
+      if (f.roof < 0) return null; const p = shapes[f.roof], c = f.own ? to(f.door.x, f.door.y) : p.reduce((a, q) => [a[0] + q[0] / p.length, a[1] + q[1] / p.length], [0, 0]), e = curbPoint(f.on.k, f.on.at), l = Math.hypot(c[0] - e[0], c[1] - e[1]) || 1, n = [(c[0] - e[0]) / l, (c[1] - e[1]) / l], out = Math.max(...p.map(q => (q[0] - c[0]) * n[0] + (q[1] - c[1]) * n[1])) + 1, b = [c[0] + n[0] * out, c[1] + n[1] * out]; let best = null;
+      for (const v of near(bin, b[0], b[1], 75)) { const k = Math.floor(v / 1000), i = v % 1000, s = segs[k]; if (s.c < 2 || k === f.on.k || /^(us|state|nj) (highway|hwy|route)/i.test(s.n || '')) continue; /* not off a highway */ const q = drop(b[0], b[1], s.p[i - 1], s.p[i]), d = Math.hypot(q.x - c[0], q.y - c[1]); if (q.d > 61 || best && best.d <= q.d || ((q.x - c[0]) * n[0] + (q.y - c[1]) * n[1]) / (d || 1) < .8) continue; best = { ...q, k, at: s.at[i - 1] + q.t * (s.at[i] - s.at[i - 1]) }; }
+      if (!best || roofHit(b, [best.x, best.y])) return null; const s = segs[best.k], two = [0, 1].map(z => curb(best.k, best.at, best.at, z)[0]).sort((g, h) => Math.hypot(g[0] - b[0], g[1] - b[1]) - Math.hypot(h[0] - b[0], h[1] - b[1]));
+      return { spot: back(two[0]), street: s.n, feet: Math.round(best.d * FEET / 10) * 10 };
+    }
+    /* Where the rigs go, by our own SOG 3(c) and 5(b) and the North Hunterdon Fire Alliance best practices 100.03 and 100.04: the first engine just past the building, the tower in front of it, the second engine at the hydrant, and everything else staged out of the way with a lane kept open.
        home: the station, used for which way rigs arrive when there is no hydrant to say. tight: how many feet wide this street is, if it is narrow. */
     const kept = new Map();
     function plan(j, x, y, hydrants, { home = null, tight = null, use = null } = {}) {
@@ -172,7 +179,7 @@ self.HOSE = (() => {
       if (way == null && first && first.from && first.from.k === k) way = first.from.way; if (way == null) { const h = first ? to(first.h.x, first.h.y) : home && to(home.x, home.y), g = z => { const q = curbPoint(...(r => [r.k, r.at])(drive(k, at, z, 60))); return h ? Math.hypot(q[0] - h[0], q[1] - h[1]) : z; }; way = g(0) <= g(1) ? 0 : 1; }
       const shape = f.roof >= 0 ? shapes[f.roof] : null, a = curbPoint(k, Math.max(0, at - 5)), b = curbPoint(k, Math.min(s.long, at + 5)), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = shape ? shape.map(q => (q[0] * (b[0] - a[0]) + q[1] * (b[1] - a[1])) / l) : [0], wide = f.own ? f.own.wide : Math.max(...u) - Math.min(...u), past = Math.max(14, Math.min(30, wide / 2 + 5)); /* at least 45 ft: half a tower ladder, a gap, and half an engine */
       const e = drive(k, at, 1 - way, past); f.tower = f.engine; f.short = e.gone < past - 1; f.engine = lane(e, e.k === k ? side : flip(k, 1 - way, e, side));
-      f.dead = d;
+      f.dead = d; f.rear = rear(f);
       /* A house: the tax record says so, or there is no record and the building is the size of one, or it is one of a short row of townhouses. Anything else, or any doubt, gets the bigger number. */
       const kind = use && use(j), roofArea = shape ? (z => z.w * z.h * FEET * FEET)(box(shape)) : 0; f.house = kind ? /^Home/.test(kind) && !(f.own && f.own.n > 12) : f.own ? f.own.n <= 12 : !!shape && roofArea <= 6000;
       const width = tight ? tight(s.n, j) : null; f.width = width || null;
