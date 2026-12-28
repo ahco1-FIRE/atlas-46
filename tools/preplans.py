@@ -9,7 +9,7 @@ Out: index.json (what is where), map.json (the map drawing), docs-0 to docs-f (t
 import argparse,collections,datetime,glob,hashlib,html,html.parser,json,math,os,re,struct,subprocess,sys,tempfile,time,zoneinfo
 import shapefile
 from shapely.geometry import shape,box,LineString,Polygon
-A=argparse.ArgumentParser();A.add_argument('--around',default='');A.add_argument('--miles',type=float,default=5);[A.add_argument('--'+k) for k in ['iar','docs','archive','open','out','county','photos','ground','erg','form23','streets']];A=A.parse_args()
+A=argparse.ArgumentParser();A.add_argument('--around',default='');A.add_argument('--miles',type=float,default=5);[A.add_argument('--'+k) for k in ['iar','docs','archive','open','out','county','photos','ground','erg','form23','streets','oneway']];A=A.parse_args()
 os.makedirs(A.out,exist_ok=True);read=lambda p:json.load(open(p)) if p and os.path.exists(p) else None
 said=[];say=lambda *a:(said.append(' '.join(map(str,a))),print(*a))
 
@@ -151,12 +151,14 @@ def cut(g,tol):
     g=g.intersection(frame).simplify(tol);return [p for p in getattr(g,'geoms',[g]) if not p.is_empty and p.geom_type in('LineString','Polygon')]
 def lay(geo,tol): return [steps(p.exterior.coords if p.geom_type=='Polygon' else p.coords) for p in cut(geo,tol)]
 roads=[];rn=[];ri={}
+# One-way streets: --oneway is a list of [first point, last point, number of points, 1 or -1, tons if it is a posted bridge]. 1 runs from the first point to the last. Two sources and the town codes were compared by hand.
+ones={(tuple(a),tuple(b),n):t for a,b,n,*t in (read(A.oneway) or [])}
 for r in O('roads'):
     a=r['attributes'];
     if a['STATUSTYP'] not in('A',None): continue
     c={'S1100':0,'S1630':1,'S1200':2,'S1400':3}.get(a['ROADCLASS'],4)
     for q in r['geometry']['paths']:
-        for s in lay(LineString(q),.00002): roads.append([c,up(ri,rn,(a['PRIMENAME'] or '').strip()),s])
+        for s in lay(LineString(q),.00002): roads.append([c,up(ri,rn,(a['PRIMENAME'] or '').strip()),s,*ones.get((tuple(q[0]),tuple(q[-1]),len(q)),[])])
 # Past the edge of the detailed map: just the roads and town lines, out to every fire house in the county.
 C=lambda n:read(f'{A.county}/{n}.json') if A.county else None
 stations=[{'no':t['no'],'name':t['name'],'addr':t['addr'],'town':t['town'],'x':X(t['lng']),'y':Y(t['lat'])} for t in C('stations') or []];edge_=None
