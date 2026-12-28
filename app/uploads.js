@@ -45,7 +45,7 @@ $('entry').addEventListener('submit', async e => {
 });
 /* Names are built by tapping: where the tablet lives, then a letter. That keeps every name the same shape. Anything else can still be typed. */
 const HOMES = ['E461', 'E462', 'TL46', 'S46', 'B46', 'C46', 'DC46', 'CAR461', 'CAR462', 'CAR463', 'U46', 'PT46', 'GAT46', 'TRL463', 'STATION', 'SPARE', 'TEST'], LETTERS = ['A', 'B', 'C', 'D'];
-/* Officer tablets go by position, never by a person's name. Lieutenants are numbered by seniority (Lt. Beim, 26 December 2026). */
+/* Officer tablets go by position, never by a person's name. Lieutenants are numbered by seniority (company, 26 December 2026). */
 const OFFICERS = [1, 2, 3, 4].map(n => `LT-${n}`);
 function builder(box, input) {
   let home = '', letter = 'A', officer = '';

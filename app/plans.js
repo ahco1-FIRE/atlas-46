@@ -38,7 +38,7 @@ async function load() {
   const drawing = json(b); book.streets(drawing); chart = drawing; map = PlanMap($('map'), book, drawing, { group: m => m.kind ? kindOf(m)[0] : 'hydrants', symbol: m => { if (!m.kind) { const f = PLANS.flow(m); return { shape: 'circle', fill: m.src && !m.pin ? '#d9c7a0' : FLOW[f], text: 'H', cross: f === 'dead' }; } const k = kindOf(m); return { text: m.st ? String(m.st) : k[1], shape: k[2], fill: k[3] }; }, tap, picture });
   { const h = book.D.hydrants.filter(q => !q.src), all = h.length ? h : book.D.hydrants; if (all.length) map.start(Math.min(...all.map(q => q.x)), Math.min(...all.map(q => q.y)), Math.max(...all.map(q => q.x)), Math.max(...all.map(q => q.y))); } /* open on the district, not on all five miles around it */
   map.sun(memory.get('atlas46-sun') === '1'); $('sun').setAttribute('aria-pressed', memory.get('atlas46-sun') === '1'); map.fit(); $('map').dataset.low = $('quick').offsetHeight; map.layers(on);
-  await walksReady().catch(() => {}); landReady().catch(() => {}); setTimeout(hoses, 700); /* so the first address card opens quickly */
+  await Promise.all([walksReady(), slimReady()]).catch(() => {}); landReady().catch(() => {}); setTimeout(hoses, 700); /* so the first address card opens quickly */
   await sky().catch(() => {});
   document.fonts.ready.then(() => map.draw());
   /* Field Notes can hand over the address and the type of call. */
@@ -96,7 +96,6 @@ function tap(x, y, hits, m) {
   if (hits.length) { const h = hits[0]; if (h.st) return openStation(h); return h.kind && h.p >= 0 ? openPlace(h.p) : openSpot(h.x, h.y, h); }
   const j = m > .25 ? book.closest(x, y, Math.min(60, 40 / m)) : -1; if (j >= 0) return openPlace(j); if (m > .25) { closeCard(); map.pin(null); } else map.zoom(2.2, ...map.spot(x, y));
 }
-const hoseButton = (a, title) => { const b = el('button', 'hosego', 'Hose estimate'); b.id = 'hosehere'; b.onclick = () => hose(a.j, a.x, a.y, a.town ? `${title}, ${a.town}` : title); return b; };
 function card(parts) { if (lay) noHose(); if (!$('ruler').hidden) off2(); adding(false); $('toolbox').hidden = true; $('layerbox').hidden = true; $('card').replaceChildren(...parts); $('card').hidden = false; $('card').scrollTop = 0; document.body.classList.add('carded'); }
 function closeCard() { $('card').hidden = true; document.body.classList.remove('carded'); if (map) map.keep([]); }
 function head(title, sub) { const t = el('div'), b = el('button', 'back', 'Map'), d = el('div'); t.id = 'cardtop'; b.onclick = () => { closeCard(); if (map) map.draw(); }; b.id = 'cardclose'; d.append(el('h2', '', title), el('p', '', sub)); t.append(d, b); return t; }

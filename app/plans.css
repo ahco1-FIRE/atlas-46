@@ -62,3 +62,5 @@
 .rows small{display:block;font-weight:500;color:var(--soft);font-size:1.05rem}.rows button[aria-pressed=true]{background:var(--text);color:#0b0f12}.winds{grid-template-columns:repeat(4,1fr)!important}.part>.chips{margin:0}
 #walkhere{grid-column:1/-1}
 #card #spillsize,#card #spilltime{grid-template-columns:1fr 1fr}#card #spillbox,#card #spillwind{grid-template-columns:repeat(auto-fit,minmax(8.5rem,1fr))}
+.advice{border:2px solid #ffd23e;color:#ffd23e;font-weight:700;font-size:1.25rem;padding:.5rem .9rem;text-align:center}.hosego small{display:block;font-size:1.1rem;font-weight:600}
+.rigs{border:2px solid var(--line)}.rigs div{display:grid;grid-template-columns:9.5rem 1fr;gap:0 .9rem;padding:.7rem .9rem;align-items:baseline}.rigs div+div{border-top:2px solid var(--line)}.rigs b{color:#6db8ff;font-size:1.2rem}.rigs b.wait{color:#fff}.rigs span{font-weight:600;font-size:1.3rem}.rigs small{grid-column:2;color:var(--soft);font-size:1.1rem}@media(max-width:480px){.rigs div{grid-template-columns:1fr}.rigs small{grid-column:1}}

@@ -5,7 +5,7 @@
 self.HOSE = (() => {
   /* What we carry. 800 feet of 5-inch on an engine is the safe number the company set (28 December 2026). The rest is SOG 4(c), December 2018. */
   const CARRY = { supply: 800, length: 100, lines: [{ feet: 200, name: '200 ft crosslay, 1\u00be inch' }, { feet: 250, name: '250 ft crosslay, 1\u00be inch' }] };
-  const FEET = 3.28084, SLACK = 1.1, FLOOR = 50, PSI = .433; /* slack: hose never lies straight. 50 ft of hose for each floor up or down. .433 psi for each foot of height. */
+  const FEET = 3.28084, SLACK = 1.1, FLOOR = { house: 25, other: 50 }, PSI = .433; /* slack: hose never lies straight. Each floor up or down takes 25 ft in a house and 50 ft in any other building (Hall, Firehouse, Engine Essentials: The Lost Art of Estimating the Stretch). .433 psi for each foot of height. */
   /* Three sizes of road. half: from the center line to where the hose lies, in meters. toll: how much farther to go before crossing it is worth it: 200 ft for a side street, 300 for a main or county road, 650 for a highway. */
   const SIZE = { side: { half: 3.9, toll: 61 }, main: { half: 5, toll: 92 }, highway: { half: 6.5, toll: 200 }, closed: { half: 9, toll: 1e9 } };
   const sizeOf = (c, n) => c < 2 ? SIZE.closed : c > 2 ? SIZE.side : /HIGHWAY|\b(US|NJ|RT) \d|ROUTE (22|31|78|202|173|12)\b/i.test(n) ? SIZE.highway : SIZE.main; /* interstates and ramps: hose never goes there */
@@ -81,10 +81,10 @@ self.HOSE = (() => {
       const lo = Math.min(a, b), hi = Math.max(a, b); put(lo + Math.min(s.half, (hi - lo) / 2) * (lo < 1 ? 1 : 0)); for (let i = 1; i < s.p.length - 1; i++) if (s.at[i] > lo + 1 && s.at[i] < hi - 1) put(s.at[i]); put(hi - Math.min(s.half, (hi - lo) / 2) * (hi > s.long - 1 ? 1 : 0)); return a <= b ? o : o.reverse();
     }
     function trail(o, from) {
-      const parts = [], cross = [], say = k => ({ n: segs[k].n, c: segs[k].c }), last = curb(o.k, o.a, o.q.at, o.side); if (o.over) { const z = curb(o.k, o.q.at, o.q.at, 1 - o.side); cross.push({ ...say(o.k), at: mid(last[last.length - 1], z[0]) }); last.push(z[0]); } parts.push(last);
-      let p = o.prev; for (let guard = 0; p && !p.start && guard < 5000; guard++) { const f = from.get(p.at); if (f.cross != null) { const c = nodes.get(f.node).find(r => r.k === f.cross), s = segs[f.cross], a = Math.min(s.half * 1.6, s.long / 2), d = c.e ? s.long - a : a, l = curb(f.cross, d, d, 0)[0], r = curb(f.cross, d, d, 1)[0]; cross.push({ ...say(f.cross), at: mid(l, r) }); } else parts.push(curb(f.k, f.a, f.z, f.side)); p = f.prev; }
+      let first = null; const lead = (a, b) => { first = b > a ? 1 : 0; }, parts = [], cross = [], say = k => ({ n: segs[k].n, c: segs[k].c }), last = curb(o.k, o.a, o.q.at, o.side); if (o.over) { const z = curb(o.k, o.q.at, o.q.at, 1 - o.side); cross.push({ ...say(o.k), at: mid(last[last.length - 1], z[0]) }); last.push(z[0]); } parts.push(last);
+      let p = o.prev; lead(o.a, o.q.at); for (let guard = 0; p && !p.start && guard < 5000; guard++) { const f = from.get(p.at); if (f.cross != null) { const c = nodes.get(f.node).find(r => r.k === f.cross), s = segs[f.cross], a = Math.min(s.half * 1.6, s.long / 2), d = c.e ? s.long - a : a, l = curb(f.cross, d, d, 0)[0], r = curb(f.cross, d, d, 1)[0]; cross.push({ ...say(f.cross), at: mid(l, r) }); } else { parts.push(curb(f.k, f.a, f.z, f.side)); lead(f.a, f.z); } p = f.prev; }
       if (p.start && p.over) cross.push({ ...say(p.start.k), at: [p.start.x, p.start.y] });
-      return { m: o.m, path: parts.reverse().flat(), cross: cross.reverse(), start: p.start, end: o.q };
+      return { m: o.m, path: parts.reverse().flat(), cross: cross.reverse(), start: p.start, end: o.q, from: { k: p.start.k, way: first } };
     }
     const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 
@@ -94,23 +94,96 @@ self.HOSE = (() => {
     function building(x, y) { roofsReady(); let best = -1, b = 40; for (const k of near(roofs, x, y, 60)) { const d = inside(shapes[k], x, y) ? 0 : edge(shapes[k], x, y).d; if (d < b) { b = d; best = k; } } return best; }
     /* The box around a building, turned the way its longest wall runs. */
     function box(p) { let best = null; for (let i = 0; i < p.length; i++) { const q = p[(i + 1) % p.length], a = Math.atan2(q[1] - p[i][1], q[0] - p[i][0]), c = Math.cos(a), s = Math.sin(a), u = p.map(r => r[0] * c + r[1] * s), v = p.map(r => r[1] * c - r[0] * s), w = Math.max(...u) - Math.min(...u), h = Math.max(...v) - Math.min(...v); if (!best || w * h < best.w * best.h) best = { w, h, a }; } return best; }
+    /* Townhouses and condos: several addresses under one roof. Each gets its own slice of the building, as wide as the space between neighbors. */
+    let spots = null; const slices = new Map();
+    function slice(k) {
+      if (slices.has(k)) return slices.get(k); if (!spots) { spots = new Map(); for (let j = 0; j < book.N; j++) { const p = to(D.places.x[j], D.places.y[j]); bput(spots, p[0], p[1], p[0], p[1], p); } }
+      const p = shapes[k], X = p.map(q => q[0]), Y = p.map(q => q[1]), cx = (Math.min(...X) + Math.max(...X)) / 2, cy = (Math.min(...Y) + Math.max(...Y)) / 2, seen = new Map(); for (const q of near(spots, cx, cy, Math.hypot(Math.max(...X) - cx, Math.max(...Y) - cy) + 4)) if (inside(p, q[0], q[1]) || edge(p, q[0], q[1]).d < 2) seen.set(Math.round(q[0]) + '_' + Math.round(q[1]), q);
+      const l = [...seen.values()]; let out = null; if (l.length > 1) { const b = box(p), c = Math.cos(b.a), s = Math.sin(b.a), t = l.map(q => b.w >= b.h ? q[0] * c + q[1] * s : q[1] * c - q[0] * s).sort((x, y) => x - y), gaps = t.slice(1).map((v, i) => v - t[i]).filter(v => v > 3).sort((x, y) => x - y), long = Math.max(b.w, b.h); out = { n: l.length, wide: Math.max(6.1, Math.min(long / 2 + 3, gaps.length ? gaps[gaps.length >> 1] : long / 2)), deep: Math.min(b.w, b.h) }; }
+      slices.set(k, out); return out;
+    }
     /* Where the engine stops and where the front door most likely is. Both can be moved by hand. */
     function front(j, x, y) {
       if (j >= 0) { x = D.places.x[j]; y = D.places.y[j]; } const [X, Y] = to(x, y), k = building(X, Y), shape = k >= 0 ? shapes[k] : null, street = j >= 0 ? book.names[D.places.s[j]] : '';
-      const c = shape ? shape.reduce((a, q) => [a[0] + q[0] / shape.length, a[1] + q[1] / shape.length], [0, 0]) : [X, Y];
+      const own = shape && j >= 0 ? slice(k) : null, c = own ? inside(shape, X, Y) ? [X, Y] : (e => [e.x + (e.x - X) * .5, e.y + (e.y - Y) * .5])(edge(shape, X, Y)) : shape ? shape.reduce((a, q) => [a[0] + q[0] / shape.length, a[1] + q[1] / shape.length], [0, 0]) : [X, Y];
       let q = street && curbs(...c, { key: street, spread: 0, far: 500 })[0]; const any = curbs(...c, { spread: 0, far: 500 })[0]; if (!q || any && q.d > any.d * 3 + 60) q = any; if (!q) return null; /* on a corner, the front faces the street in the address */
       let door = [X, Y]; if (shape) { let b = 1e9; for (let i = 0; i < shape.length; i++) { const u = shape[i], v = shape[(i + 1) % shape.length], den = (q.x - c[0]) * (v[1] - u[1]) - (q.y - c[1]) * (v[0] - u[0]); if (!den) continue; const t = ((u[0] - c[0]) * (v[1] - u[1]) - (u[1] - c[1]) * (v[0] - u[0])) / den, w = ((u[0] - c[0]) * (q.y - c[1]) - (u[1] - c[1]) * (q.x - c[0])) / den; if (t > 0 && w >= 0 && w <= 1) { const d = [c[0] + t * (q.x - c[0]), c[1] + t * (q.y - c[1])], far = Math.hypot(d[0] - q.x, d[1] - q.y); if (far < b) { b = far; door = d; } } } }
-      const s = segs[q.k], engine = curb(q.k, q.at, q.at, q.side)[0]; return { engine: back(engine), door: back(door), road: s.n, roof: k };
+      const s = segs[q.k], engine = curb(q.k, q.at, q.at, q.side)[0]; return { engine: back(engine), door: back(door), road: s.n, roof: k, own, on: { k: q.k, at: q.at, side: q.side } };
     }
-    /* Handline: from the engine to the door, then everywhere inside. The published rule: length plus width of the building covers a floor, and each floor up or down takes one more 50 ft length. */
+    /* Handline: from the engine to the door, then everywhere inside. Two answers for each spot.
+       feet: walking the walls from the front door to the farthest corner. safe: the published rule, length plus width of the building, which also covers a door at the far end.
+       A line that is short by the first is short. One that is short only by the second is a close call. Lengths to add always come from the second. */
     function inner(f, stories) {
       roofsReady();
-      const e = to(f.engine.x, f.engine.y), d = to(f.door.x, f.door.y), shape = f.roof >= 0 ? shapes[f.roof] : null, b = shape && box(shape), size = b ? [b.w * FEET, b.h * FEET].map(Math.round).sort((x, y) => y - x) : null;
-      const set = Math.hypot(e[0] - d[0], e[1] - d[1]) * FEET, out = set * SLACK, floor = size ? size[0] + size[1] : 100, n = Math.max(1, Math.min(12, Math.ceil(stories || 2))), rows = [];
-      const add = (name, f2, levels) => rows.push({ name, feet: Math.ceil(f2), hose: up(f2, 50), levels }); add('To the front door', out, 0); add('First floor, farthest room', out + floor, 0);
-      if (n === 2) add('Second floor', out + floor + FLOOR, 1); if (n > 2) add(`Top floor (${n})`, out + floor + FLOOR * (n - 1), n - 1); add('Attic', out + floor + FLOOR * n, n); add('Basement', out + floor + FLOOR, -1);
-      const most = Math.max(...rows.map(r => r.hose)); return { set: Math.round(set), size, rows, most, line: CARRY.lines.find(l => l.feet >= most) || null, short: Math.max(0, most - CARRY.lines[CARRY.lines.length - 1].feet), stories: n };
+      const e = to(f.engine.x, f.engine.y), d = to(f.door.x, f.door.y), shape = f.roof >= 0 ? shapes[f.roof] : null, b = f.own ? { w: f.own.wide, h: f.own.deep } : shape && box(shape), size = b ? [b.w * FEET, b.h * FEET].map(Math.round).sort((x, y) => y - x) : null;
+      let far = 0; if (f.own) far = f.own.wide / 2 + f.own.deep; else if (b) { const c = Math.cos(b.a), s = Math.sin(b.a); for (const q of shape) { const x = q[0] - d[0], y = q[1] - d[1]; far = Math.max(far, Math.abs(x * c + y * s) + Math.abs(y * c - x * s)); } }
+      const set = Math.hypot(e[0] - d[0], e[1] - d[1]) * FEET, out = set * SLACK, most = size ? size[0] + size[1] : 100, walkIn = size ? Math.min(most, far * FEET * SLACK) : 80, n = Math.max(1, Math.min(12, Math.ceil(stories || 2))), up1 = f.house ? FLOOR.house : FLOOR.other, rows = [];
+      const add = (name, up2, levels, kind) => { const feet = Math.ceil(out + (kind === 'door' ? 0 : walkIn) + up2), safe = Math.ceil(out + (kind === 'door' ? 0 : most) + up2); rows.push({ name, feet, safe, hose: up(safe, 50), levels, kind }); };
+      add('To the front door', 0, 0, 'door'); add('First floor, farthest room', 0, 0, 'room'); if (n === 2) add('Second floor', up1, 1, 'room'); if (n > 2) add(`Top floor (${n})`, up1 * (n - 1), n - 1, 'room'); add('Basement', up1, -1, 'room'); add('Attic', up1 * n, n, 'attic');
+      const line = CARRY.lines[CARRY.lines.length - 1].feet, more = r => Math.ceil((r.safe - line) / 50 - 1e-9), worst = l => l.reduce((a, r) => r.safe > a.safe ? r : a), room = worst(rows.filter(r => r.kind === 'room')), attic = rows.find(r => r.kind === 'attic'), short = r => r.feet > line, near = r => !short(r) && r.safe > line;
+      return { set: Math.round(set), size, rise: up1, units: f.own ? f.own.n : 0, rows, stories: n, line, add: short(room) ? more(room) : 0, close: near(room), attic: short(attic) && !short(room) ? more(attic) : 0, best: CARRY.lines.find(l => l.feet >= room.safe) || CARRY.lines[CARRY.lines.length - 1] };
     }
+
+    /* ---- streets with one way in ---- */
+    /* A bridge here is a street that nothing goes around: close it and everything past it is cut off. Found once, for the whole map. */
+    let web = null;
+    function streets() {
+      if (web) return web; const ids = [...nodes.keys()], num = new Map(ids.map((n, i) => [n, i])), low = new Int32Array(ids.length), at = new Int32Array(ids.length).fill(-1), cutoff = new Uint8Array(segs.length); let t = 0;
+      for (let s = 0; s < ids.length; s++) { if (at[s] >= 0) continue; at[s] = low[s] = t++; const st = [[s, -1, 0]]; while (st.length) { const z = st[st.length - 1], [v, via] = z, l = nodes.get(ids[v]); if (z[2] < l.length) { const { k } = l[z[2]++]; if (k === via || segs[k].a === segs[k].b) continue; const u = num.get(segs[k].a === ids[v] ? segs[k].b : segs[k].a); if (at[u] >= 0) low[v] = Math.min(low[v], at[u]); else { at[u] = low[u] = t++; st.push([u, k, 0]); } } else { st.pop(); if (st.length) { const p = st[st.length - 1][0]; low[p] = Math.min(low[p], low[v]); if (low[v] > at[p]) cutoff[via] = 1; } } } }
+      /* pieces that hang together without a bridge */
+      const part = new Int32Array(ids.length).fill(-1), long = [], count = []; for (let s = 0; s < ids.length; s++) { if (part[s] >= 0) continue; const c = long.length, st = [s]; part[s] = c; long.push(0); count.push(0); while (st.length) { const v = st.pop(); count[c]++; for (const { k } of nodes.get(ids[v])) { if (cutoff[k]) continue; long[c] += segs[k].long / 2; const u = num.get(segs[k].a === ids[v] ? segs[k].b : segs[k].a); if (part[u] < 0) { part[u] = c; st.push(u); } } } }
+      const main = count.indexOf(count.reduce((a, b) => Math.max(a, b), 0)), out = new Map([[main, null]]), by = new Map(); segs.forEach((q, k) => { if (!cutoff[k]) return; for (const n of [q.a, q.b]) { const c = part[num.get(n)]; by.has(c) ? by.get(c).push(k) : by.set(c, [k]); } });
+      const st = [main]; while (st.length) { const c = st.shift(); for (const k of by.get(c) || []) { const [a, b] = [segs[k].a, segs[k].b], pa = part[num.get(a)], pb = part[num.get(b)], o = pa === c ? pb : pa; if (!out.has(o)) { out.set(o, { k, near: pa === c ? a : b, far: pa === c ? b : a }); st.push(o); } } }
+      return web = { cutoff, part: n => part[num.get(n)], long, main, out };
+    }
+    const endOf = (k, n) => segs[k].a === n ? 0 : 1, otherEnd = (k, n) => segs[k].a === n ? segs[k].b : segs[k].a, place = n => { const r = nodes.get(n)[0], p = segs[r.k].p; return r.e ? p[p.length - 1] : p[0]; };
+    /* Is this spot on a street with one way in? If so: where that street starts, what it comes off, and how far back it is. */
+    function dead(k, at) {
+      const w = streets(), s = segs[k], home = s.key; let e, m;
+      if (w.cutoff[k]) { const pa = w.part(s.a), pb = w.part(s.b), o = [w.out.get(pa), w.out.get(pb)]; e = o[0] && o[0].k === k ? o[0] : o[1] && o[1].k === k ? o[1] : null; if (!e) return null; m = e.near === s.a ? at : s.long - at; }
+      else { const c = w.part(s.a); if (c === w.main || !w.out.get(c) || w.long[c] > 400) return null; e = w.out.get(c); m = Math.hypot(place(e.far)[0] - curbPoint(k, at)[0], place(e.far)[1] - curbPoint(k, at)[1]) + segs[e.k].long; } /* on the circle at the end of a court */
+      let best = null, bare = null; /* bare: it only comes off roads with no name on the map */ for (let guard = 0; guard < 60; guard++) {
+        const l = nodes.get(e.near).filter(r => r.k !== e.k), next = w.out.get(w.part(e.near)), names = l.map(r => segs[r.k]).filter(q => q.key && q.n && q.key !== segs[e.k].key), onward = next && next.far === e.near && next.k !== e.k ? segs[next.k] : null, turn = names.length > 0;
+        if (turn && (!best || m < 300)) { const o = onward && onward.n && onward.key !== home ? onward : names.sort((a, b) => a.c - b.c || names.filter(q => q.key === b.key).length - names.filter(q => q.key === a.key).length)[0]; best = { node: e.near, m, off: o.n, street: segs[e.k].n || s.n, again: !!next }; if (!onward || onward.key !== home) break; }
+        if (!bare && !turn && (l.length > 1 || !next)) bare = { node: e.near, m, off: '', street: segs[e.k].n || s.n, again: !!next };
+        if (!next || next.k === e.k || best && m > 300) break; if (next.far !== e.near) { if (w.long[w.part(e.near)] > 400 || best) break; m += w.long[w.part(e.near)] / 2; } m += segs[next.k].long; e = next;
+      }
+      best ||= bare; return best && { ...best, m: Math.round(best.m), spot: back(place(best.node)) };
+    }
+    function curbPoint(k, at) { const s = segs[k]; let i = 1; while (i < s.p.length - 1 && s.at[i] < at) i++; const u = s.p[i - 1], v = s.p[i], t = Math.max(0, Math.min(1, (at - s.at[i - 1]) / (s.at[i] - s.at[i - 1] || 1))); return [u[0] + t * (v[0] - u[0]), u[1] + t * (v[1] - u[1])]; }
+    /* Drive along the road from a spot: which way (0 toward its start, 1 toward its end) and how far. Goes straight through corners. corner: stop at the first one. */
+    function drive(k, at, way, far, corner) {
+      let gone = 0; for (let guard = 0; guard < 40; guard++) {
+        const s = segs[k], left = way ? s.long - at : at; if (!corner && gone + left >= far) return { k, at: way ? at + far - gone : at - far + gone, way, gone: far }; gone += left; const n = way ? s.b : s.a, l = nodes.get(n).filter(r => r.k !== k), named = new Set(l.filter(r => !streets().cutoff[r.k] && segs[r.k].c >= 2).map(r => segs[r.k]).filter(q => q.n).map(q => q.key)); at = way ? s.long : 0;
+        if (corner && [...named].some(q => q !== s.key)) return { k, at, way, gone, node: n }; if (!l.length || gone > 1200) return { k, at, way, gone, end: true };
+        const p = place(n), a = curbPoint(k, way ? Math.max(0, s.long - 8) : Math.min(s.long, 8)), d = [p[0] - a[0], p[1] - a[1]], straight = r => { const q = curbPoint(r.k, r.e ? Math.max(0, segs[r.k].long - 8) : Math.min(segs[r.k].long, 8)); return ((q[0] - p[0]) * d[0] + (q[1] - p[1]) * d[1]) / (Math.hypot(...d) * Math.hypot(q[0] - p[0], q[1] - p[1]) || 1) + (segs[r.k].key === s.key ? 1 : 0); };
+        const r = l.filter(q => segs[q.k].c >= 2).sort((x, y) => straight(y) - straight(x))[0]; if (!r || straight(r) < .3) return { k, at, way, gone, end: true }; k = r.k; way = r.e ? 0 : 1; at = r.e ? segs[k].long : 0;
+      }
+      return { k, at, way, gone };
+    }
+    const lane = (d, side) => back(curb(d.k, d.at, d.at, side)[0]);
+    /* Where the rigs go, by our own SOG 3(c) and 5(b): the first engine just past the building, the tower in front of it, the second engine at the hydrant, and everything else parked out of the way with a lane kept open.
+       home: the station, used for which way rigs arrive when there is no hydrant to say. tight: how many feet wide this street is, if it is narrow. */
+    const kept = new Map();
+    function plan(j, x, y, hydrants, { home = null, tight = null, use = null } = {}) {
+      const id2 = j >= 0 ? j : x + '_' + y; if (kept.has(id2)) return copy(kept.get(id2)); const f = front(j, x, y); if (!f) return null;
+      const { k, at, side } = f.on, s = segs[k], d = dead(k, at), first = supply(f.engine, f.door, hydrants, { want: 1 })[0]; let way = null; /* the way back out, the way the rigs came */
+      if (d) { const o = streets().out, w = streets(); const e = w.cutoff[k] ? [o.get(w.part(s.a)), o.get(w.part(s.b))].find(q => q && q.k === k) : null; if (e) way = e.near === s.a ? 0 : 1; }
+      if (way == null && first && first.from && first.from.k === k) way = first.from.way; if (way == null) { const h = first ? to(first.h.x, first.h.y) : home && to(home.x, home.y), g = z => { const q = curbPoint(...(r => [r.k, r.at])(drive(k, at, z, 60))); return h ? Math.hypot(q[0] - h[0], q[1] - h[1]) : z; }; way = g(0) <= g(1) ? 0 : 1; }
+      const shape = f.roof >= 0 ? shapes[f.roof] : null, a = curbPoint(k, Math.max(0, at - 5)), b = curbPoint(k, Math.min(s.long, at + 5)), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = shape ? shape.map(q => (q[0] * (b[0] - a[0]) + q[1] * (b[1] - a[1])) / l) : [0], wide = f.own ? f.own.wide : Math.max(...u) - Math.min(...u), past = Math.max(14, Math.min(30, wide / 2 + 5)); /* at least 45 ft: half a tower ladder, a gap, and half an engine */
+      const e = drive(k, at, 1 - way, past); f.tower = f.engine; f.short = e.gone < past - 1; f.engine = lane(e, e.k === k ? side : flip(k, 1 - way, e, side));
+      f.dead = d;
+      /* A house: the tax record says so, or there is no record and the building is the size of one, or it is one of a short row of townhouses. Anything else, or any doubt, gets the bigger number. */
+      const kind = use && use(j), roofArea = shape ? (z => z.w * z.h * FEET * FEET)(box(shape)) : 0; f.house = kind ? /^Home/.test(kind) && !(f.own && f.own.n > 12) : f.own ? f.own.n <= 12 : !!shape && roofArea <= 6000;
+      const width = tight ? tight(s.n, j) : null; f.width = width || null;
+      if (d) f.stage = { ...near2(d.node, home, null, d.off), why: 'dead', off: d.off }; else { const c = width ? [way, 1 - way].map(z => drive(k, at, z, 0, true)).filter(q => q.node && q.gone <= 300).sort((p, q) => p.gone - q.gone)[0] : null; if (c) f.stage = { ...near2(c.node, home, k), why: 'tight' }; } if (!f.stage) { const c = drive(k, at, way, 75), o = c.gone < 45 ? drive(k, at, 1 - way, 75 + past) : c, r = o.gone > c.gone + past ? o : c, w2 = r === c ? way : 1 - way; /* the road ends that way: wait on the far side of the first engine */ f.stage = { spot: lane(r, r.k === k ? side : flip(k, w2, r, side)), why: 'back', beyond: r !== c, feet: Math.round((r === c ? r.gone : r.gone - past) * FEET / 50) * 50 }; }
+      kept.set(id2, f); if (kept.size > 60) kept.delete(kept.keys().next().value); return copy(f);
+    }
+    const copy = f => ({ ...f }), flip = (k, way, e, side) => (way === 1) === (e.way === 1) ? side : 1 - side; /* keeps to the same edge when the next piece of road was drawn the other way */
+    /* A spot on the street that a corner opens onto, a little back from the corner, on the station's side. */
+    function near2(n, home, not, off = '') { const h = home && to(home.x, home.y), p = place(n), w = streets(), key = PLANS.norm(off), up3 = w.out.get(w.part(n)), l = nodes.get(n).filter(r => segs[r.k].c >= 2 && segs[r.k].n && (not == null || segs[r.k].key !== segs[not].key) && !(w.cutoff[r.k] && !(up3 && up3.k === r.k))), all = l.length ? l : nodes.get(n), o = all.map(r => { const far = Math.min(25, segs[r.k].long * .6), at = r.e ? segs[r.k].long - far : far, q = curbPoint(r.k, at); return { spot: lane({ k: r.k, at }, r.e ? 0 : 1), street: segs[r.k].n, d: h ? Math.hypot(q[0] - h[0], q[1] - h[1]) : Math.hypot(q[0] - p[0], q[1] - p[1]) }; }).sort((a, b) => (key && PLANS.norm(b.street) === key) - (key && PLANS.norm(a.street) === key) || a.d - b.d)[0]; return { spot: o.spot, street: o.street }; }
+    /* A long driveway: the engine can also drive in. About 30 ft from the door, which is as close as SOG 3(c) wants it. */
+    function drivein(f) { const d = to(f.door.x, f.door.y), e = to(f.tower ? f.tower.x : f.engine.x, f.tower ? f.tower.y : f.engine.y), set = Math.hypot(d[0] - e[0], d[1] - e[1]), k = Math.min(1, 9.2 / set); return back([d[0] + (e[0] - d[0]) * k, d[1] + (e[1] - d[1]) * k]); }
 
     /* 5-inch: from every hydrant around to where the engine stands. One walk finds them all. */
     function supply(engine, door, hydrants, { most = 1600, want = 3 } = {}) {
@@ -118,10 +191,10 @@ self.HOSE = (() => {
       const starts = curbs(...e, { spread: 6 }), goals = list.map(r => curbs(...r.p)), ways = starts.length ? walk(starts, goals, most * 1.5) : goals.map(() => null), out = [];
       list.forEach((r, n) => {
         const w = ways[n], straight = Math.hypot(r.p[0] - e[0], r.p[1] - e[1]), across = straight < 107 ? pull(e, r.p, 130) : null; /* close by, with no road between: pull it across the lot */
-        if (across && (!w || across.m <= w.m || w.cross.length)) out.push(made(r, across.m, across.path, [], straight)); else if (w && w.m <= most * 1.5) out.push(made(r, w.m, [e, ...w.path, r.p], w.cross, straight));
+        if (across && (!w || across.m <= w.m || w.cross.length)) out.push(made(r, across.m, across.path, [], straight)); else if (w && w.m <= most * 1.5) out.push({ ...made(r, w.m, [e, ...w.path, r.p], w.cross, straight), from: w.from });
       });
       return out.sort((a, b) => a.score - b.score).slice(0, want);
-      function made(r, m, path, cross, straight) { let drawn = 0; for (let i = 1; i < path.length; i++) drawn += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]); const flat = Math.max(m, drawn, straight) * FEET, /* never less than the line on the map */ hose = up(flat * SLACK + 10, CARRY.length); return { h: r.h, flat: Math.round(flat), hose, lengths: hose / CARRY.length, engines: Math.ceil(hose / CARRY.supply), straight: Math.round(straight * FEET), cross: cross.map(c => ({ n: c.n, c: c.c, ...back(c.at) })), path: path.map(back).reverse(), score: flat * SLACK + cross.length * 150 }; }
+      function made(r, m, path, cross, straight) { let drawn = 0; for (let i = 1; i < path.length; i++) drawn += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]); const flat = Math.max(m, drawn, straight) * FEET, /* never less than the line on the map */ hose = up(flat * SLACK + 10, CARRY.length); return { h: r.h, flat: Math.round(flat), hose, lengths: hose / CARRY.length, engines: Math.ceil(hose / CARRY.supply), straight: Math.round(straight * FEET), cross: cross.map(c => ({ n: c.n, c: c.c, ...back(c.at) })), path: path.map(back).reverse(), score: flat * SLACK + cross.reduce((n, c) => n + (c.c > 2 ? 300 : 600), 0) /* going farther is worth it to keep a street open */ }; }
     }
     /* Hydrants right by a building that sits back from the road. They only help if the engine drives in, so they are kept apart. */
     function beside(f, hydrants) {
@@ -129,7 +202,7 @@ self.HOSE = (() => {
       const k = Math.min(1, 9 / set), park = [d[0] + (e[0] - d[0]) * k, d[1] + (e[1] - d[1]) * k]; /* about 30 ft in front of the door */
       return hydrants.filter(h => h.ok).map(h => { const p = to(h.x, h.y), w = Math.hypot(p[0] - park[0], p[1] - park[1]) < 107 ? pull(park, p, 130) : null; return { h, m: w ? w.m : 1e9 }; }).filter(r => r.m < 1e9).sort((a, b) => a.m - b.m).slice(0, 2).map(r => ({ h: r.h, flat: Math.round(r.m * FEET), hose: up(r.m * FEET * SLACK + 10, CARRY.length), park: back(park) }));
     }
-    return { front, inner, supply, beside, curbs: (x, y, o) => curbs(...to(x, y), o), segs, shapes: () => { roofsReady(); return shapes; }, box };
+    return { front, plan, dead, drivein, feet: (p, q) => Math.hypot((p.x - q.x) * KX, (p.y - q.y) * KY) * FEET, inner, supply, beside, streets, place: n => back(place(n)), curbs: (x, y, o) => curbs(...to(x, y), o), segs, shapes: () => { roofsReady(); return shapes; }, box };
   }
 
   /* ---- ground height: small squares of 10 meter steps, only near hydrants ---- */

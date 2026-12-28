@@ -1,6 +1,6 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.17.0';
+const VERSION = '1.18.0';
 const FILES = [
  [
   "app.css",
@@ -40,7 +40,7 @@ const FILES = [
  ],
  [
   "hose.js",
-  "sha256-6uABuKboBr2QA0ZDveiIwPvGCuXOJHkNLsq1bYnzIy4="
+  "sha256-v2yBZg4t/r1K7+pD3fJYNKsWVpwm6Wf9QFuV4wVaLYg="
  ],
  [
   "icons/apple-touch-icon.png",
@@ -92,27 +92,27 @@ const FILES = [
  ],
  [
   "plans-hose.js",
-  "sha256-CA0kxPrYJKSMZxhAdUl6rIF5Gt6ajCVmIKIvwJm+Emg="
+  "sha256-0IZOjzTtMhBWzi+k9ugrcGa6gMgkRqnNxTmlULPFBh0="
  ],
  [
   "plans-map.js",
-  "sha256-Ak3jwxVtuLMDW8i77Wb2JDKLFC1OzVjl0FsYLM/mTlE="
+  "sha256-CkFXOkdsc6T1BCgE4QibyqQZVo0bJ7U83rAn064fIPI="
  ],
  [
   "plans-walk.js",
-  "sha256-M81H5Mf0onBffyLG6Hy8FuCr6ep9fc3nkEffKM0nCy0="
+  "sha256-NAJjFksqXJPNX8PrDzQ1BmDb/6Gdsbcv/isz4snrEJw="
  ],
  [
   "plans.css",
-  "sha256-+EvSe7+JEf5pIsjOhg6OgTqfdlUNSQg2bQHm+/RPxVE="
+  "sha256-azDKeU64vg4EMQDwxr1uJciGedm+9+6dkA0iSTbVl80="
  ],
  [
   "plans.html",
-  "sha256-Dw4L0K8kbo8IwFwRrVXmdHyJ3x81TrYYXw/yPK77EQU="
+  "sha256-OcYytbh6BELg2L0hPqYRZbDRdnPGAcFkzWZnb74LYGI="
  ],
  [
   "plans.js",
-  "sha256-oYWqY8aLy8joZQa3y7zMwu3AbNFcVYFKeJjMcqOd4rc="
+  "sha256-afVjLxNVmxGFepjnIqkPhib/HyBi1uOK4SPtVElmwkU="
  ],
  [
   "questions.js",
@@ -124,7 +124,7 @@ const FILES = [
  ],
  [
   "reports.js",
-  "sha256-4sv12mKb/qNi6dV+zPLB1uQryyECayHHoJlhCWKvsKs="
+  "sha256-UeSNcK5k2pYfzpsx7b5qOBM5/A2bAyVO8oYxEwsTtCc="
  ],
  [
   "sync.js",
@@ -136,7 +136,7 @@ const FILES = [
  ],
  [
   "uploads.js",
-  "sha256-Wbdf2hftmWGz55acodsFO8BVeZ5JCpbJY2lQWCCy6pE="
+  "sha256-mVAWml2o+JswdYDXKsWBCxBXio4p7liPK57lTcTipuo="
  ],
  [
   "walk.html",
@@ -152,7 +152,7 @@ const FILES = [
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.17.0-03800162';
+const CACHE = PREFIX + '1.18.0-016967b1';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away

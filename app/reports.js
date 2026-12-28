@@ -642,7 +642,7 @@ function drawAsks() {
 }
 /* ---- who was there. Tap everyone who came, then tap the unit or station for the whole group. Do it again for the next unit.
    A person is on the list once. Picked but not assigned yet means unit is '' and the row says so until it is fixed. ---- */
-/* The company's own unit codes, from Lt. Beim, 26 December 2026. Station 46 is for members who came in but stayed at the firehouse. The RMS calls that 46FIRE. */
+/* The company's own unit codes, 26 December 2026. Station 46 is for members who came in but stayed at the firehouse. The RMS calls that 46FIRE. */
 const STATION = 'Station 46', UNITS = [STATION, 'B46', 'C46', 'CAR461', 'CAR462', 'CAR463', 'DC46', 'E461', 'E462', 'GAT46', 'PT46', 'S46', 'TL46', 'TRL463', 'U46'];
 const onUnit = (r, u) => (r.crew || []).filter(c => c.unit === u).map(c => c.who).sort(byLine);
 /* Line number order everywhere: 003, 184, then C01, FM1, J27. Names without a number go last. */
