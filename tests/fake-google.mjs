@@ -54,6 +54,7 @@ http.createServer((q, r) => {
     if (q.url.startsWith('/prop/')) { const [, , k, v] = q.url.split('/'); props.set(k, v); return r.end(); }
     if (q.url.startsWith('/role/')) { contributor = q.url.endsWith('contributor'); return r.end(); }
     if (q.url === '/sweep') { try { props.delete('SWEPT'); vm.runInContext('sweep()', ctx); return r.end('ok'); } catch (e) { return r.end('ERR ' + e.stack); } }
+    if (q.url === '/files') return r.end(JSON.stringify([...items.values()].filter(x => !x.trash && x.parent).map(x => [x.parent.name, x.name])));
     if (q.url === '/check') { const said = []; ctx.console.log = t => said.push(t); vm.runInContext('check()', ctx); ctx.console.log = () => {}; return r.end(JSON.stringify(said)); }
     if (q.url.startsWith('/drop/')) { const f = root.getFoldersByName('ATLAS 46 preplans'), at = f.hasNext() ? f.next() : root.createFolder('ATLAS 46 preplans'), n = decodeURIComponent(q.url.slice(6)), o = at.getFilesByName(n); while (o.hasNext()) o.next().trash = true; new Item(n, at, Buffer.from(b, 'base64')); return r.end(); }
     if (q.url === '/block') { for (const k of props.keys()) if (k.startsWith('tablet')) props.delete(k); return r.end(); }

@@ -60,4 +60,15 @@ def make(t):
         for j in range(j0-2,j0+3): cv2.imwrite(f'{t}/masters/{i}_{j}.jpg',np.full((1024,1024,3),(40,(i-i0+2)*50+20,(j-j0+2)*50+20),'u1'))
     J('rcra',[pt(-74.8851,40.6151,REGISTRY_ID='1',PRIMARY_NAME='SAMPLE PLATING',LOCATION_ADDRESS='7 RT 99',CITY_NAME='SAMPLETON',INTEREST_TYPE='LQG',ACTIVE_STATUS='Y'),pt(-74.8851,40.6151,REGISTRY_ID='2',PRIMARY_NAME='SMALL SHOP',LOCATION_ADDRESS='7 RT 99',CITY_NAME='SAMPLETON',INTEREST_TYPE='VSQG',ACTIVE_STATUS='Y')])
     json.dump([{'attributes':{'MUN_LABEL':'Sampleton Township','GNIS':MUN},'geometry':{'rings':[[[-74.95,40.55],[-74.95,40.68],[-74.82,40.68],[-74.82,40.55],[-74.95,40.55]]]}}],open(t+'/open/towns.json','w'))
+def extras(t,I):
+    """Made-up ground heights, one made-up material, and a made-up copy of Form 23 with the same box names."""
+    import struct,subprocess,numpy as np
+    root=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..');nx,ny=I['size'][0]//(12*32)+1,I['size'][1]//(9*32)+1;sq=[[i,j] for i in range(nx) for j in range(ny)];h=json.dumps({'made':'test','side':32,'x':0,'y':0,'dx':12,'dy':9,'squares':sq}).encode();h+=b' '*(len(h)%2)
+    a=np.array([[[2000+(i*32+c)*2]*1 for c in range(32)]*32 for i,j in sq],'<i2').reshape(len(sq),32,32);open(t+'/ground.bin','wb').write(struct.pack('<I',len(h))+h+a.tobytes())
+    G={'t':'Gases, sample','p':1,'s':[['HEALTH',[['b','TOXIC sample.']]],['FIRE OR EXPLOSION',[['b','Does not burn.']]]],'r':[['Isolate now',330,0]]}
+    json.dump({'v':1,'book':'Test book','m':[['9999','124','Sample gas',1]],'g':{str(n):G for n in range(111,175)},'t1':{'9999':[['Sample gas',200,'0.2','0.9',500,'0.5','2.0']]},'t3':{},'gas':{}},open(t+'/erg.json','w'))
+    js=root+'/app/walkdb.js';subprocess.run(['node','-e',"""const fs=require('fs'),P=require(process.argv[1]+'/app/pdf-lib.js');global.self=global;const B=eval(fs.readFileSync(process.argv[1]+'/app/walkdb.js','utf8').replace("'use strict';",'')+';BOXES');(async()=>{const d=await P.PDFDocument.create(),f=d.getForm();let p,n=0;for(const k of [...B.keys(),'Date','Occupancy Id Number']){if(n++%30===0)p=d.addPage([612,792]);const t=f.getTextField?.length&&null,x=(()=>{try{return f.createTextField(k)}catch(e){return null}})();if(!x)continue;const big=k==='Other Factors';if(big)x.enableMultiline();x.addToPage(p,big?{x:300,y:100,width:280,height:150}:{x:40,y:760-(n%30)*24,width:200,height:14})}fs.writeFileSync(process.argv[2],await d.save())})()""",os.path.abspath(root),t+'/form23.pdf'],check=True)
+def boxes(f):
+    import subprocess;root=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..')
+    return json.loads(subprocess.run(['node','-e',"const P=require(process.argv[1]+'/app/pdf-lib.js');P.PDFDocument.load(require('fs').readFileSync(process.argv[2])).then(d=>console.log(JSON.stringify(Object.fromEntries(d.getForm().getFields().map(f=>[f.getName(),f.getText()||''])))))",os.path.abspath(root),f],capture_output=True,text=True,check=True).stdout)
 if __name__=='__main__': make(sys.argv[1])
