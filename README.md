@@ -14,13 +14,13 @@ App: https://atlas46.ahco1.com  Install page: https://atlas46.ahco1.com/install
 | `control/` | Master Control, the page that makes codes and turns devices on and off. It does nothing without a key file, which must NEVER be put here. |
 | `app/reports.js` | Field reports: notes, labeled photos, locations and the finished PDF. Uses jsPDF (`app/jspdf.js`, MIT license). |
 | `app/questions.js` | Which questions show for which type of call. `app/neris.js` holds the official NERIS answer lists, made by `tools/neris.py`. |
-| `app/plans*` | Recon: the offline map, address and coordinate search, My location, aerial photos, fire houses, trails and tools (Add a pin, Measure, Danger zone). The building data is NOT here: it comes from the locked company Drive. |
+| `app/plans*` | Recon: the offline map, address and coordinate search, My Location, aerial photos, fire houses, trails and tools (Add a Pin, Measure, Danger Zone). The building data is NOT here: it comes from the locked company Drive. |
 | `app/conditions*`, `app/live.js` | Conditions: weather warnings, wind and river levels from the National Weather Service, and where to find the state traffic cameras. Its button only shows with internet. Sends no location. |
 | `tools/photos.py` | Turns New Jersey's free 2025 aerial photos into the photo files a tablet stores. Those files go to the locked company Drive, not here. |
 | `tools/names.mjs` | Puts public business names on the addresses they match. Called by `preplans.py`. |
 | `tools/preplans.py` | Builds that data into a folder for the company Drive. Never commit its input or output. |
-| `app/hose.js` | Works out 5-inch routes, handline lengths, streets with one way in, and where each rig goes. `app/plans-hose.js` is its screen. |
-| `app/plans-hazmat.js` | Placard lookup that feeds the Danger zone. |
+| `app/hose.js` | Works out 5-inch routes, handline lengths, streets with one way in, and where each rig goes: a street with one way in, a one-way street or a narrow one is kept clear. `app/plans-hose.js` is its screen. |
+| `app/plans-hazmat.js` | Placard lookup that feeds the Danger Zone. |
 | `app/walk.html`, `app/walkdb.js`, `app/plans-walk.js` | Walkthrough: fills in the company's Form 23. The blank form comes from the company Drive, never from here. |
 | `tools/ground.py`, `tools/erg.py` | Make the ground heights (USGS) and the 2024 Emergency Response Guidebook tables. Their output goes to the company Drive. |
 | `tools/width.py` | First pass at finding tight streets from aerial photos. A person checks each one before it is used. |
