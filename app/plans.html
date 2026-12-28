@@ -27,8 +27,9 @@
   </div>
   <button id="where"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5" stroke="currentColor" stroke-width="2.4"/></svg>My location</button>
   <button id="toolbtn">Tools</button>
-  <div id="toolbox" hidden><button id="add"><b aria-hidden="true">+</b><span>Add a pin<small>With a photo. Every tablet gets it</small></span></button><button id="houses"><b aria-hidden="true">&#8962;</b><span>Fire houses<small>For standbys, county-wide</small></span></button><button id="measure"><b aria-hidden="true">&#8596;</b><span>Measure<small>Distance and lengths of 5-inch hose</small></span></button><button id="danger"><b aria-hidden="true">&#9678;</b><span>Danger zone<small>Who is inside a circle</small></span></button><button id="toolno" class="back">Close</button></div>
+  <div id="toolbox" hidden><button id="add"><b aria-hidden="true">+</b><span>Add a pin<small>With a photo. Every tablet gets it</small></span></button><button id="houses"><b aria-hidden="true">&#8962;</b><span>Fire houses<small>For standbys, county-wide</small></span></button><button id="hosetool"><b aria-hidden="true">&#10548;</b><span>Hose estimate<small>Hydrant to house, and inside</small></span></button><button id="measure"><b aria-hidden="true">&#8596;</b><span>Measure<small>Distance and lengths of 5-inch hose</small></span></button><button id="placard"><b aria-hidden="true">&#9670;</b><span>Hazmat placard<small>Number or name, distances, guide</small></span></button><button id="danger"><b aria-hidden="true">&#9678;</b><span>Danger zone<small>Who is inside a circle</small></span></button><button id="walklist"><b aria-hidden="true">&#9998;</b><span>Walkthroughs<small>Form 23 on this tablet</small></span></button><button id="toolno" class="back">Close</button></div>
   <button id="ringbtn" hidden></button>
+  <button id="hosebtn" hidden></button>
   <div id="ruler" hidden><p id="rulerline" role="status"></p><p class="src" id="rulerhelp"></p><button class="back" id="ruleundo">Undo</button><button class="back" id="ruleclear">Start over</button><button class="pick" id="ruledone">Done</button></div>
   <div id="cross" hidden aria-hidden="true"></div>
   <div id="adder" hidden><p>Move the map until the cross is on it.</p><button class="back" id="addme">Use my location</button><button class="pick" id="addhere">It is here</button><button class="back" id="addno">Cancel</button></div>
@@ -45,6 +46,11 @@
 <script src="plans-core.js"></script>
 <script src="plans-map.js"></script>
 <script src="live.js"></script>
+<script src="hose.js"></script>
+<script src="plans-hose.js"></script>
+<script src="plans-hazmat.js"></script>
+<script src="walkdb.js"></script>
+<script src="plans-walk.js"></script>
 <script src="plans.js"></script>
 </body>
 </html>

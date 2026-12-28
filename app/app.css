@@ -114,3 +114,5 @@ textarea{resize:vertical}
 #due{font-weight:600;border:2px solid #ffb84d;color:#ffb84d;padding:.9rem 1.2rem;background:var(--ground)}
 a.quiet{grid-column:1/-1;display:flex;justify-content:center;align-items:baseline;flex-wrap:wrap;gap:.2rem 1rem;color:var(--text);background:var(--ground);border:2px solid #60717d;padding:1rem}a.quiet small{font:600 1.15rem/1.2 Barlow,sans-serif;color:var(--soft)}a.quiet.hot{background:#ffb84d;color:#0b0f12;border-color:#ffb84d}a.quiet.hot small{color:#0b0f12}a.quiet[hidden]{display:none}
 #live{display:grid;gap:1.8rem}
+.walk #tabs{grid-template-columns:repeat(7,1fr)}.walk #tabs button{font-size:1.15rem}@media(max-width:600px){.walk #tabs{grid-template-columns:repeat(4,1fr)}}.walk .q .chips{grid-template-columns:repeat(auto-fill,minmax(7rem,1fr))}.walk .q .chips button{min-height:3.25rem;font-size:1.1rem}.walk label{color:var(--text);font-weight:600}
+.check{display:flex;align-items:center;gap:1rem}.check .hint{flex:1}

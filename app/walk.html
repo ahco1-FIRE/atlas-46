@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en" class="shut">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Walkthrough - ATLAS 46</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0f12">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="page walk">
+<main id="all" hidden>
+  <header class="bar"><a class="back" href="plans.html">Recon</a><h2>Walkthroughs</h2></header>
+  <p class="hint">To start one, open an address in Recon and tap Walkthrough.</p>
+  <ul id="list"></ul>
+</main>
+<main id="one" hidden>
+  <div id="top">
+  <header class="bar"><a class="back" id="toRecon" href="plans.html">Recon</a><h2 id="title"></h2></header>
+  <nav id="tabs" aria-label="Parts of Form 23"></nav>
+  </div>
+  <p id="state" role="status"></p>
+  <section class="block" id="fields"></section>
+  <section class="block" id="media" hidden>
+    <h3>Photos</h3>
+    <div class="pair"><label class="pick go">Take a photo<input id="camera" type="file" accept="image/*" capture="environment"></label><label class="pick">Choose a photo<input id="photo" type="file" accept="image/*" multiple></label></div>
+    <ul id="items"></ul>
+    <button class="big" id="send">Send Form 23 to the company Drive</button>
+    <p class="msg" id="sent" role="status"></p>
+    <button class="pick" id="erase">Delete this walkthrough</button>
+  </section>
+  <button class="pick" id="next">Next</button>
+</main>
+<script src="sync.js"></script>
+<script src="gate.js"></script>
+<script src="walkdb.js"></script>
+<script src="walk.js"></script>
+</body>
+</html>

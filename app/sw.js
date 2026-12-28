@@ -1,10 +1,10 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.16.0';
+const VERSION = '1.17.0';
 const FILES = [
  [
   "app.css",
-  "sha256-cadUhgVHzzhmEpqFRLh/DMx133voRtcq1was1Iupv20="
+  "sha256-Xt/qgJWIuqVMhndnM3Xq2nz5nnDYLyoxvkbAX1qR1Ns="
  ],
  [
   "app.js",
@@ -37,6 +37,10 @@ const FILES = [
  [
   "gate.js",
   "sha256-tdoQJWFrBdA82BZyEvfXxsYrRKhHrH9HUVm4cgiF9fc="
+ ],
+ [
+  "hose.js",
+  "sha256-6uABuKboBr2QA0ZDveiIwPvGCuXOJHkNLsq1bYnzIy4="
  ],
  [
   "icons/apple-touch-icon.png",
@@ -75,24 +79,40 @@ const FILES = [
   "sha256-hN7bNbHqO9H62vUUeWdX0td7WkG+LViK1us7JixwqTY="
  ],
  [
+  "pdf-lib.js",
+  "sha256-J4Yn86Xj76led6tWXxCDHTzbnLthfvg4jW/0v5YtSIc="
+ ],
+ [
   "plans-core.js",
   "sha256-dLD1xr3Y6ycnriHQCcxLzImywwcO3Uf0u3HqcCpxXBQ="
  ],
  [
+  "plans-hazmat.js",
+  "sha256-s6cU8sxqAEPBFOimCXU0z2Fczt0mH3BJ/boUc+HWG1w="
+ ],
+ [
+  "plans-hose.js",
+  "sha256-CA0kxPrYJKSMZxhAdUl6rIF5Gt6ajCVmIKIvwJm+Emg="
+ ],
+ [
   "plans-map.js",
-  "sha256-HaUFKzy1iAHZ2WJZN20oh0T1iVcSSMw5zPlKpg3BTiY="
+  "sha256-Ak3jwxVtuLMDW8i77Wb2JDKLFC1OzVjl0FsYLM/mTlE="
+ ],
+ [
+  "plans-walk.js",
+  "sha256-M81H5Mf0onBffyLG6Hy8FuCr6ep9fc3nkEffKM0nCy0="
  ],
  [
   "plans.css",
-  "sha256-RSduWL+P47uwL69vW9MKJ17cTUhREadMRinvkVsq2EM="
+  "sha256-+EvSe7+JEf5pIsjOhg6OgTqfdlUNSQg2bQHm+/RPxVE="
  ],
  [
   "plans.html",
-  "sha256-ngMaLUqgQm17LaMMFn69Q094fcnmMJ5V7q1eRkvULu8="
+  "sha256-Dw4L0K8kbo8IwFwRrVXmdHyJ3x81TrYYXw/yPK77EQU="
  ],
  [
   "plans.js",
-  "sha256-UWcUQfYLWc0fuBp2PFOJYWuBpnYPjHubAhifoF+Wl58="
+  "sha256-oYWqY8aLy8joZQa3y7zMwu3AbNFcVYFKeJjMcqOd4rc="
  ],
  [
   "questions.js",
@@ -117,10 +137,22 @@ const FILES = [
  [
   "uploads.js",
   "sha256-Wbdf2hftmWGz55acodsFO8BVeZ5JCpbJY2lQWCCy6pE="
+ ],
+ [
+  "walk.html",
+  "sha256-yW42qQ5IKt7N7fOifVB5cXYtyBC/SDW2AIm1iwRdm/o="
+ ],
+ [
+  "walk.js",
+  "sha256-onu2T1Zn3AKcg4IP+F/cT/dP0ZYh//90HySu1AtTo+o="
+ ],
+ [
+  "walkdb.js",
+  "sha256-bjg6iVxslNYiA3R2vO1WDEMvoht0ce6q2IACtwQfrco="
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.16.0-c5612283';
+const CACHE = PREFIX + '1.17.0-03800162';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away

@@ -53,3 +53,12 @@
 .house{display:flex;align-items:center;gap:.9rem}.house b{flex:none;min-width:3rem;padding:.35rem .3rem;text-align:center;background:#ff4b4b;color:#0b0f12;font:700 1.6rem/1.1 "Barlow Condensed",sans-serif}.house span{font-weight:600}.house small{display:block;font-weight:500;color:var(--soft);font-size:1.05rem}
 /* A phone held sideways: the card needs the room, and the buttons come back when it closes. */
 @media(orientation:landscape) and (max-width:900px){.carded #quick{display:none}}
+.hosego{background:#ffd23e;color:#0b0f12;min-height:4rem;font-size:1.45rem}
+#hosebtn{position:absolute;left:50%;transform:translateX(-50%);bottom:5.4rem;z-index:1;background:#ffd23e;color:#0b0f12;min-height:3.6rem;padding:.4rem 1.2rem;font-size:1.25rem;max-width:calc(100% - 1.4rem)}.carded #hosebtn,.adding #hosebtn{display:none}@media(max-width:600px){#hosebtn{bottom:9.4rem}}
+.reachlist{grid-template-columns:1fr auto;font-size:1.35rem;gap:.35rem 1rem}.reachlist dt{color:var(--text)}.reachlist dd{font-weight:700;text-align:right}
+.floors{grid-template-columns:repeat(auto-fit,minmax(4rem,1fr))!important;gap:.5rem!important}.floors button{min-height:3.4rem;padding:.3rem .5rem}
+.both{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:.7rem}.both div{background:#141b20;border:2px solid #60717d;padding:.6rem .9rem}.both b{display:block;font:700 2.6rem/1 "Barlow Condensed",sans-serif;color:#ffd23e}.both div:first-child b{color:#6db8ff}.both span{font-size:1.1rem;color:#dbe2e6}
+.guide{border:2px solid #60717d;background:#141b20}.guide summary{padding:.9rem 1rem;font-weight:700;font-size:1.35rem;cursor:pointer;min-height:3.6rem}.lines{display:grid;gap:.55rem;padding:0 1rem 1rem;font-size:1.25rem;line-height:1.35}.lines .h{font-weight:700;color:#ffd23e;margin-top:.4rem}.lines .b{padding-left:1.1rem;text-indent:-1.1rem}.lines .b:before{content:"\2022\00a0\00a0"}.lines .d{padding-left:2.4rem}.lines .strong{font-weight:700}
+.rows small{display:block;font-weight:500;color:var(--soft);font-size:1.05rem}.rows button[aria-pressed=true]{background:var(--text);color:#0b0f12}.winds{grid-template-columns:repeat(4,1fr)!important}.part>.chips{margin:0}
+#walkhere{grid-column:1/-1}
+#card #spillsize,#card #spilltime{grid-template-columns:1fr 1fr}#card #spillbox,#card #spillwind{grid-template-columns:repeat(auto-fit,minmax(8.5rem,1fr))}
