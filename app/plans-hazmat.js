@@ -19,7 +19,7 @@ async function placard(place) {
   }, signs2 = el('p', 'cross', 'No number? Tap what the placard says');
   q.type = 'text'; q.id = 'un'; q.autocomplete = 'off'; q.placeholder = 'Number or name, like 1203'; q.setAttribute('aria-label', 'Placard number or name'); q.oninput = draw; signs.id = 'signs';
   SIGNS.forEach(([t, g]) => { const b = el('button', '', t); b.append(el('small', '', `Guide ${g}`)); b.onclick = () => { spill = { id: '', g, names: [t], green: false, place, sign: true }; stuffCard(); }; signs.append(b); }); list.id = 'stuff';
-  card([head('Hazmat placard', place ? place.name : 'Stay upwind, uphill and upstream'), q, list, signs2, signs, el('p', 'src', `${erg.book}.`)]); if (place) map.pin(place); q.focus({ preventScroll: true });
+  card([head('Hazmat Placard', place ? place.name : 'Stay upwind, uphill and upstream'), q, list, signs2, signs, el('p', 'src', `${erg.book}.`)]); if (place) map.pin(place); q.focus({ preventScroll: true });
 }
 /* Is it night where we are? The book counts sunset to sunrise. */
 function dark(t = new Date()) {
