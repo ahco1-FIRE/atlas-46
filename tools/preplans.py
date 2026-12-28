@@ -9,7 +9,7 @@ Out: index.json (what is where), map.json (the map drawing), docs-0 to docs-f (t
 import argparse,collections,datetime,glob,hashlib,html,html.parser,json,math,os,re,struct,subprocess,sys,tempfile,time,zoneinfo
 import shapefile
 from shapely.geometry import shape,box,LineString,Polygon
-A=argparse.ArgumentParser();A.add_argument('--around',default='');A.add_argument('--miles',type=float,default=5);[A.add_argument('--'+k) for k in ['iar','docs','archive','open','out','county','photos']];A=A.parse_args()
+A=argparse.ArgumentParser();A.add_argument('--around',default='');A.add_argument('--miles',type=float,default=5);[A.add_argument('--'+k) for k in ['iar','docs','archive','open','out','county','photos','ground','erg','form23']];A=A.parse_args()
 os.makedirs(A.out,exist_ok=True);read=lambda p:json.load(open(p)) if p and os.path.exists(p) else None
 said=[];say=lambda *a:(said.append(' '.join(map(str,a))),print(*a))
 
@@ -328,5 +328,8 @@ if A.photos:
     import shutil
     for old in glob.glob(A.out+'/photo*'): os.remove(old)
     for p in ['photos.json',*sorted(os.path.basename(p) for p in glob.glob(A.photos+'/photo-*.bin'))]: shutil.copy(f'{A.photos}/{p}',A.out);pics.append(p)
+if A.form23: import shutil;shutil.copy(A.form23,A.out+'/form23.pdf');pics.append('form23.pdf') # the company's blank Form 23, straight from 04 Forms
+if A.erg: import shutil;shutil.copy(A.erg,A.out+'/erg.json');pics.append('erg.json') # made by tools/erg.py
+if A.ground: import shutil;shutil.copy(A.ground,A.out+'/ground.bin');pics.append('ground.bin') # made by tools/ground.py
 for f in ['index.json','map.json',*sorted({d['f'] for d in docs}),*pics]: b=open(f'{A.out}/{f}','rb').read();files.append({'name':f,'size':len(b),'sha':hashlib.sha256(b).hexdigest()})
 put('manifest.json',{'made':today,'files':files});say('Files:',len(files),'Total MB:',round(sum(f['size'] for f in files)/1048576,1),'Largest MB:',round(max(f['size'] for f in files)/1048576,1))
