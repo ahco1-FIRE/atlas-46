@@ -19,10 +19,11 @@ App: https://atlas46.ahco1.com  Install page: https://atlas46.ahco1.com/install
 | `tools/photos.py` | Turns New Jersey's free 2025 aerial photos into the photo files a tablet stores. Those files go to the locked company Drive, not here. |
 | `tools/names.mjs` | Puts public business names on the addresses they match. Called by `preplans.py`. |
 | `tools/preplans.py` | Builds that data into a folder for the company Drive. Never commit its input or output. |
-| `app/hose.js` | Works out 5-inch routes along the road edge and handline lengths inside a building. `app/plans-hose.js` is its screen. |
+| `app/hose.js` | Works out 5-inch routes, handline lengths, streets with one way in, and where each rig parks. `app/plans-hose.js` is its screen. |
 | `app/plans-hazmat.js` | Placard lookup that feeds the Danger zone. |
 | `app/walk.html`, `app/walkdb.js`, `app/plans-walk.js` | Walkthrough: fills in the company's Form 23. The blank form comes from the company Drive, never from here. |
 | `tools/ground.py`, `tools/erg.py` | Make the ground heights (USGS) and the 2024 Emergency Response Guidebook tables. Their output goes to the company Drive. |
+| `tools/width.py` | First pass at finding tight streets from aerial photos. A person checks each one before it is used. |
 | `tests/hose.mjs` | Proves the hose math. Must also pass. |
 | `tests/plans.py` | Proves Recon with a made-up town (`tests/faketown.py`), with everything switched off. Must also pass. |
 | `tests/notes_stress.py` | Field Notes stress test: leaves mid-save, kills the app, fills the tablet, taps at random. Nothing may be lost. Must also pass (also with `ENGINE=webkit`). |
@@ -42,7 +43,7 @@ Recon map: New Jersey Office of Information Technology, Office of GIS (NJOGIS); 
 
 Fonts: Barlow and Barlow Condensed, SIL Open Font License (`app/fonts/LICENSE.txt`).
 
-## Locked look (approved by Lt. Beim, 25 December 2026)
+## Locked look (approved 25 December 2026)
 
 Do not change without his OK. ATLAS and slogan: white `#f4f7f8`. 46, icon ring and main button: red `#f23b3b`.
 Background: `#0b0f12` with contour lines. Icon: white 46 inside the red ring.
