@@ -291,7 +291,7 @@ self.ATLAS = (() => {
         /* Photos on pins come last, one at a time. One that does not come is asked for again next time, and never holds anything up. */
         for (const p of shown) if (p.photo && !have.has('pin-' + p.id)) try { const a = await call({ do: 'pinphoto', key: link.key, id: p.id }); await keepPhoto(p.id, new Blob([Uint8Array.from(atob(a.data), c => c.charCodeAt(0))], { type: a.mime || 'image/jpeg' })); tell(); } catch (err) { if (err.why === 'key' || err.why === 'net') break; }
       } catch (err) {
-        problem = { why: err.why || 'server', message: err.message };
+        problem = { why: err.why || 'server', message: err.name === 'QuotaExceededError' ? 'This tablet is out of space. Clear some space, then tap Try now.' : err.message };
         if (err.why === 'key') await refusal(err);
       } finally { planBusy = false; }
       await setConfig('plansTried', { key: link.key, time: Date.now(), done, problem }); tell(); return problem && problem.why;
@@ -353,5 +353,5 @@ self.ATLAS = (() => {
     setInterval(async () => { if ((await status()).waiting) go(); }, 30000);
     setInterval(() => { if (!document.hidden) checkIn(); }, 5 * 60000);
   }
-  return { save, queue, upload, setup, access, checkIn, onCall, status, start, roster, profile, forget, rename, receipts, plans: { file: planFile, status: planStatus, refresh: () => getPlans(true) }, pins: { list: pins, add: addPin, drop: dropPin } };
+  return { save, queue, upload, setup, access, checkIn, onCall, status, start, roster, profile, forget, rename, receipts, plans: { file: planFile, status: planStatus, refresh: () => getPlans(true), /* a file that will not open is thrown out, so the next check brings a fresh copy */ again: names => planTx('readwrite', s => { names.forEach(n => s.delete(n)); }) }, pins: { list: pins, add: addPin, drop: dropPin } };
 })();

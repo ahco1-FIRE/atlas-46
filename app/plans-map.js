@@ -29,18 +29,18 @@ self.PlanMap = (canvas, book, M, hooks) => {
     if (s.cross) { g.beginPath(); g.moveTo(x - r, y - r); g.lineTo(x + r, y + r); g.moveTo(x + r, y - r); g.lineTo(x - r, y + r); g.lineWidth = 3; g.strokeStyle = '#ff2a2a'; g.stroke(); }
   }
   /* ---- aerial photos: square pictures, four sharpness levels. Only what is on the screen is opened, and the newest ones are kept ready. ---- */
-  let air = null, airOn = false; const pics = new Map(), KEEP = 150;
+  let air = null, airOn = false; const pics = new Map(), KEEP = (navigator.deviceMemory || 4) < 4 ? 80 : 150;
   const square = (n, i, j) => { const k = air.span[n]; return [((i * air.dx * k) - D.from[0]) * 1e5, ((j * air.dy * k) - D.from[1]) * 1e5, air.dx * k * 1e5, air.dy * k * 1e5]; };
   function photos(m) {
-    const s = m * dpr, first = s > 2.9 ? 0 : s > 1.3 ? 1 : s > .6 ? 2 : 3, names = ['b', 'a', 'h', 'c'], [x0, y1] = back(0, 0), [x1, y0] = back(w, h); let any = false;
+    const s = m * dpr, first = s > 2.9 ? 0 : s > 1.3 ? 1 : s > .6 ? 2 : 3, names = ['b', 'a', 'h', 'c'], [x0, y1] = back(0, 0), [x1, y0] = back(w, h), used = new Set(); let any = false;
     if (s < .2) return false; g.imageSmoothingQuality = 'medium';
     for (let q = 3; q >= first; q--) { /* the soft ones go down first, so there is never a hole while a sharp one opens */
       const n = names[q], t = air.t[n], k = air.span[n], i0 = Math.floor((D.from[0] + x0 / 1e5) / (air.dx * k)), i1 = Math.floor((D.from[0] + x1 / 1e5) / (air.dx * k)), j0 = Math.floor((D.from[1] + y0 / 1e5) / (air.dy * k)), j1 = Math.floor((D.from[1] + y1 / 1e5) / (air.dy * k)); if ((i1 - i0 + 1) * (j1 - j0 + 1) > 400) continue;
-      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const id = n + i + '_' + j, r = t.get(i + '_' + j); if (!r) continue; any = true; let p = pics.get(id); if (p) { pics.delete(id); pics.set(id, p); }
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const id = n + i + '_' + j, r = t.get(i + '_' + j); if (!r) continue; any = true; used.add(id); let p = pics.get(id); if (p) { pics.delete(id); pics.set(id, p); }
         if (!p && (q === first || (q === first + 1 && first === 0))) { p = { im: null }; pics.set(id, p); hooks.picture(r).then(b => b ? createImageBitmap(b) : null).then(im => { p.im = im; if (pics.get(id) !== p) im && im.close(); else soon(); }).catch(() => {}); }
         if (p && p.im) { const [x, y, a, b] = square(n, i, j), left = Math.round(sx(x) * dpr) / dpr, right = Math.round(sx(x + a) * dpr) / dpr, top = Math.round(sy(y + b) * dpr) / dpr, low = Math.round(sy(y) * dpr) / dpr; g.drawImage(p.im, left, top, right - left, low - top); } }
     }
-    for (const [id, p] of pics) { if (pics.size <= KEEP) break; pics.delete(id); if (p.im) p.im.close(); }
+    for (const [id, p] of pics) { if (pics.size <= KEEP) break; if (used.has(id)) continue; /* never throw out a square that is on the screen */ pics.delete(id); if (p.im) p.im.close(); }
     return any;
   }
   let drawn = []; /* what can be tapped right now */

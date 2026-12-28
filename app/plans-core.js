@@ -76,9 +76,21 @@ self.PLANS = (() => {
     const fits = (words, name) => { const w = name.split(' '); let from = 0; return words.every(q => { for (let k = from; k < w.length; k++) if (w[k].startsWith(q)) { from = k + 1; return true; } return false; }); };
     const home = t => /^Clinton Township$/.test(t) ? 0 : 1, ours = t => /^(Clinton Township|Clinton Town|Lebanon)$/.test(t) ? 0 : .6;
     const spoken = t => ({ 'Clinton Town': 'Town of Clinton', Lebanon: 'Lebanon Borough' })[t] || t; /* the way people say it */
-    /* "96 main st lebanon": a town typed at the end without a comma. */
-    const short = [...new Set(D.towns.map(t => norm(t.replace(/ (Township|Borough|Town)$/, ''))))].sort((a, b) => b.length - a.length);
-    function search(text, most = 30) { const out = look(text, most); if (out.length || /,/.test(text)) return out; const s = norm(text), t = short.find(n => s.endsWith(' ' + n)); return t ? look(s.slice(0, -t.length - 1), 200).sort((a, b) => (norm(townOf(a.place ?? 0)).startsWith(t) ? 0 : 1) - (norm(townOf(b.place ?? 0)).startsWith(t) ? 0 : 1)).slice(0, most) : out; }
+    /* A town typed at the end, the way people really type it: "96 main st lebanon", "96 main st, lebanon boro", "9 robert dr clinton twp nj 08801", or a mailing name like Annandale that is not a town at all. */
+    const short = [...new Set(D.towns.map(t => norm(t.replace(/ (Township|Borough|Town)$/, ''))))].sort((a, b) => b.length - a.length), KINDS = { TWP: 'Township', TWSP: 'Township', TOWNSHIP: 'Township', BORO: 'Borough', BOROUGH: 'Borough', TOWN: 'Town' };
+    /* The town that was typed comes first, then the rest. An exact house number in another town still beats a longer number in the right one. */
+    const favor = (list, town, kind) => list.map(r => { if (r.street != null) { const at = rows[r.street].filter(j => norm(townOf(j).replace(/ (Township|Borough|Town)$/, '')) === town); return at.length ? { ...r, only: at, towns: [...new Set(at.map(j => spoken(townOf(j))))], count: at.length } : { ...r, rank: r.rank + 50 }; } const j = r.place >= 0 ? r.place : -1, t = j >= 0 ? townOf(j) : '', yes = t && norm(t.replace(/ (Township|Borough|Town)$/, '')) === town; return { ...r, rank: r.rank + (yes ? kind && !(kind === 'Borough' ? !/ (Township|Town)$/.test(t) : t.endsWith(' ' + kind)) ? 20 : 0 : 50) }; }).sort((x, y) => x.rank - y.rank);
+    const townIn = t => { let s = norm(t).replace(/^TOWN OF (.+)$/, '$1 TOWN'), kind = ''; const m = / ?(\w+)$/.exec(s); if (m && KINDS[m[1]] && s !== m[1]) { kind = KINDS[m[1]]; s = s.slice(0, -m[0].length); } return [s, kind]; };
+    function search(text, most = 30) {
+      if (coords(text)) return look(text, most); text = String(text).slice(0, 200);
+      const cut = text.replace(/[\s,]+(?:n\.?\s?j\.?|new jersey)?[\s,]*(?:0[78]\d{3}(?:-\d{4})?)?\s*$/i, ''), [base, after] = (cut || text).split(',').map(t => t.trim());
+      if (after) { const [town, kind] = townIn(after), out = look(base, 200); if (out.length) return (short.includes(town) ? favor(out, town, kind) : out).slice(0, most); }
+      const out = look(base, most); if (out.length) return out;
+      const q = split(base), num = q.n ? q.n + ' ' : '', [s, kind] = townIn(q.s.replace(/ TOWN OF (.+)$/, ' $1 TOWN')), t = short.find(n => s.endsWith(' ' + n)); if (t) { const got = look(num + s.slice(0, -t.length - 1), 200); if (got.length) return favor(got, t, kind).slice(0, most); }
+      /* Still nothing, but there is a house number: leave off the last word, up to three, until something fits. */
+      if (q.n) for (let w = s.split(' '), k = 1; k < 4 && w.length - k > 0; k++) { const got = look(num + w.slice(0, -k).join(' '), most); if (got.length) return got; }
+      return out;
+    }
     function look(text, most) {
       const c = coords(text); if (c) { const x = Math.round((c.lng - D.from[0]) * 1e5), y = Math.round((c.lat - D.from[1]) * 1e5), f = D.far || [0, 0, ...D.size]; return [{ spot: { x, y, lat: c.lat, lng: c.lng, on: x >= f[0] && y >= f[1] && x <= f[2] && y <= f[3] }, title: `${c.lat.toFixed(5)}, ${c.lng.toFixed(5)}` }]; }
       const q = split(text), out = [], words = q.s.split(' ').filter(Boolean); if (!q.n && !words.length) return out;
@@ -88,7 +100,7 @@ self.PLANS = (() => {
         /* Items on the map whose address the state does not list still have to be findable. */
         D.items.forEach(m => { if (m.p >= 0) return; const a = split(m.a); if (a.n.startsWith(q.n) && fits(words, a.s)) out.push({ item: m, title: m.a.split(',').slice(0, 2).join(','), rank: (a.n === q.n ? 1 : 101) }); });
       } else if (!bare) {
-        names.forEach((s, k) => { if (rows[k].length && fits(words, s)) { const towns = [...new Set(rows[k].map(j => spoken(townOf(j))))]; out.push({ street: k, title: D.streets[k], towns, count: rows[k].length, rank: (s.startsWith(q.s) ? 10 : 14) + Math.min(...towns.map(home), 1) }); } });
+        names.forEach((s, k) => { if (rows[k].length && fits(words, s)) { const towns = [...new Set(rows[k].map(j => spoken(townOf(j))))]; out.push({ street: k, title: D.streets[k], towns, count: rows[k].length, rank: (words.length > 1 && s === q.s ? 1 : words.length > 1 && s.endsWith(' ' + q.s) ? 2 : words.length === 1 && s.startsWith(q.s + ' ') && s.split(' ').length === 2 ? 4 : s.startsWith(q.s) ? 10 : 14) + Math.min(...towns.map(home), 1) }); } });
       }
       const nameWords = norm(text).split(' ').filter(Boolean);
       if (nameWords.join('').length > 1) for (const n of named) if (fits(nameWords, n.w)) out.push({ ...n, title: n.t, rank: (n.w.startsWith(nameWords[0]) ? 6 : 16) + (n.plan ? -3 : 0) + (n.minor || 0) + (n.place >= 0 ? ours(townOf(n.place)) : 0) });

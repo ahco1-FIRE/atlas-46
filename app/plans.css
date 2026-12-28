@@ -51,3 +51,5 @@
 .away{display:grid;place-items:center;text-align:center;background:var(--text);color:#0b0f12;min-height:4rem;font-size:1.3rem}.away.half{min-height:3.4rem;padding:.6rem .9rem;line-height:1.15;border-color:var(--text)}
 .snaps{display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:.7rem}.snaps:empty{display:none}.snap{padding:0;background:#141b20;border:2px solid #60717d;color:var(--text);font-size:1.15rem;line-height:1.25;text-align:left}.snap img{display:block;width:100%;height:13rem;object-fit:cover}.snap span{display:block;padding:.6rem .8rem}.taken{display:block;width:100%;max-height:18rem;object-fit:contain;background:#000}
 .house{display:flex;align-items:center;gap:.9rem}.house b{flex:none;min-width:3rem;padding:.35rem .3rem;text-align:center;background:#ff4b4b;color:#0b0f12;font:700 1.6rem/1.1 "Barlow Condensed",sans-serif}.house span{font-weight:600}.house small{display:block;font-weight:500;color:var(--soft);font-size:1.05rem}
+/* A phone held sideways: the card needs the room, and the buttons come back when it closes. */
+@media(orientation:landscape) and (max-width:900px){.carded #quick{display:none}}

@@ -8,13 +8,15 @@ const KEEP_DAYS = 7, EXPIRE_DAYS = 60;
 const day = t => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 
 /* ---- storage ---- */
-const open = new Promise((ok, no) => {
+/* If the tablet shuts the storage to save memory, it is opened again by itself. */
+let opening = null; const open = () => opening ||= new Promise((ok, no) => {
   const r = indexedDB.open('atlas46-reports', 1);
   r.onupgradeneeded = () => { r.result.createObjectStore('reports', { keyPath: 'id' }); r.result.createObjectStore('photos'); };
-  r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+  r.onsuccess = () => { r.result.onclose = () => { opening = null; }; ok(r.result); }; r.onerror = () => { opening = null; no(r.error); };
 });
 async function db(store, mode, work) {
-  const t = (await open).transaction(store, mode, { durability: 'strict' }), q = work(t.objectStore(store));
+  const go = async () => (await open()).transaction(store, mode, { durability: 'strict' });
+  const t = await go().catch(err => { if (err.name !== 'InvalidStateError') throw err; opening = null; return go(); }), q = work(t.objectStore(store));
   return new Promise((ok, no) => { t.oncomplete = () => ok(q && q.result); t.onerror = t.onabort = () => no(t.error || new Error('Storage failed')); });
 }
 const FIELDS = ['address', 'cad', 'number', 'by', 'writer', 'poc', 'pocphone'];
@@ -24,9 +26,10 @@ const keep = r => db('reports', 'readwrite', s => s.put(r));
 const called = r => r.number ? r.number : r.cad ? 'CAD ' + r.cad : r.address || '(no number yet)';
 let report = null;
 /* Every change is saved at once. "dirty" means the finished report still has to be rebuilt. */
-async function change(work) {
-  const r = report; work(r); r.changed = Date.now(); r.dirty = true;
-  try { await keep(r); } catch { $('state').textContent = 'NOT saved. The tablet may be full.'; throw new Error('not saved'); }
+/* A save belongs to the report it started in, even if the officer has gone back to the list or opened another one since. */
+async function change(work, target = report) {
+  if (!target) return; const live = report && report.id === target.id, touch = q => { work(q); q.changed = Date.now(); q.dirty = true; };
+  try { if (live) { touch(report); await keep(report); } else await db('reports', 'readwrite', s => { const q = s.get(target.id); q.onsuccess = () => { if (q.result) { touch(q.result); s.put(q.result); } }; }); } catch { $('state').textContent = 'NOT saved. The tablet may be full.'; throw new Error('not saved'); }
   later(); 
 }
 let timer; const later = () => { clearTimeout(timer); timer = setTimeout(finishAll, 20000); };
@@ -153,7 +156,7 @@ async function buildPdf(r) {
     const pair = [];
     for (const i of photos.slice(n, n + 2)) {
       const c = { i, text: [...cut(`Photo ${i.no}${i.label ? `: ${i.label}` : ''}`, 10.5, true, PW)], note: i.text ? cut(i.text, 10.5, false, PW) : [], spot: i.lat != null ? cut(where(i), 9.5, false, PW) : [], w: PW, h: 40 };
-      try { const v = await pictureOf(i), s = Math.min(PW / v.width, PH / v.height); c.w = v.width * s; c.h = v.height * s; c.img = v.toDataURL('image/jpeg', 0.8); }
+      try { const v = await pictureOf(i), s = Math.min(PW / v.width, PH / v.height); c.w = v.width * s; c.h = v.height * s; c.img = squeeze(v, Math.min(7e5, 15e6 / photos.length)); }
       catch { c.note = [...cut('This picture could not be shown here. The original is in the case folder.', 10.5, false, PW), ...c.note]; }
       /* A very long note would not fit beside its picture, so the rest goes underneath at full width. */
       c.rest = c.note.length > 8; if (c.rest) c.note = [];
@@ -180,8 +183,10 @@ let busy = null;
 const logOf = (r, me) => { const d = new Date(r.started), two = n => String(n).padStart(2, '0'); return { date: `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`, number: r.number, cad: r.cad, address: r.address, type: (r.types || []).map(p => { const w = QUESTIONS.said(r, p); return w ? `${w} (${QUESTIONS.last(p)})` : QUESTIONS.last(p); }).join(', '), by: r.by, writer: r.writer || '', people: (r.crew || []).length, photos: r.items.filter(i => i.kind === 'photo').length, tablet: me.id }; };
 function finishAll() { return busy = (busy || Promise.resolve()).catch(() => {}).then(async () => {
   const me = await ATLAS.profile();
-  for (const stored of await db('reports', 'readonly', s => s.getAll())) {
+  /* One report that will not finish never holds up the others. It is tried again by itself. */
+  let missed = false; for (const stored of await db('reports', 'readonly', s => s.getAll())) try {
     if (!stored.dirty || !hasAny(stored)) continue;
+    if (!stored.private) for (const i of stored.items) if (i.wait) await sendPhoto(stored, i);
     const at = stored.changed, bytes = stored.private ? null : await buildPdf(stored), marked = [];
     if (!stored.private) for (const i of stored.items) if (i.redraw) marked.push([i, await markedCopy(i)]);
     /* Building takes a moment. If the report was made private meanwhile, nothing may go. */
@@ -192,11 +197,19 @@ function finishAll() { return busy = (busy || Promise.resolve()).catch(() => {})
     }
     /* Mark it done only if nothing changed meanwhile. One transaction, so a change cannot slip in between. */
     await db('reports', 'readwrite', s => { const q = s.get(stored.id); q.onsuccess = () => { const now = q.result; if (now && now.changed === at) { now.dirty = false; if (!now.private) { now.sent = now.logged = true; now.items.forEach(i => { delete i.redraw; }); } s.put(now); if (report && report.id === now.id) { report.dirty = false; report.sent = now.sent; report.items = now.items; } } }; });
-  }
+  } catch (err) { missed = true; console.error(err); }
+  if (missed) { clearTimeout(timer); timer = setTimeout(finishAll, 3e5); }
   await state();
 }); }
+/* A photo is marked "wait" from the moment it is saved until it is in line for Drive, so closing the app in between never leaves one behind. */
+async function sendPhoto(r, i) {
+  await queuePhoto(r, i); delete i.wait;
+  await db('reports', 'readwrite', s => { const q = s.get(r.id); q.onsuccess = () => { const k = q.result && q.result.items.find(x => x.id === i.id); if (k) { delete k.wait; s.put(q.result); } }; });
+  if (report && report.id === r.id) { const k = report.items.find(x => x.id === i.id); if (k) delete k.wait; }
+}
 async function queuePhoto(r, i) {
-  await ATLAS.queue({ id: i.id, app: 'Report', by: r.by, title: `Photo ${i.no}, report ${called(r)}`, folder: folderOf(r), files: [{ name: `Photo ${i.no}.${i.ext || (i.mime || 'image/jpeg').split('/')[1].replace('jpeg', 'jpg')}`, mime: i.mime, bytes: await db('photos', 'readonly', s => s.get(i.id)) }] });
+  const bytes = await db('photos', 'readonly', s => s.get(i.id)); if (!bytes) return; /* taken off the report meanwhile */
+  await ATLAS.queue({ id: i.id, app: 'Report', by: r.by, title: `Photo ${i.no}, report ${called(r)}`, folder: folderOf(r), files: [{ name: `Photo ${i.no}.${i.ext || (i.mime || 'image/jpeg').split('/')[1].replace('jpeg', 'jpg')}`, mime: i.mime, bytes }] });
 }
 /* ---- drawings. Kept as lines beside the photo, so the original is never touched. Places are fractions of the picture, so they fit any size. ---- */
 function paintMarks(g, w, h, marks) {
@@ -216,6 +229,12 @@ async function pictureOf(i, most = 1600) {
     const g = v.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, v.width, v.height); g.drawImage(pic, 0, 0, v.width, v.height); paintMarks(g, v.width, v.height, i.marks); return v;
   } finally { pic.close(); }
 }
+/* Google takes nothing over 50 MB, and an email holds about 20. The more pictures in a report, the smaller each one is in the PDF. The full-size photos go to Drive on their own. */
+function squeeze(v, most) {
+  let out = v.toDataURL('image/jpeg', 0.8);
+  for (const [side, q] of [[1300, 0.75], [1000, 0.72], [800, 0.68], [640, 0.6], [480, 0.55], [340, 0.5]]) { if (out.length * 0.75 <= most) break; const k = Math.min(1, side / Math.max(v.width, v.height)), c = document.createElement('canvas'); c.width = Math.round(v.width * k); c.height = Math.round(v.height * k); c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); out = c.toDataURL('image/jpeg', q); c.width = 0; }
+  return out;
+}
 const markedCopy = async i => (await new Promise(async ok => (await pictureOf(i, 2400)).toBlob(ok, 'image/jpeg', 0.88))).arrayBuffer();
 
 /* Reports made before the log existed are sent once more, so they get their line too. */
@@ -227,7 +246,7 @@ async function tidy() {
   for (const r of await db('reports', 'readonly', s => s.getAll())) {
     /* With a call number: 7 days. Without one: 60, so there is time to add it. Private ones are never cleared, because no other copy exists. */
     if (r.private || r.dirty || waiting.has(r.id) || Date.now() - r.changed < (r.number || r.cad ? KEEP_DAYS : EXPIRE_DAYS) * 864e5) continue;
-    for (const i of r.items) if (i.kind === 'photo') await db('photos', 'readwrite', s => s.delete(i.id));
+    for (const i of r.items) if (i.kind === 'photo') await dropPhoto(i.id);
     await db('reports', 'readwrite', s => s.delete(r.id));
   }
 }
@@ -283,16 +302,26 @@ async function state() {
     li.append(a); return li;
   }));
 }
-let shown = [];
+const dropPhoto = id => db('photos', 'readwrite', s => { s.delete(id); s.delete('small-' + id); });
+/* A small copy for the list, so a report with a hundred photos still opens and scrolls quickly. Made once, then kept beside the photo. */
+const small = new Map();
+async function smallOf(i) {
+  let b = await db('photos', 'readonly', s => s.get('small-' + i.id));
+  if (!b) { const v = await pictureOf({ ...i, marks: [] }, 320); b = await (await new Promise(ok => v.toBlob(ok, 'image/jpeg', 0.8))).arrayBuffer(); await db('photos', 'readwrite', s => { s.put(b, 'small-' + i.id); }).catch(() => {}); }
+  if (!i.marks || !i.marks.length) return new Blob([b], { type: 'image/jpeg' });
+  const pic = await createImageBitmap(new Blob([b], { type: 'image/jpeg' })), v = document.createElement('canvas'), g = v.getContext('2d'); v.width = pic.width; v.height = pic.height; g.drawImage(pic, 0, 0); pic.close(); paintMarks(g, v.width, v.height, i.marks);
+  return new Promise(ok => v.toBlob(ok, 'image/jpeg', 0.8));
+}
+let listing = 0;
 async function drawItems() {
-  shown.forEach(u => URL.revokeObjectURL(u)); shown = [];
-  const rows = [];
-  for (const i of report.items) {
+  const mine = ++listing, r = report, rows = [], live = new Set(r.items.map(i => i.id)); for (const [id, x] of small) if (!live.has(id)) { URL.revokeObjectURL(x.url); small.delete(id); }
+  for (const i of r.items) {
     const li = make('li'), text = make('div');
     if (i.kind === 'photo') {
       const img = make('img'); img.alt = '';
-      if (i.marks && i.marks.length) try { img.src = (await pictureOf(i, 300)).toDataURL('image/jpeg', 0.8); } catch { /* the words still show */ }
-      else { const u = URL.createObjectURL(new Blob([await db('photos', 'readonly', s => s.get(i.id))], { type: i.mime })); shown.push(u); img.src = u; }
+      const look = JSON.stringify(i.marks || []); let x = small.get(i.id);
+      if (!x || x.look !== look) try { const url = URL.createObjectURL(await smallOf(i)); if (x) URL.revokeObjectURL(x.url); small.set(i.id, x = { url, look }); } catch { /* the words still show */ }
+      if (x) img.src = x.url;
       li.append(img);
       text.append(make('b', `Photo ${i.no}`), make('span', [i.label, i.marks && i.marks.length && 'With drawing', i.text, i.lat != null && where(i)].filter(Boolean).join('\n')));
       const b = make('button', 'Note or draw', 'small'); b.onclick = async () => { await savePhotoText(); askLabel([i.id]); }; li.append(text, b);
@@ -302,11 +331,12 @@ async function drawItems() {
     }
     const x = make('button', 'Remove', 'small');
     x.onclick = async () => {
-      if (x.dataset.sure) { await change(r => { r.items = r.items.filter(k => k.id !== i.id); }); if (i.kind === 'photo') await db('photos', 'readwrite', s => s.delete(i.id)); drawItems(); state(); }
+      if (x.dataset.sure) { await change(r => { r.items = r.items.filter(k => k.id !== i.id); }); if (i.kind === 'photo') await dropPhoto(i.id); drawItems(); state(); }
       else { x.dataset.sure = 1; x.textContent = 'Tap again'; setTimeout(() => { delete x.dataset.sure; x.textContent = 'Remove'; }, 4000); }
     };
     li.append(x); rows.push(li);
   }
+  if (mine !== listing || r !== report) return; /* a newer list is already on its way */
   $('items').replaceChildren(...rows);
 }
 const panels = ['labels', 'noteform', 'placeform', 'drawpanel'];
@@ -333,21 +363,33 @@ function showStep() {
   for (const [id] of STEPS) $(id).hidden = id !== step;
   const n = STEPS[STEPS.findIndex(x => x[0] === step) + 1]; $('next').textContent = n ? 'Next: ' + n[1] : 'Done'; drawTabs();
 }
-async function goStep(id) {
-  if (id === step) return scrollTo(0, 0);
+/* Screen changes take turns. Two at once could leave a report on the screen that is no longer open. */
+let turn = Promise.resolve(); const inTurn = work => turn = turn.catch(() => {}).then(work);
+const goStep = id => inTurn(() => toStep(id));
+async function toStep(id) {
+  if (!report) return; if (id === step) return scrollTo(0, 0);
   await saveOpenNote(); await saveAnswers(); await savePhotoText(); panel(null); await drawItems();
   step = id; finding = typeCat = actCat = placeCat = ''; everyone = extraType = false; drawTypes(); drawAsks(); showStep(); await state(); scrollTo(0, 0);
 }
 $('next').onclick = () => { const n = STEPS[STEPS.findIndex(x => x[0] === step) + 1]; if (n) goStep(n[0]); else location.hash = ''; };
 
-async function route() {
+const route = () => inTurn(async () => { $('one').inert = $('all').inert = true; try { await showReport(); } finally { $('one').inert = $('all').inert = false; } });
+let refused = false;
+async function showReport() {
+  const going = location.hash.slice(1); if (report && report.id === going && !$('one').hidden) return;
+  try { await leave(); refused = false; } catch (err) { console.error(err); if (!refused && report) { refused = true; history.replaceState(null, '', '#' + report.id); toast('NOT saved. This tablet may be out of space. Clear some space first. Tap again to leave anyway.'); return; } }
+  await enter();
+}
+async function leave() {
   if (report && report.number !== $('number').value.trim()) await change(r => { r.number = $('number').value.trim(); });
   await fixNumber(); /* the Android back button leaves without ever leaving the box */
   await saveOpenNote(); await saveAnswers(); await savePhotoText(); labeling = []; stopSearches();
   /* A report that was opened and left empty is thrown away. */
-  if (report && !hasAny(report) && !report.sent) await db('reports', 'readwrite', s => s.delete(report.id));
+  if (report && !hasAny(report) && !report.sent && !adding.has(report.id)) await db('reports', 'readwrite', s => s.delete(report.id));
+}
+async function enter() {
   const id = location.hash.slice(1), found = id && await db('reports', 'readonly', s => s.get(id));
-  report = found || null;
+  report = found || null; if (id && !found) history.replaceState(null, '', location.pathname);
   $('all').hidden = !!report; $('one').hidden = !report; panel(null); $('mailmsg').textContent = '';
   if (report) {
     /* Reports started in an earlier version kept these two somewhere else. */
@@ -355,8 +397,9 @@ async function route() {
     if (typeof old.aiddept === 'string') { old.aidother = old.aiddept; delete old.aiddept; }
     const cars = Object.keys(old).filter(k => /^vehicle\d$/.test(k)).sort(); if (cars.length) { old.vehicles = [...(old.vehicles || []), ...cars.map(k => ({ notes: old[k] }))]; cars.forEach(k => delete old[k]); }
     for (const k of FIELDS) $(k).value = report[k] || ''; showPlan();
+    step = STEPS[0][0]; showStep(); $('one').inert = false; /* the first tab is ready to type in at once. The rest fills in behind it. */
     roster = await ATLAS.roster(); $('bylist').hidden = true; sendTo = new Map(); sendAll = wholeRoster = false; $('to').value = '';
-    opened = finding = ''; everyone = false; extraType = false; typeCat = actCat = placeCat = ''; members = roster.map(whoIs).sort(byLine); past = (await db('reports', 'readonly', s => s.getAll())).sort((a, b) => b.started - a.started); before = past.flatMap(q => (q.crew || []).map(c => c.who).reverse()); lastCall = past.find(q => q.id !== report.id && (q.crew || []).length); seeAll.clear(); step = STEPS[0][0]; drawPrivate(); drawMail(); drawTypes(); drawAsks(); await drawItems(); }
+    opened = finding = ''; everyone = false; extraType = false; typeCat = actCat = placeCat = ''; members = roster.map(whoIs).sort(byLine); past = (await db('reports', 'readonly', s => s.getAll())).sort((a, b) => b.started - a.started); before = past.flatMap(q => (q.crew || []).map(c => c.who).reverse()); lastCall = past.find(q => q.id !== report.id && (q.crew || []).length); seeAll.clear(); drawPrivate(); drawMail(); drawTypes(); drawAsks(); await drawItems(); }
   else finishAll();
   if (report) ATLAS.profile().then(me => { $('from').textContent = `This report will be signed: ${me.name || 'Tablet not linked yet'}, ID ${me.id}`; }).catch(() => {});
   showStep(); await state(); scrollTo(0, 0);
@@ -393,26 +436,34 @@ for (const id of ['by', 'writer']) {
 /* Numbers are never reused, so "Photo 3" in the report is always "Photo 3" in the folder. */
 const add = (r, kind, more) => { const i = { id: crypto.randomUUID(), kind, no: r.next[kind]++, by: r.writer || '', ...more }; r.items.push(i); return i; };
 
-async function addPhotos(files) {
-  await savePhotoText();
-  const r = report, ids = [];
+/* Reports that still have photos being saved. Leaving the screen does not stop them. */
+const adding = new Map();
+function addPhotos(files) { const r = report; if (!r || !files.length) return; const all = (adding.get(r.id) || Promise.resolve()).then(() => takePhotos(files, r)).catch(err => console.error(err)).finally(() => { if (adding.get(r.id) === all) adding.delete(r.id); }); adding.set(r.id, all); return all; }
+async function takePhotos(files, r) {
+  const own = () => report && report.id === r.id ? report : r, ids = []; if (own() === report) await savePhotoText();
   for (const f of files) {
-    if (f.size > 30 * 1024 * 1024) { $('state').textContent = 'That photo is over 30 MB and was not added.'; continue; }
-    const bytes = await f.arrayBuffer(), id = crypto.randomUUID(), ext = (/\.([a-z0-9]{1,5})$/i.exec(f.name || '') || [, (f.type || 'image/jpeg').split('/')[1]])[1].toLowerCase(), mime = f.type || 'image/jpeg';
-    await db('photos', 'readwrite', s => s.put(bytes, id));
-    let item; await change(q => { item = add(q, 'photo', { id, mime, ext, label: '', text: '' }); });
-    if (!r.private) await queuePhoto(r, item);
+    if (f.size > 30 * 1024 * 1024) { toast('That photo is over 30 MB and was not added.'); continue; }
+    let id = crypto.randomUUID(), item, saved = false;
+    try {
+      const bytes = await f.arrayBuffer(), ext = (/\.([a-z0-9]{1,5})$/i.exec(f.name || '') || [, (f.type || 'image/jpeg').split('/')[1]])[1].toLowerCase(), mime = f.type || 'image/jpeg';
+      await db('photos', 'readwrite', s => s.put(bytes, id));
+      await change(q => { item = add(q, 'photo', { id, mime, ext, label: '', text: '', ...(own().private ? {} : { wait: true }) }); }, r); if (!item) { await dropPhoto(id); return; } saved = true;
+      if (!own().private) await sendPhoto(own(), item);
+    } catch (err) {
+      console.error(err); if (!saved) { own().items = own().items.filter(k => k !== item); await dropPhoto(id).catch(() => {}); toast(`${ids.length ? `${ids.length} saved. The next photo was` : 'That photo was'} NOT saved. This tablet may be out of space. Clear some space and add it again.`); break; }
+      toast('Photo saved, but this tablet is almost out of space. Clear some space so it can send.');
+    }
     ids.push(id);
   }
-  if (report !== r) return;
-  await drawItems(); state(); if (ids.length) askLabel(ids);
+  if (own() !== report) return state();
+  await drawItems(); state(); if (ids.length && own() === report) askLabel(ids);
 }
 for (const id of ['camera', 'photo']) $(id).addEventListener('change', () => { const f = [...$(id).files]; $(id).value = ''; addPhotos(f); });
 /* Labels and photo notes are optional. The photo is already saved, so this box can be ignored. Every tap and letter saves by itself. */
 let labeling = [];
 const isLabeled = i => labeling.includes(i.id);
 function askLabel(ids) {
-  labeling = ids; const first = report.items.find(isLabeled);
+  if (!report) return; labeling = ids; const first = report.items.find(isLabeled); if (!first) { labeling = []; return; }
   $('labeltitle').textContent = ids.length > 1 ? `${ids.length} photos saved. Add a note or label if you want.` : `Photo ${first.no} saved. Add a note or label if you want.`;
   $('phototext').value = first.text || '';
   $('chips').replaceChildren(...LABELS.map(l => {
@@ -436,7 +487,7 @@ function photoGps() {
   const t = busy ? busy.say : mine.length && mine[0].lat != null ? where(mine[0]) : ''; $('photofix').textContent = t; $('photofix').hidden = !t;
 }
 $('photogps').onclick = async () => {
-  const ids = labeling, mine = i => ids.includes(i.id), busy = searches.find(s => s.ids === ids);
+  const own = report, ids = labeling, mine = i => ids.includes(i.id), busy = searches.find(s => s.ids === ids);
   const end = say => { me.stop(); searches = searches.filter(s => s !== me); photoGps(); if (say && labeling === ids) { $('photofix').textContent = say; $('photofix').hidden = false; } };
   if (busy) { busy.stop(); searches = searches.filter(s => s !== busy); return photoGps(); }
   if (report.items.some(i => mine(i) && i.lat != null)) { await change(r => r.items.filter(mine).forEach(i => { delete i.lat; delete i.lon; delete i.acc; })); photoGps(); await drawItems(); return state(); }
@@ -446,7 +497,7 @@ $('photogps').onclick = async () => {
   me.timer = setTimeout(() => end(got ? '' : 'No position found. This tablet may not have GPS. The photo is still saved.'), 60000);
   me.watch = navigator.geolocation.watchPosition(async p => {
     const c = p.coords; if (got && c.accuracy >= got) return; got = c.accuracy;
-    await change(r => r.items.filter(mine).forEach(i => { i.lat = c.latitude; i.lon = c.longitude; i.acc = c.accuracy; }));
+    await change(r => r.items.filter(mine).forEach(i => { i.lat = c.latitude; i.lon = c.longitude; i.acc = c.accuracy; }), own);
     me.say = `Position saved, within about ${Math.round(got * 3.281)} ft. Looking for a better one.`;
     if (got <= 15) end(); else photoGps();
     await drawItems(); state();
@@ -462,6 +513,7 @@ const cats = list => { const g = make('div', '', 'chips cats'); g.append(...list
 const backTo = go => { const b = make('button', 'Back to the short list', 'link'); b.onclick = go; return b; };
 const under = p => p[1] === 'Medical Support' ? 'Any medical call' : p.slice(0, -1).join(' / ');
 function drawTypes() {
+  if (!report) return;
   const types = report.types || [], has = p => types.some(t => t.join() === p.join()), rows = [make('p', 'Type of call', 'head')];
   const grid = list => { const g = make('div', '', 'chips wide'); g.append(...list); return g; };
   const flip = async (p, say) => {
@@ -577,6 +629,7 @@ function countGroups() {
   for (const g of $('groups').children) { const n = asks.filter(q => q.group === g.dataset.name && QUESTIONS.answered(report, q)).length; g.querySelector('summary span').textContent = n ? `${n} filled in` : ''; }
 }
 function drawAsks() {
+  if (!report) return;
   const asks = QUESTIONS.build(report), names = [...new Set(asks.map(q => q.group))].filter(Boolean);
   $('quickasks').replaceChildren(...asks.filter(q => !q.group).map(drawQuestion));
   $('groups').replaceChildren(...names.map(name => {
@@ -627,6 +680,7 @@ function drawPeople() {
   box.replaceChildren(...out);
 }
 function drawCrew() {
+  if (!report) return;
   const total = (report.crew || []).length, loose = onUnit(report, '').length;
   const head = make('p', 'Attendance log', 'head'); if (total) head.append(make('span', loose ? `${loose} need${loose === 1 ? 's' : ''} a unit` : people(total), loose ? 'due' : 'ok'));
   const box = make('div', '', 'q'), f = make('input'), list = make('div', '', 'chips wide'); list.id = 'people'; f.id = 'find'; f.autocomplete = 'off'; f.spellcheck = false; f.maxLength = 60; f.placeholder = 'Name or line number'; f.setAttribute('aria-label', 'Name or line number');
@@ -687,6 +741,7 @@ $('drawdone').onclick = async () => { panel(null); drawing = null; await drawIte
 
 /* ---- keep private. Nothing about the report leaves the tablet while this is on: no Drive, no email. It also means no backup, and the screen says so. ---- */
 function drawPrivate() {
+  if (!report) return;
   const on = !!report.private; $('private').setAttribute('aria-pressed', on);
   $('private').querySelector('small').textContent = !on ? 'Off. This report goes to the company Drive.' : 'On. Only on this tablet, with no backup. Anyone using this tablet can open it.' + (report.leaked ? ' Part of it may have reached Drive before you turned this on, and stays there until someone deletes it.' : '');
   $('mailform').hidden = on; $('mailoff').hidden = !on;
@@ -697,13 +752,12 @@ $('private').onclick = async () => {
   try {
     const r = report; await saveAnswers(); await savePhotoText();
     if (!r.private) {
-      await change(q => { q.private = true; });
+      await adding.get(r.id); await change(q => { q.private = true; }, r);
       await (busy || Promise.resolve()).catch(() => {}); /* a report being finished right now must not join the line afterwards */
       const { gone, sending } = await ATLAS.forget(r.id), sent = r.items.filter(i => i.kind === 'photo').some(i => !gone.includes(i.id)) || r.sent && !gone.includes(r.id);
-      if (sent || sending && gone.length) await change(q => { q.leaked = true; });
+      if (sent || sending && gone.length) await change(q => { q.leaked = true; }, r);
     } else {
-      await change(q => { q.private = false; q.leaked = false; q.items.forEach(i => { if (i.marks && i.marks.length) i.redraw = true; }); });
-      for (const i of r.items) if (i.kind === 'photo') await queuePhoto(r, i);
+      await change(q => { q.private = false; q.leaked = false; q.items.forEach(i => { if (i.kind === 'photo') i.wait = true; if (i.marks && i.marks.length) i.redraw = true; }); }, r); /* the photos join the line with the report, just below */
     }
     await state(); finishAll();
   } finally { switching = false; $('private').disabled = false; if (report) drawPrivate(); }
@@ -711,9 +765,12 @@ $('private').onclick = async () => {
 $('erase').onclick = async () => {
   const b = $('erase'), say = 'Delete this report from the tablet';
   if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Tap again to delete it for good'; setTimeout(() => { delete b.dataset.sure; b.textContent = say; }, 4000); return; }
-  const r = report; delete b.dataset.sure; b.textContent = say; clearTimeout(typing); clearTimeout(timer); stopSearches(); await busy; report = null;
-  for (const i of r.items) if (i.kind === 'photo') await db('photos', 'readwrite', s => s.delete(i.id));
-  await db('reports', 'readwrite', s => s.delete(r.id)); location.hash = '';
+  const r = report; delete b.dataset.sure; b.textContent = say; if (!r) return; clearTimeout(typing); clearTimeout(timer); stopSearches(); $('one').inert = true;
+  await inTurn(async () => {
+    await (busy || Promise.resolve()).catch(() => {}); report = null; await adding.get(r.id);
+    for (const i of r.items) if (i.kind === 'photo') await dropPhoto(i.id);
+    await db('reports', 'readwrite', s => s.delete(r.id)); history.replaceState(null, '', location.pathname);
+  }); await route();
 };
 
 /* A half-written note is kept as it is typed and becomes a real note if the officer leaves without tapping Save. */
@@ -796,6 +853,7 @@ for (const h of [...document.querySelectorAll('.home'), $('preplan')]) h.onclick
   e.preventDefault(); if (going) return; going = true; const slow = setTimeout(() => { h.lastChild.textContent = 'Saving'; }, 300);
   try {
     await saveOpenNote(); await saveAnswers(); await savePhotoText(); stopSearches(); clearTimeout(timer);
+    await Promise.all([...adding.values()]);
     if (report && !hasAny(report) && !report.sent) await db('reports', 'readwrite', s => s.delete(report.id));
     await Promise.race([finishAll(), new Promise(ok => setTimeout(ok, 15000))]);
   } catch { /* what was saved stays saved, and the home screen finishes the rest */ }

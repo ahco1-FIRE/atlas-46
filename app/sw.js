@@ -1,6 +1,6 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.15.0';
+const VERSION = '1.16.0';
 const FILES = [
  [
   "app.css",
@@ -76,15 +76,15 @@ const FILES = [
  ],
  [
   "plans-core.js",
-  "sha256-/Iq6Jghy9BJzsQMfzDbwYMEkMS8L/KUZO1RciFF7puM="
+  "sha256-dLD1xr3Y6ycnriHQCcxLzImywwcO3Uf0u3HqcCpxXBQ="
  ],
  [
   "plans-map.js",
-  "sha256-H/IxQaPrZ1u0STUdCzsynRNCR/BfT6Q5l4vjtcckQKI="
+  "sha256-HaUFKzy1iAHZ2WJZN20oh0T1iVcSSMw5zPlKpg3BTiY="
  ],
  [
   "plans.css",
-  "sha256-x+4l/5apc1pv5UlNICkNTCFZrUHgwjvVNFxxC0OVIVE="
+  "sha256-RSduWL+P47uwL69vW9MKJ17cTUhREadMRinvkVsq2EM="
  ],
  [
   "plans.html",
@@ -92,7 +92,7 @@ const FILES = [
  ],
  [
   "plans.js",
-  "sha256-GGRnwS1k2FXsI8fmqtHUp1D+LSn4T97SSdzaIK01wDg="
+  "sha256-UWcUQfYLWc0fuBp2PFOJYWuBpnYPjHubAhifoF+Wl58="
  ],
  [
   "questions.js",
@@ -104,11 +104,11 @@ const FILES = [
  ],
  [
   "reports.js",
-  "sha256-u/rMSIEeCM8sZVI6GiwsZClb6qaz5BbK+IbsZR4Ib+k="
+  "sha256-4sv12mKb/qNi6dV+zPLB1uQryyECayHHoJlhCWKvsKs="
  ],
  [
   "sync.js",
-  "sha256-BZJzWzZe2LQzWcZEJDe8dbNm0CM9DUP2PQVw71WQO2M="
+  "sha256-9CsTOSmFjXKqiKUVtYHS4wj5YEVl7K4WlFTiSri22pI="
  ],
  [
   "uploads.html",
@@ -120,7 +120,7 @@ const FILES = [
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.15.0-e70b8d9a';
+const CACHE = PREFIX + '1.16.0-c5612283';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away
@@ -458,7 +458,7 @@ self.ATLAS = (() => {
         /* Photos on pins come last, one at a time. One that does not come is asked for again next time, and never holds anything up. */
         for (const p of shown) if (p.photo && !have.has('pin-' + p.id)) try { const a = await call({ do: 'pinphoto', key: link.key, id: p.id }); await keepPhoto(p.id, new Blob([Uint8Array.from(atob(a.data), c => c.charCodeAt(0))], { type: a.mime || 'image/jpeg' })); tell(); } catch (err) { if (err.why === 'key' || err.why === 'net') break; }
       } catch (err) {
-        problem = { why: err.why || 'server', message: err.message };
+        problem = { why: err.why || 'server', message: err.name === 'QuotaExceededError' ? 'This tablet is out of space. Clear some space, then tap Try now.' : err.message };
         if (err.why === 'key') await refusal(err);
       } finally { planBusy = false; }
       await setConfig('plansTried', { key: link.key, time: Date.now(), done, problem }); tell(); return problem && problem.why;
@@ -520,6 +520,6 @@ self.ATLAS = (() => {
     setInterval(async () => { if ((await status()).waiting) go(); }, 30000);
     setInterval(() => { if (!document.hidden) checkIn(); }, 5 * 60000);
   }
-  return { save, queue, upload, setup, access, checkIn, onCall, status, start, roster, profile, forget, rename, receipts, plans: { file: planFile, status: planStatus, refresh: () => getPlans(true) }, pins: { list: pins, add: addPin, drop: dropPin } };
+  return { save, queue, upload, setup, access, checkIn, onCall, status, start, roster, profile, forget, rename, receipts, plans: { file: planFile, status: planStatus, refresh: () => getPlans(true), /* a file that will not open is thrown out, so the next check brings a fresh copy */ again: names => planTx('readwrite', s => { names.forEach(n => s.delete(n)); }) }, pins: { list: pins, add: addPin, drop: dropPin } };
 })();
 

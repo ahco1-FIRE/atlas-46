@@ -52,14 +52,14 @@ async function sky() {
 }
 async function picture([name, from, size]) {
   let p = packs.get(name); if (p) packs.delete(name); else p = ATLAS.plans.file(name); packs.set(name, p); if (packs.size > 5) packs.delete(packs.keys().next().value);
-  const b = await p; return b ? new Blob([new Uint8Array(b, from, size)], { type: 'image/webp' }) : null;
+  const b = await p.catch(() => null); if (!b) packs.delete(name); return b ? new Blob([new Uint8Array(b, from, size)], { type: 'image/webp' }) : null;
 }
 /* Pins from other tablets come in on Wi-Fi. Ones taken off go away. */
 async function pins() { const list = await ATLAS.pins.list(), have = new Map(book.pinned().map(m => [m.pin, m])), want = new Set(list.map(p => p.id)); let n = 0; for (const id of have.keys()) if (!want.has(id)) { book.unplace(id); n++; } for (const p of list) { const m = have.get(p.id); if (m && m.checked !== !!p.checked) { m.checked = !!p.checked; n++; } if (m && !m.photo && p.photo) m.photo = true; if (!m) { book.place(p); n++; } } if (n && map) map.draw(); }
 let noteTimer; function say(t) { $('note').textContent = t; $('note').hidden = false; clearTimeout(noteTimer); noteTimer = setTimeout(() => { $('note').hidden = true; }, 5000); }
 
 /* ---- search ---- */
-let results = [];
+let results = [], busy = 0;
 function look() {
   const t = $('q').value; $('clear').hidden = !t; $('found').scrollTop = 0; if (!book) return;
   if (t.trim().length < 2) { $('found').hidden = true; return; }
@@ -73,7 +73,7 @@ function look() {
   }), ...(results.length ? [] : [el('p', '', 'Nothing found. Check the spelling, or leave off Road or Street. You can also find it on the map.')]));
 }
 function pick(r) {
-  $('q').blur(); if (r.spot && !r.spot.on) return say(`That location is off this map. It is ${from46(r.spot.x, r.spot.y)}.`); $('found').hidden = true; const D = book.D;
+  busy++; $('q').blur(); if (r.spot && !r.spot.on) return say(`That location is off this map. It is ${from46(r.spot.x, r.spot.y)}.`); $('found').hidden = true; const D = book.D;
   if (r.spot) return openPoint(r.spot.x, r.spot.y, { coord: true, title: r.title }); if (r.item && r.item.st) return openStation(r.item, 1.4);
   if (r.place >= 0) return openPlace(r.place, 1.4);
   if (r.item) return r.item.p >= 0 ? openPlace(r.item.p, 1.4) : openSpot(r.item.x, r.item.y, r.item, 1.4);
@@ -81,7 +81,7 @@ function pick(r) {
   if (r.sign) return openSpot(r.sign.x, r.sign.y, r.sign, 1.4);
   if (r.hydrant) return openSpot(r.hydrant.x, r.hydrant.y, r.hydrant, 1.4);
   if (r.zone) { on.add('boxes'); layers(); const n = r.zone.p.length / 2, x = r.zone.p.filter((_, k) => !(k % 2)).reduce((a, b) => a + b) / n, y = r.zone.p.filter((_, k) => k % 2).reduce((a, b) => a + b) / n; map.go(x, y, .15); return card(zoneCard(r.zone)); }
-  const rows = book.rows[r.street], P = D.places, mid = rows[rows.length >> 1]; closeCard(); map.pin(null); map.go(P.x[mid], P.y[mid], .5); say(`${D.streets[r.street]}. Tap a house, or type its number.`);
+  const rows = r.only || book.rows[r.street], P = D.places, mid = rows[rows.length >> 1]; closeCard(); map.pin(null); map.go(P.x[mid], P.y[mid], .5); say(`${D.streets[r.street]}. Tap a house, or type its number.`);
 }
 
 /* ---- the card ---- */
@@ -90,7 +90,7 @@ const keep = (a, ...more) => map.keep([...a.here.filter(m => !m.same && m.kind !
 function openPlace(j, m) { const a = book.about(j); keep(a); card(placeCard(a)); aim(a.x, a.y, m); }
 function openSpot(x, y, thing, m) { if (thing && thing.st) return openStation(thing, m); const a = book.about(-1, x, y); keep(a, thing); card(placeCard(a, thing)); aim(x, y, m); }
 function tap(x, y, hits, m) {
-  if (!$('ruler').hidden) return mark(hits.length ? hits[0].x : x, hits.length ? hits[0].y : y);
+  busy++; if (!$('ruler').hidden) return mark(hits.length ? hits[0].x : x, hits.length ? hits[0].y : y);
   $('toolbox').hidden = true;
   if (hits.length) { const h = hits[0]; if (h.st) return openStation(h); return h.kind && h.p >= 0 ? openPlace(h.p) : openSpot(h.x, h.y, h); }
   const j = m > .25 ? book.closest(x, y, Math.min(60, 40 / m)) : -1; if (j >= 0) return openPlace(j); if (m > .25) { closeCard(); map.pin(null); } else map.zoom(2.2, ...map.spot(x, y));
@@ -196,11 +196,12 @@ function zoneCard(z) { return [head(z.n, 'Box area'), docButtons(z.d) ? part('Bo
 let doc = null, urls = [], view = { k: 1, x: 0, y: 0, fit: 1 };
 async function openDoc(d, label, b) {
   const bytes = await ATLAS.plans.file(d.f); if (!bytes) { say('That document is not on this tablet yet. It loads by itself on Wi-Fi.'); b.disabled = true; return; }
-  urls.forEach(u => URL.revokeObjectURL(u)); urls = PLANS.pages(bytes.slice(d.o, d.o + d.z)).map(p => URL.createObjectURL(p)); doc = { at: 0, label }; $('viewer').hidden = false; $('vname').textContent = label; page(0);
+  const pages = PLANS.pages(bytes.slice(d.o, d.o + d.z)); if (!pages.length) return say('That document did not load right. It is fetched again on Wi-Fi.');
+  urls.forEach(u => URL.revokeObjectURL(u)); urls = pages.map(p => URL.createObjectURL(p)); doc = { at: 0, label }; $('viewer').hidden = false; $('vname').textContent = label; page(0);
 }
-function page(k) { doc.at = k; $('vimg').onload = fitPage; $('vimg').src = urls[k]; $('vpage').textContent = `${k + 1} of ${urls.length}`; $('vprev').disabled = !k; $('vnext').disabled = k === urls.length - 1; }
+function page(k) { doc.at = k; $('vimg').onload = fitPage; $('vimg').onerror = () => { if (doc) say('This page could not be opened.'); }; $('vimg').src = urls[k]; $('vpage').textContent = `${k + 1} of ${urls.length}`; $('vprev').disabled = !k; $('vnext').disabled = k === urls.length - 1; }
 function place() { const b = $('vbox').getBoundingClientRect(), i = $('vimg'), w = i.naturalWidth * view.k, h = i.naturalHeight * view.k; view.x = w <= b.width ? (b.width - w) / 2 : Math.min(0, Math.max(b.width - w, view.x)); view.y = h <= b.height ? (b.height - h) / 2 : Math.min(0, Math.max(b.height - h, view.y)); i.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.k})`; }
-function fitPage() { const b = $('vbox').getBoundingClientRect(), i = $('vimg'); view = { x: 0, y: 0, k: Math.min(b.width / i.naturalWidth, b.height / i.naturalHeight) }; view.fit = view.k; place(); }
+function fitPage() { const b = $('vbox').getBoundingClientRect(), i = $('vimg'); if (!i.naturalWidth) return; view = { x: 0, y: 0, k: Math.min(b.width / i.naturalWidth, b.height / i.naturalHeight) }; view.fit = view.k; place(); }
 function closeDoc() { $('viewer').hidden = true; $('vimg').removeAttribute('src'); urls.forEach(u => URL.revokeObjectURL(u)); urls = []; doc = null; }
 (() => { const v = $('vbox'), down = new Map(); let last = 0, moved = 0;
   const grow = (f, x, y) => { const k = Math.min(view.fit * 8, Math.max(view.fit, view.k * f)), r = k / view.k; view.x = x - (x - view.x) * r; view.y = y - (y - view.y) * r; view.k = k; place(); };
@@ -273,7 +274,7 @@ $('add').onclick = () => { $('toolbox').hidden = true; aimAt(addForm); };
 /* The cross: move the map under it, then say it is here. */
 function aimAt(then) { aimed = then; closeCard(); $('found').hidden = $('layerbox').hidden = true; gpsFix = null; map.pin(null); const s = map.state(); if (s.m < 1.2) map.zoom(1.2 / s.m); adding(true); }
 $('addno').onclick = () => adding(false);
-$('addme').onclick = () => { say('Finding this tablet. It works best outdoors.'); navigator.geolocation.getCurrentPosition(p => { const x = (p.coords.longitude - book.D.from[0]) * 1e5, y = (p.coords.latitude - book.D.from[1]) * 1e5; if (!book.reach(x, y)) return say('This tablet is outside the area on this map.'); gpsFix = { x, y, far: p.coords.accuracy }; map.me(gpsFix); map.go(x, y, 2.2); say(`Good to about ${Math.round(p.coords.accuracy * PLANS.FEET)} ft. Move the map if the cross is off.`); }, () => say('No position. Move the map by hand.'), { enableHighAccuracy: true, timeout: 30000, maximumAge: 0 }); };
+$('addme').onclick = () => { say('Finding this tablet. It works best outdoors.'); navigator.geolocation.getCurrentPosition(p => { const x = (p.coords.longitude - book.D.from[0]) * 1e5, y = (p.coords.latitude - book.D.from[1]) * 1e5; if (!book.reach(x, y)) return say('This tablet is outside the area on this map.'); if ($('adder').hidden) return; gpsFix = { x, y, far: p.coords.accuracy }; map.me(gpsFix); map.go(x, y, 2.2); say(`Good to about ${Math.round(p.coords.accuracy * PLANS.FEET)} ft. Move the map if the cross is off.`); }, () => say('No position. Move the map by hand.'), { enableHighAccuracy: true, timeout: 30000, maximumAge: 0 }); };
 $('addhere').onclick = () => { const s = map.state(); adding(false); aimed(s.cx, s.cy); };
 function addForm(x, y) {
   let kind = '', cap = '', photo = null; const P = book.D.places, j = book.closest(x, y, 90), where = j >= 0 ? `${book.address(j)}, ${book.townOf(j)}` : '', moved = gpsFix ? book.meters(x, y, gpsFix.x, gpsFix.y) : 1e9, close = book.nearest(book.D.hydrants, x, y, 1, 25)[0];
@@ -287,24 +288,32 @@ function addForm(x, y) {
   save.onclick = async () => { save.disabled = true; memory.set('atlas46-by', who.value.trim()); try {
     const p = await ATLAS.pins.add({ kind, flow: kind === 'Hydrant' ? cap : '', note: note.value.trim(), by: who.value.trim(), address: where, near, lat: +(book.D.from[1] + y / 1e5).toFixed(6), lng: +(book.D.from[0] + x / 1e5).toFixed(6), how: moved < 15 ? `Tablet GPS, good to ${Math.round(gpsFix.far * PLANS.FEET)} ft` : 'Placed by hand on the map' }, photo);
     await pins(); const m = book.pinned().find(q => q.pin === p.id), group = kindOf(m.kind ? m : { kind: 'x' })[0]; on.add(m.kind ? group : 'hydrants'); layers(); m.p >= 0 ? openPlace(m.p) : openSpot(m.x, m.y, m); say('Saved. Every tablet gets it on Wi-Fi.');
-  } catch (err) { save.disabled = false; say(err.message || 'It could not be saved. Try again.'); } };
+  } catch (err) { save.disabled = false; say(/quota|full/i.test(err.name + err.message) ? 'NOT saved. This tablet is out of space. Clear some space, then tap Save again.' : 'NOT saved. Tap Save again.'); console.error(err); } };
   card([head('Add to map', [where || 'No address close by', near].filter(Boolean).join(' · ')), part('Photo', shots, shown1, got), part('What is it?', what), dup, capPart, part('Note', note), part('Your name', who), save]); map.pin({ x, y });
 }
 $('layersdone').onclick = () => { $('layerbox').hidden = true; };
 $('sun').onclick = () => { const s = memory.get('atlas46-sun') !== '1'; memory.set('atlas46-sun', s ? '1' : ''); $('sun').setAttribute('aria-pressed', s); map.sun(s); };
 $('in').onclick = () => map.zoom(1.7); $('out').onclick = () => map.zoom(1 / 1.7);
 /* My location: one tap, and everything around this tablet comes up. The position is taken fresh each time. */
-function here(p) {
+function here(p, late) {
   const D = book.D, x = (p.coords.longitude - D.from[0]) * 1e5, y = (p.coords.latitude - D.from[1]) * 1e5; if (!book.reach(x, y)) return say('This tablet is outside the area on this map.');
+  if (late) { map.me({ x, y, far: p.coords.accuracy }); return say('Found this tablet. Tap My location to go there.'); }
   openPoint(x, y, { far: p.coords.accuracy }); }
 /* Any point: where it is in words, and everything around it. */
 function openPoint(x, y, more) {
   const close = book.closest(x, y, 400), P = book.D.places, me = { me: true, close, town: close >= 0 ? book.townOf(close) : '', ...more }; if (close >= 0) me.closeBy = `${(Math.round(book.meters(x, y, P.x[close], P.y[close]) * PLANS.FEET / 10) * 10).toLocaleString()} ft ${book.compass(x, y, P.x[close], P.y[close])}`;
   $('note').hidden = true; $('found').hidden = true; if (!me.coord) map.me({ x, y, far: me.far }); const a = book.about(-1, x, y); keep(a); card(placeCard(a, me)); aim(x, y, 1.1); if (!me.coord) map.pin(null);
 }
-$('where').onclick = () => { if (!navigator.geolocation) return say('This tablet cannot find its position.'); say('Finding this tablet. It works best outdoors.'); navigator.geolocation.getCurrentPosition(here, () => say('No position. Check that Location is on, go outside, or tap the map where you are.'), { enableHighAccuracy: true, timeout: 30000, maximumAge: 0 }); };
+/* A position can take half a minute. If the officer has opened something else by then, only the blue dot moves. */
+document.addEventListener('click', e => { if (e.target.id !== 'map') busy++; }, true);
+$('where').onclick = () => { const mine = busy; if (!navigator.geolocation) return say('This tablet cannot find its position.'); say('Finding this tablet. It works best outdoors.'); navigator.geolocation.getCurrentPosition(p => here(p, mine !== busy), () => say('No position. Check that Location is on, go outside, or tap the map where you are.'), { enableHighAccuracy: true, timeout: 30000, maximumAge: 0 }); };
 $('q').addEventListener('input', look); $('q').addEventListener('focus', () => { if (book && $('q').value.trim().length > 1) look(); }); $('q').addEventListener('keydown', e => { if (e.key === 'Enter' && results.length && !$('found').hidden) pick(results[0]); });
 $('clear').onclick = () => { $('q').value = ''; look(); closeCard(); if (map) map.pin(null); $('q').focus(); };
-$('fetch').onclick = async () => { $('fetch').hidden = true; await ATLAS.plans.refresh(); load(); };
+let broken = false; $('fetch').onclick = async () => { $('fetch').hidden = true; if (broken && navigator.onLine) { await ATLAS.plans.again(['index.json', 'map.json']).catch(() => {}); broken = false; } await ATLAS.plans.refresh(); load(); };
+/* The tablet's own Back button closes what is on top first, the way every other app does, and only then leaves Recon. */
+const tops = () => [['viewer', closeDoc], ['adder', () => adding(false)], ['ruler', off2], ['toolbox', () => { $('toolbox').hidden = true; }], ['layerbox', () => { $('layerbox').hidden = true; }], ['found', () => { $('found').hidden = true; $('q').blur(); }], ['card', () => { closeCard(); if (map) map.draw(); }]].filter(([id]) => !$(id).hidden);
+let steps = 0; const watch = new MutationObserver(() => { while (steps < tops().length) { history.pushState({ recon: ++steps }, ''); } });
+for (const id of ['viewer', 'adder', 'ruler', 'toolbox', 'layerbox', 'found', 'card']) watch.observe($(id), { attributes: true, attributeFilter: ['hidden'] });
+addEventListener('popstate', () => { steps = Math.max(0, steps - 1); const t = tops()[0]; if (t) t[1](); else history.back(); });
 ATLAS.status().then(s => { tablet = s.tablet || ''; });
-layers(); ATLAS.start(() => { load().catch(err => { $('empty').hidden = false; $('stage').hidden = true; $('why').textContent = 'Recon could not be opened on this tablet. Tap Try now on Wi-Fi.'; $('fetch').hidden = false; console.error(err); }); });
+layers(); ATLAS.start(() => { load().catch(err => { broken = true; book = map = null; $('ask').hidden = $('viewer').hidden = true; $('empty').hidden = false; $('stage').hidden = true; $('why').textContent = 'Recon could not be opened on this tablet. Tap Try now on Wi-Fi.'; $('fetch').hidden = false; console.error(err); }); });
