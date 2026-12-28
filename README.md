@@ -20,6 +20,7 @@ App: https://atlas46.ahco1.com  Install page: https://atlas46.ahco1.com/install
 | `tools/names.mjs` | Puts public business names on the addresses they match. Called by `preplans.py`. |
 | `tools/preplans.py` | Builds that data into a folder for the company Drive. Never commit its input or output. |
 | `tests/plans.py` | Proves Recon with a made-up town (`tests/faketown.py`), with everything switched off. Must also pass. |
+| `tests/notes_stress.py` | Field Notes stress test: leaves mid-save, kills the app, fills the tablet, taps at random. Nothing may be lost. Must also pass (also with `ENGINE=webkit`). |
 | `receiver/` | The Google Apps Script that files uploads into the company Drive. Pasted into script.google.com, not published by GitHub. |
 | `tools/build.mjs` | Run after any change. Lists and fingerprints each file the tablet stores. |
 | `tools/icons.py` | Redraws the icons. |
