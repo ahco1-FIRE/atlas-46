@@ -20,7 +20,8 @@ async function db(store, mode, work) {
   return new Promise((ok, no) => { t.oncomplete = () => ok(q && q.result); t.onerror = t.onabort = () => no(t.error || new Error('Storage failed')); });
 }
 const FIELDS = ['address', 'cad', 'number', 'by', 'writer', 'poc', 'pocphone'];
-const hasAny = r => !!(r.items.length || r.number || r.cad || r.address || r.poc || r.pocphone || (r.types || []).length || (r.crew || []).length || Object.keys(r.answers || {}).length);
+/* Notes started from a Recon address and left untouched count as empty, so a stray tap never sends anything. */
+const hasAny = r => !!(r.items.length || r.number || r.cad || r.address && r.address !== r.recon || r.by || r.writer || r.poc || r.pocphone || (r.types || []).length || (r.crew || []).length || Object.keys(r.answers || {}).length);
 const keep = r => db('reports', 'readwrite', s => s.put(r));
 
 const called = r => r.number ? r.number : r.cad ? 'CAD ' + r.cad : r.address || '(no number yet)';
@@ -404,10 +405,14 @@ async function enter() {
   if (report) ATLAS.profile().then(me => { $('from').textContent = `This report will be signed: ${me.name || 'Tablet not linked yet'}, ID ${me.id}`; }).catch(() => {});
   showStep(); await state(); scrollTo(0, 0);
 }
-$('new').onclick = async () => {
-  const r = { id: crypto.randomUUID(), address: '', cad: '', number: '', by: '', writer: '', poc: '', pocphone: '', started: Date.now(), changed: Date.now(), dirty: false, next: { photo: 1, note: 1, place: 1 }, items: [] };
-  await keep(r); location.hash = r.id;
-};
+const blank = () => ({ id: crypto.randomUUID(), address: '', cad: '', number: '', by: '', writer: '', poc: '', pocphone: '', started: Date.now(), changed: Date.now(), dirty: false, next: { photo: 1, note: 1, place: 1 }, items: [] });
+$('new').onclick = async () => { const r = blank(); await keep(r); location.hash = r.id; };
+/* Started from an address in Recon. If this tablet already has notes for that address from today, those open instead of a second set. */
+async function fromRecon() {
+  const want = new URLSearchParams(location.hash.slice(1)).get('address'); if (!want) return; const address = want.trim().slice(0, 200), same = t => t.trim().toLowerCase() === address.toLowerCase();
+  const old = (await db('reports', 'readonly', s => s.getAll())).filter(q => same(q.address || '') && Date.now() - q.started < 12 * 36e5).sort((a, b) => b.started - a.started)[0], r = old || { ...blank(), address, recon: address };
+  if (!old) await keep(r); history.replaceState(null, '', '#' + r.id);
+}
 /* The RMS writes a call as 26-00105. Officers type 105, 26 105 or 26-105. All of them become the RMS form, using the year the call was started, so one call is never filed two ways. Anything else is left exactly as typed. */
 const callNo = (t, started) => { const yy = String(new Date(started).getFullYear()).slice(2), m = /^(\d\d)[\s\/.-]+(\d{1,5})$/.exec(t.trim()) || /^()(\d{1,4})$/.exec(t.trim()) || new RegExp(`^(${yy})(\\d{5})$`).exec(t.trim()); return m && +m[2] ? `${m[1] || yy}-${m[2].padStart(5, '0')}` : t.trim(); };
 async function fixNumber() { const r = report; if (!r || !r.number) return; const n = callNo(r.number, r.started); if (n === r.number) return; $('number').value = n; await change(q => { q.number = n; }); await state(); }
@@ -849,12 +854,12 @@ const callKind = r => { const t = (r.types || []).map(p => p.join(' ')).join(' '
 const showPlan = () => { $('preplan').hidden = $('address').value.trim().length < 4; };
 $('address').addEventListener('input', showPlan);
 for (const h of [...document.querySelectorAll('.home'), $('preplan')]) h.onclick = async e => {
-  const to = h.id === 'preplan' ? 'plans.html#' + new URLSearchParams({ q: $('address').value.split(',')[0].trim(), call: report ? callKind(report) : 'all', back: location.hash }) : './';
+  const to = h.id === 'preplan' ? 'plans.html#' + new URLSearchParams({ q: $('address').value.trim(), call: report ? callKind(report) : 'all', back: location.hash }) : './';
   e.preventDefault(); if (going) return; going = true; const slow = setTimeout(() => { h.lastChild.textContent = 'Saving'; }, 300);
   try {
     await saveOpenNote(); await saveAnswers(); await savePhotoText(); stopSearches(); clearTimeout(timer);
     await Promise.all([...adding.values()]);
-    if (report && !hasAny(report) && !report.sent) await db('reports', 'readwrite', s => s.delete(report.id));
+    if (report && h.id !== 'preplan' && !hasAny(report) && !report.sent) await db('reports', 'readwrite', s => s.delete(report.id));
     await Promise.race([finishAll(), new Promise(ok => setTimeout(ok, 15000))]);
   } catch { /* what was saved stays saved, and the home screen finishes the rest */ }
   clearTimeout(slow); location.href = to;
@@ -862,5 +867,5 @@ for (const h of [...document.querySelectorAll('.home'), $('preplan')]) h.onclick
 addEventListener('pageshow', () => { going = false; for (const h of document.querySelectorAll('.home')) h.lastChild.textContent = 'Home'; $('preplan').textContent = 'What do we know about this address?'; });
 addEventListener('hashchange', route);
 document.addEventListener('visibilitychange', async () => { if (document.hidden) { clearTimeout(typing); if (report && !$('noteform').hidden) await writeNote(false); await savePhotoText(); await saveAnswers(); finishAll(); } });
-catchUp().catch(() => {}).then(route).then(tidy).then(state);
+catchUp().catch(() => {}).then(fromRecon).catch(err => { console.error(err); }).then(route).then(tidy).then(state);
 ATLAS.start(() => { state().catch(() => {}); });

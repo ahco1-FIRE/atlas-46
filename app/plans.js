@@ -42,7 +42,7 @@ async function load() {
   await sky().catch(() => {});
   document.fonts.ready.then(() => map.draw());
   /* Field Notes can hand over the address and the type of call. */
-  const want = new URLSearchParams(location.hash.slice(1)); if (CALLS[want.get('call')]) call = want.get('call'); if (want.has('back')) { $('backnotes').href = 'reports.html' + (/^#[\w=&-]*$/.test(want.get('back')) ? want.get('back') : ''); $('backnotes').hidden = false; } if (want.get('box')) { const z = book.D.zones.find(q => q.n === want.get('box')); if (z) pick({ zone: z }); } else if (want.get('q')) { $('q').value = want.get('q'); look(); if (results.length && results[0].place >= 0 && results[0].rank < 100) pick(results[0]); } self.planMap = map; self.planBook = book;
+  const want = new URLSearchParams(location.hash.slice(1)); if (CALLS[want.get('call')]) call = want.get('call'); if (want.has('back')) { $('backnotes').href = 'reports.html' + (/^#[\w=&-]*$/.test(want.get('back')) ? want.get('back') : ''); $('backnotes').hidden = false; } if (want.get('box')) { const z = book.D.zones.find(q => q.n === want.get('box')); if (z) pick({ zone: z }); } else if (want.get('q')) { $('q').value = want.get('q'); look(); if (results.length && results[0].place >= 0 && results[0].rank < 100) first(); } self.planMap = map; self.planBook = book;
 }
 /* Aerial photos. The button is only there when the photos are on this tablet. A file holds many squares, so the last few files stay open. */
 const packs = new Map(); let ready = new Set();
@@ -72,6 +72,11 @@ function look() {
     b.append(el('small', '', small)); if (r.place >= 0 && book.known(r.place)) b.append(el('small', 'hot', 'Company information on file'));
     b.onclick = () => pick(r); li.append(b); return li;
   }), ...(results.length ? [] : [el('p', '', 'Nothing found. Check the spelling, or leave off Road or Street. You can also find it on the map.')]));
+}
+/* The same number and street can be in more than one town. Then nothing opens by itself, because it could be the wrong building. */
+function first() {
+  const r = results[0], twin = r.place >= 0 && !r.title && results.some(q => q.place >= 0 && !q.title && q.rank < r.rank + 15 && book.townOf(q.place) !== book.townOf(r.place) && book.address(q.place).toUpperCase() === book.address(r.place).toUpperCase());
+  if (!twin) return pick(r); $('q').blur(); const p = el('p', 'warn', 'More than one town has this address. Tap the right one.'); p.id = 'twins'; $('twins')?.remove(); $('found').prepend(p);
 }
 function pick(r) {
   busy++; $('q').blur(); if (r.spot && !r.spot.on) return say(`That location is off this map. It is ${from46(r.spot.x, r.spot.y)}.`); $('found').hidden = true; const D = book.D;
@@ -198,7 +203,9 @@ function layers() {
 }
 /* ---- tools: measure, and the danger zone ---- */
 const feetOf = (x1, y1, x2, y2) => book.meters(x1, y1, x2, y2) * PLANS.FEET, big = f => f < 2640 ? `${Math.round(f).toLocaleString()} ft` : `${(f / 5280).toFixed(f < 10560 ? 2 : 1)} miles`;
-function helpers(x, y, name, a1) { const g = el('div', 'docs tools2'), a = el('button', '', 'Measure From Here'), b = el('button', '', 'Danger Zone Here'); a.id = 'measurehere'; b.id = 'dangerhere'; a.onclick = () => { closeCard(); measure([{ x, y }]); map.go(x, y, Math.max(.9, map.state().m)); }; b.onclick = () => danger(x, y, name); g.append(a, b, ...near.buttons()); if (a1 && a1.j >= 0) g.append(walkButton(a1)); return g; }
+function helpers(x, y, name, a1) { const g = el('div', 'docs tools2'), a = el('button', '', 'Measure From Here'), b = el('button', '', 'Danger Zone Here'); a.id = 'measurehere'; b.id = 'dangerhere'; a.onclick = () => { closeCard(); measure([{ x, y }]); map.go(x, y, Math.max(.9, map.state().m)); }; b.onclick = () => danger(x, y, name); g.append(a, b, ...near.buttons()); if (a1 && a1.j >= 0) g.append(walkButton(a1), ...($('backnotes').hidden ? [notesButton(a1)] : [])); return g; }
+/* Field Notes, with the address already filled in. */
+function notesButton(a) { const b = el('button', '', 'Start Field Notes'); b.id = 'noteshere'; b.onclick = () => { location.href = 'reports.html#' + new URLSearchParams({ address: `${book.address(a.j)}, ${book.townOf(a.j)}` }); }; return b; }
 let line = [];
 function measure(first) { off2(); line = first || []; map.pin(null); $('ruler').hidden = false; document.body.classList.add('adding'); rule(); }
 function mark(x, y) { line.push({ x, y }); rule(); }
@@ -291,7 +298,7 @@ function openPoint(x, y, more) {
 /* A position can take half a minute. If the officer has opened something else by then, only the blue dot moves. */
 document.addEventListener('click', e => { if (e.target.id !== 'map') busy++; }, true);
 $('where').onclick = () => { const mine = busy; if (!navigator.geolocation) return say('This tablet cannot find its position.'); say('Finding this tablet. It works best outdoors.'); navigator.geolocation.getCurrentPosition(p => here(p, mine !== busy), () => say('No position. Check that Location is on, go outside, or tap the map where you are.'), { enableHighAccuracy: true, timeout: 30000, maximumAge: 0 }); };
-$('q').addEventListener('input', look); $('q').addEventListener('focus', () => { if (book && $('q').value.trim().length > 1) look(); }); $('q').addEventListener('keydown', e => { if (e.key === 'Enter' && results.length && !$('found').hidden) pick(results[0]); });
+$('q').addEventListener('input', look); $('q').addEventListener('focus', () => { if (book && $('q').value.trim().length > 1) look(); }); $('q').addEventListener('keydown', e => { if (e.key === 'Enter' && results.length && !$('found').hidden) first(); });
 $('clear').onclick = () => { $('q').value = ''; look(); closeCard(); if (map) { map.pin(null); noWay(); } near.from = null; $('q').focus(); };
 let broken = false; $('fetch').onclick = async () => { $('fetch').hidden = true; if (broken && navigator.onLine) { await ATLAS.plans.again(['index.json', 'map.json']).catch(() => {}); broken = false; } await ATLAS.plans.refresh(); load(); };
 /* The tablet's own Back button closes what is on top first, the way every other app does, and only then leaves Recon. */

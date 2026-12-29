@@ -1,6 +1,6 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.20.3';
+const VERSION = '1.20.4';
 const FILES = [
  [
   "app.css",
@@ -100,7 +100,7 @@ const FILES = [
  ],
  [
   "plans-core.js",
-  "sha256-K/L2qIkyRtxbtehgZDlR5M6tLpCUgTDaITZkQuyQBgQ="
+  "sha256-veX4sUPczcyHkmxEAXOVLZtuH+arEXUocfJDm1HgwF4="
  ],
  [
   "plans-hazmat.js",
@@ -112,7 +112,7 @@ const FILES = [
  ],
  [
   "plans-map.js",
-  "sha256-nSiUg3WOcbF4x+osmFcoJI8C9fyBvLdACtYheWbhnRU="
+  "sha256-Vx5MDRUme0ppKVKquBYpoTV6a4UnoL+h7hs+Nf6MgjM="
  ],
  [
   "plans-near.js",
@@ -124,7 +124,7 @@ const FILES = [
  ],
  [
   "plans.css",
-  "sha256-hQiIptYmUaR1skkJfPp1wN4htOhzCMAUt5jM37I5yTc="
+  "sha256-dNBTDbwq5de/oWsUBDVUwfzPFTrSWqOeB4gsd1+7JSI="
  ],
  [
   "plans.html",
@@ -132,7 +132,7 @@ const FILES = [
  ],
  [
   "plans.js",
-  "sha256-woV0mqh145HPv6GQ0kkHRcqgs9bkwSASV8Rl7pYzd0s="
+  "sha256-J99erQ7OOFAZPqQstIdH+cfITQbcr5CD6BtnYF9p6uw="
  ],
  [
   "questions.js",
@@ -144,7 +144,7 @@ const FILES = [
  ],
  [
   "reports.js",
-  "sha256-UeSNcK5k2pYfzpsx7b5qOBM5/A2bAyVO8oYxEwsTtCc="
+  "sha256-rjTUvA4PcH5Fk6V2/QD8E+dfYQeAKo2IPPhJes9ph98="
  ],
  [
   "route.js",
@@ -172,7 +172,7 @@ const FILES = [
  ],
  [
   "walk.js",
-  "sha256-onu2T1Zn3AKcg4IP+F/cT/dP0ZYh//90HySu1AtTo+o="
+  "sha256-TDRLd56TZe9kDeiq1TFBUhKKFxJoNYoXSNE4eeCmi1I="
  ],
  [
   "walkdb.js",
@@ -180,7 +180,7 @@ const FILES = [
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.20.3-5956b0b2';
+const CACHE = PREFIX + '1.20.4-1425961c';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away

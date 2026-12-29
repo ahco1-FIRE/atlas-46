@@ -76,7 +76,7 @@ self.PLANS = (() => {
     D.hydrants.forEach(h => { if (h.t) named.push({ w: norm(h.t), t: h.t, hydrant: h }); });
     D.zones.forEach(z => named.push({ w: norm(z.n), t: z.n, zone: z }));
     const fits = (words, name) => { const w = name.split(' '); let from = 0; return words.every(q => { for (let k = from; k < w.length; k++) if (w[k].startsWith(q)) { from = k + 1; return true; } return false; }); };
-    const home = t => /^Clinton Township$/.test(t) ? 0 : 1, ours = t => /^(Clinton Township|Clinton Town|Lebanon)$/.test(t) ? 0 : .6;
+    const home = t => /^Clinton Township$/.test(t) ? 0 : /^(Clinton Town|Lebanon)$/.test(t) ? .4 : 1, ours = t => /^(Clinton Township|Clinton Town|Lebanon)$/.test(t) ? 0 : .6;
     const spoken = t => ({ 'Clinton Town': 'Town of Clinton', Lebanon: 'Lebanon Borough' })[t] || t; /* the way people say it */
     /* A town typed at the end, the way people really type it: "96 main st lebanon", "96 main st, lebanon boro", "9 robert dr clinton twp nj 08801", or a mailing name like Annandale that is not a town at all. */
     const short = [...new Set(D.towns.map(t => norm(t.replace(/ (Township|Borough|Town)$/, ''))))].sort((a, b) => b.length - a.length), KINDS = { TWP: 'Township', TWSP: 'Township', TOWNSHIP: 'Township', BORO: 'Borough', BOROUGH: 'Borough', TOWN: 'Town' };
@@ -105,7 +105,7 @@ self.PLANS = (() => {
         names.forEach((s, k) => { if (rows[k].length && fits(words, s)) { const towns = [...new Set(rows[k].map(j => spoken(townOf(j))))]; out.push({ street: k, title: D.streets[k], towns, count: rows[k].length, rank: (words.length > 1 && s === q.s ? 1 : words.length > 1 && s.endsWith(' ' + q.s) ? 2 : words.length === 1 && s.startsWith(q.s + ' ') && s.split(' ').length === 2 ? 4 : s.startsWith(q.s) ? 10 : 14) + Math.min(...towns.map(home), 1) }); } });
       }
       const nameWords = norm(text).split(' ').filter(Boolean);
-      if (nameWords.join('').length > 1) for (const n of named) if (fits(nameWords, n.w)) out.push({ ...n, title: n.t, rank: (n.w.startsWith(nameWords[0]) ? 6 : 16) + (n.plan ? -3 : 0) + (n.minor || 0) + (n.place >= 0 ? ours(townOf(n.place)) : 0) });
+      if (nameWords.join('').length > 1) for (const n of named) if (fits(nameWords, n.w)) out.push({ ...n, title: n.t, rank: (n.w.startsWith(nameWords[0]) ? 6 : 16) + (n.plan ? -3 : 0) + (n.minor || 0) + (n.place >= 0 ? ours(townOf(n.place)) - 2 : 0) }); /* a building comes before a pin or a landing zone of the same name */
       out.sort((a, b) => a.rank - b.rank);
       const seen = new Set(); return out.filter(r => { const k = [r.place, r.street, r.hydrant && (r.hydrant.i || r.hydrant.x), r.sign && r.sign.t + r.sign.x, r.trail && r.trail.t + r.trail.park, r.zone && r.zone.n, r.item && r.title, r.plan && r.plan.name].join('|'); return !seen.has(k) && seen.add(k); }).slice(0, most);
     }

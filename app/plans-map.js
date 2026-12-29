@@ -61,13 +61,14 @@ self.PlanMap = (canvas, book, M, hooks) => {
     if (show.has('trails')) { trace(around('trails')); g.strokeStyle = look.halo; g.lineWidth = 5; g.stroke(); g.strokeStyle = look.trail; g.lineWidth = 2.6; g.setLineDash([7, 5]); g.stroke(); g.setLineDash([]); }
     /* street names, one for each street in each part of the screen */
     const said = [], clear = (x, y, d) => !said.some(q => Math.hypot(q[0] - x, q[1] - y) < d), used = new Map();
-    if (m > .12) for (const r of roads.filter(r => r.n && r.n !== 'Unnamed Segment' && (r.c < 3 || m > .28)).sort((a, b) => a.c - b.c)) {
+    if (m > .12) for (const r of roads.filter(r => r.n && r.n !== 'Unnamed Segment' && !/^FR | TO .*(\b[NSEW]B\b|I-|US |RT )|\bRAMP\b/i.test(r.n) && (r.c < 3 || m > .28)).sort((a, b) => a.c - b.c)) {
       const p = r.p; let best = 0, at = 0; for (let i = 2; i < p.length; i += 2) { const mx = sx((p[i] + p[i - 2]) / 2), my = sy((p[i + 1] + p[i - 1]) / 2), d = Math.hypot(sx(p[i]) - sx(p[i - 2]), sy(p[i + 1]) - sy(p[i - 1])); if (d > best && mx > 20 && mx < w - 20 && my > 20 && my < h - 20) { best = d; at = i; } }
       if (!at) continue; const long = Math.hypot((r.x1 - r.x0) * squeeze, r.y1 - r.y0) * z, x = sx((p[at] + p[at - 2]) / 2), y = sy((p[at + 1] + p[at - 1]) / 2); if (long < r.n.length * 5.5 || !clear(x, y, 62)) continue;
       const before = used.get(r.n); if (before && before.some(q => Math.hypot(q[0] - x, q[1] - y) < 380)) continue; before ? before.push([x, y]) : used.set(r.n, [[x, y]]); said.push([x, y]);
       let a = Math.atan2(sy(p[at + 1]) - sy(p[at - 1]), sx(p[at]) - sx(p[at - 2])); if (a > Math.PI / 2) a -= Math.PI; if (a < -Math.PI / 2) a += Math.PI; text(r.n, x, y, 15, look.name, a);
     }
-    if (m > 1.1) for (const j of around('doors')) { const x = sx(P.x[j]), y = sy(P.y[j]); text(P.n[j], x, y, m > 2 ? 15 : 12.5, look.door); }
+    /* House numbers never pile up: where several share a spot, like apartments, the lowest shows with a plus. */
+    if (m > 1.1) { const px = m > 2 ? 15 : 12.5, kept = []; for (const j of around('doors').sort((a, b) => parseInt(P.n[a]) - parseInt(P.n[b]) || a - b)) { const x = sx(P.x[j]), y = sy(P.y[j]), wide = P.n[j].length * px * .36, hit = kept.find(q => Math.abs(q[0] - x) < q[2] + wide && Math.abs(q[1] - y) < px * 1.15); if (hit) hit[4] ||= P.n[hit[3]] !== P.n[j]; else kept.push([x, y, wide, j, false]); } for (const q of kept) text(P.n[q[3]] + (q[4] ? '+' : ''), q[0], q[1], px, look.door); }
     if (m < .2) for (const [n, x, y] of M.towns) { const a = sx(x), b = sy(y); if (a > 0 && a < w && b > 0 && b < h && clear(a, b, m < .045 ? 70 : 40)) { said.push([a, b]); text(n, a, b, m < .045 ? 14 : 17, look.name, 0, 700); } }
     if (show.has('boxes')) for (const q of D.zones) { let x = 0, y = 0; const n = q.p.length / 2; for (let i = 0; i < q.p.length; i += 2) { x += q.p[i] / n; y += q.p[i + 1] / n; } text(q.n, sx(x), sy(y), 18, look.zone, 0, 700); }
     drawn = []; const rest = [], put1 = q => { const x = sx(q.x), y = sy(q.y); if (x < -20 || x > w + 20 || y < -20 || y > h + 20) return; (always.has(q) ? drawn : rest).push([x, y, q]); };

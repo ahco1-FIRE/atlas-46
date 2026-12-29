@@ -2,7 +2,9 @@
 'use strict';
 const $ = id => document.getElementById(id), el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 let walk = null, step = 'building', saving = Promise.resolve(), urls = [];
-const stateLine = () => { $('state').textContent = !walk.sent ? 'Saved on this tablet. Not sent yet.' : walk.changed > walk.sent ? 'Changed since it was sent. Send it again when you are done.' : `Sent ${new Date(walk.sent).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. Uploads by itself on Wi-Fi.`; };
+const stateLine = () => { $('state').textContent = !walk.sent ? 'Saved on this tablet. Not sent yet.' : walk.changed > walk.sent ? 'Changed since it was sent. Send it again when you are done.' : waiting.has(walk.id) ? 'Saved on this tablet. Uploads by itself on Wi-Fi.' : `In the company Drive. Sent ${new Date(walk.sent).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}.`; };
+/* What is still on the way. "In the company Drive" is only said once everything has left the upload line. */
+let waiting = new Set(); const lineUp = async () => { const s = await ATLAS.status(); waiting = new Set(s.list.map(e => e.folder && e.folder.id)); };
 let queued = false; /* quick typing is written once, with the newest answers */
 function save() { walk.changed = Date.now(); if (queued) return saving; queued = true; const mine = walk; saving = saving.catch(() => {}).then(() => { queued = false; return WALKS.put(structuredClone(mine)); }); saving.then(stateLine, () => { $('state').textContent = 'NOT saved. This tablet may be out of space.'; }); return saving; }
 function answer(k, t) { t = t.trim(); if (t) walk.v[k] = t; else delete walk.v[k]; delete walk.from[k]; save(); }
@@ -43,14 +45,15 @@ $('send').onclick = async () => {
     await saving; const w = structuredClone(walk), bytes = await form23(w), folder = { id: w.id, name: `Walkthrough ${w.address}`.slice(0, 120) };
     await ATLAS.queue({ id: w.id, app: 'Walkthrough', by: w.v['Prepared By'] || '', title: `Form 23, ${w.address}`, folder, replace: true, files: [{ name: 'Form 23 Pre-Fire Plan.pdf', mime: 'application/pdf', bytes: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) }] });
     const done = new Set(w.photosSent || []); let n = 0; for (const p of w.photos) { n++; const key = p.id + p.label; if (done.has(key)) continue; await ATLAS.queue({ id: p.id, app: 'Walkthrough', by: w.v['Prepared By'] || '', title: `Photo ${n}, ${w.address}`, folder, replace: true, files: [{ name: `Photo ${n}.jpg`, mime: p.mime, bytes: await WALKS.photo(p.id) }] }); done.add(key); walk.photosSent = [...done]; }
-    walk.sent = Math.max(Date.now(), w.changed); await WALKS.put(structuredClone(walk)); $('sent').textContent = navigator.onLine ? 'Sent.' : 'Saved. It goes to the company Drive by itself on Wi-Fi.'; stateLine();
+    walk.sent = Math.max(Date.now(), w.changed); await WALKS.put(structuredClone(walk)); await lineUp(); $('sent').textContent = 'Saved. It goes to the company Drive by itself on Wi-Fi.'; stateLine();
   } catch (err) { console.error(err); $('sent').textContent = err.message === 'blank' ? 'The blank Form 23 is not on this tablet yet. It loads by itself on Wi-Fi. Your answers are saved.' : 'It could not be sent. Your answers are saved. Try again.'; } $('send').disabled = false;
 };
 $('erase').onclick = async () => { const b = $('erase'); if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Tap again to delete it from this tablet'; return; } await saving.catch(() => {}); await WALKS.drop(walk); location.replace('plans.html'); };
 $('next').onclick = () => { step = STEPS[STEPS.findIndex(q => q[0] === step) + 1][0]; draw(); scrollTo(0, 0); };
 async function open() {
+  await lineUp().catch(() => {});
   const id = location.hash.slice(1), w = id && await WALKS.get(id); $('one').hidden = !w; $('all').hidden = !!w;
   if (w) { walk = w; walk.v.Date ||= new Date().toLocaleDateString('en-US'); $('title').textContent = w.address.split(',')[0]; $('toRecon').href = 'plans.html#q=' + encodeURIComponent(w.address); delete $('erase').dataset.sure; draw(); return; }
-  const l = (await WALKS.all()).sort((a, b) => b.changed - a.changed); $('list').replaceChildren(...l.map(q => { const li = el('li'), a = el('a'); a.href = '#' + q.id; a.append(el('b', '', q.address), el('span', '', q.sent ? q.changed > q.sent ? 'Changed since it was sent' : 'Sent' : 'Not sent yet')); li.append(a); return li; }));
+  const l = (await WALKS.all()).sort((a, b) => b.changed - a.changed); $('list').replaceChildren(...l.map(q => { const li = el('li'), a = el('a'); a.href = '#' + q.id; a.append(el('b', '', q.address), el('span', '', q.sent ? q.changed > q.sent ? 'Changed since it was sent' : waiting.has(q.id) ? 'Waiting for Wi-Fi' : 'In the company Drive' : 'Not sent yet')); li.append(a); return li; }));
 }
-addEventListener('hashchange', open); open(); ATLAS.start(() => {});
+addEventListener('hashchange', open); open(); ATLAS.start(() => { lineUp().then(() => { if (!walk || $('one').hidden) return open(); stateLine(); if (walk.sent >= walk.changed && !waiting.has(walk.id) && $('sent').textContent.startsWith('Saved.')) $('sent').textContent = 'It is in the company Drive.'; }).catch(() => {}); });
