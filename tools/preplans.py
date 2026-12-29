@@ -1,6 +1,7 @@
 """Builds the preplan directory that tablets keep for use with no internet. The result goes to the locked company Drive, NEVER into this public code.
 Run: python3 tools/preplans.py --iar map.json --docs folder --archive archive.json --open folder --out folder
   --iar      copy of the IamResponding map (hydrants, markers, zones, documents)
+  --near     the same map's pins, box lines and files from neighboring companies (each entry carries its station number as co). --neardocs is the folder with those files
   --docs     the files attached to it            --archive  the company's own older preplans, typed up as facts
   --county   county-wide roads.json, towns.json and stations.json (checked fire house list), so the map reaches every station
   --photos   folder made by tools/photos.py: photos.json and photo-*.bin, passed along as they are
@@ -10,7 +11,7 @@ Out: index.json (what is where), map.json (the map drawing), docs-0 to docs-f (t
 import argparse,collections,datetime,glob,hashlib,html,html.parser,json,math,os,re,struct,subprocess,sys,tempfile,time,zoneinfo
 import shapefile
 from shapely.geometry import shape,box,LineString,Polygon
-A=argparse.ArgumentParser();A.add_argument('--around',default='');A.add_argument('--miles',type=float,default=5);[A.add_argument('--'+k) for k in ['iar','docs','archive','open','out','county','photos','ground','erg','form23','streets','oneway','sites','boxes','packed']];A=A.parse_args()
+A=argparse.ArgumentParser();A.add_argument('--around',default='');A.add_argument('--miles',type=float,default=5);[A.add_argument('--'+k) for k in ['iar','docs','archive','open','out','county','photos','ground','erg','form23','streets','oneway','sites','boxes','packed','near','neardocs']];A=A.parse_args()
 os.makedirs(A.out,exist_ok=True);read=lambda p:json.load(open(p)) if p and os.path.exists(p) else None
 said=[];say=lambda *a:(said.append(' '.join(map(str,a))),print(*a))
 
@@ -36,6 +37,7 @@ def parse(h):
 # Health details about a person at home never go on a tablet (the company is asked first). This is a second net behind the two already held back.
 MEDICAL=re.compile(r'bed ?ridden|oxygen|wheel ?chair|handicap|disabled|dialysis|patient|autis|\bdeaf\b|\bblind\b|special needs|invalid|hospice|dementia|alzheimer',re.I)
 iar=read(A.iar) or {'hydrants':[],'markers':[],'zones':[],'documents':[]}
+near=read(A.near) or {'hydrants':[],'markers':[],'zones':[],'documents':[]}
 docfile={};docs=[];lost=collections.defaultdict(list);bodies={};docof=collections.defaultdict(list)
 made={q['h']:q for q in ((read(A.packed+'/index.json') if A.packed else None) or {}).get('docs',[])}
 def pack(path,name,date=''):
@@ -58,6 +60,9 @@ for d in iar['documents']:
     if d.get('missing'): say('MISSING at the source:',d['owner'],d['label']);lost[d['owner']].append(d['label']);continue
     n=pack(os.path.join(A.docs,d['file']),d['label'])
     if n is not None: docof[d['owner']].append([d['label'] or 'Document',n])
+for d in near['documents']:
+    n=pack(os.path.join(A.neardocs,d['file']),d['label'])
+    if n is not None: docof[d['owner']].append([d['label'] or 'Document',n])
 pts=[(h['lng'],h['lat']) for h in iar['hydrants']+iar['markers']] or [(-74.98,40.56),(-74.78,40.70)]
 W,E=min(p[0] for p in pts)-.02,max(p[0] for p in pts)+.02;S,N=min(p[1] for p in pts)-.02,max(p[1] for p in pts)+.02
 # With --around "Clinton Township" the map reaches that many miles past the town line on every side.
@@ -67,7 +72,7 @@ if A.around:
     W,E,S,N=min(W,min(p[0] for p in c)-dx),max(E,max(p[0] for p in c)+dx),min(S,min(p[1] for p in c)-dy),max(N,max(p[1] for p in c)+dy)
 X=lambda v:round((v-W)*1e5);Y=lambda v:round((v-S)*1e5);inside=lambda x,y:W<=x<=E and S<=y<=N
 kinds=[];items=[];hyd=[];held=0
-for m in iar['markers']:
+for m in iar['markers']+[m for m in near['markers'] if inside(m['lng'],m['lat'])]:
     p=parse(m['html']);k=p['head'][0] if p['head'] else '';text=' '.join(sum((v for q,v in p.items() if q!='by'),[]))
     if MEDICAL.search(text): held+=1;continue
     if k not in kinds: kinds.append(k)
@@ -80,16 +85,18 @@ for m in iar['markers']:
     note=[x for x in note if x not in lost['marker '+str(m['id'])]]
     if p['air']: note.append('Aviation: '+p['air'][0])
     if p['gps']: note.append('GPS: '+p['gps'][0])
-    items.append({'i':str(m['id']),'k':kinds.index(k),'t':t,'n':' / '.join(note),'a':re.sub(r'\s*,(\s*,)*\s*',', ',' '.join(p['addr'])).strip(', '),'x':X(m['lng']),'y':Y(m['lat']),'d':mine})
-for m in iar['hydrants']:
+    items.append({'i':str(m['id']),'k':kinds.index(k),'t':t,'n':' / '.join(note),'a':re.sub(r'\s*,(\s*,)*\s*',', ',' '.join(p['addr'])).strip(', '),'x':X(m['lng']),'y':Y(m['lat']),'d':mine,**({'co':m['co']} if m.get('co') else {})})
+for m in iar['hydrants']+[m for m in near['hydrants'] if inside(m['lng'],m['lat'])]:
     p=parse(m['html']);g=lambda k:' '.join(s for s in p[k] if s!='Hydrant' or k=='source')
-    st=[s for s in p['head'][1:] if 'service' in s.lower()];hyd.append({'i':str(m['id']),'t':(p['head'] or [''])[0],'ok':0 if st and 'out' in st[0].lower() else 1,'s':st[0] if st else 'Not known','x':X(m['lng']),'y':Y(m['lat']),**{k:g(k) for k in ['flow','source','outlets','size','turn','thread','addr','notes','cross','main'] if g(k)}})
+    st=[s for s in p['head'] if re.fullmatch(r'(in|out of) service',s.strip(),re.I)] or [s for s in p['head'][1:] if 'service' in s.lower()];name=next((s for s in p['head'][:1] if s not in st),'')
+    if m.get('co') and name.strip().lower() in('','hydrant'): name=re.sub(r'\s*,.*','',' '.join(p['addr'])).strip() or 'Hydrant' # pins with no name of their own go by their address
+    hyd.append({'i':str(m['id']),'t':name,'ok':0 if st and 'out' in st[0].lower() else 1,'s':st[0] if st else 'Not known','x':X(m['lng']),'y':Y(m['lat']),**{k:g(k) for k in ['flow','source','outlets','size','turn','thread','addr','notes','cross','main'] if g(k)},**({'co':m['co']} if m.get('co') else {})})
 def ring(path):
     """Zone corners arrive as text or as a list. Latitude is the one near 40."""
     n=[float(v) for v in re.findall(r'-?\d+\.\d+',path if isinstance(path,str) else json.dumps(path))];out=[]
     for a,b in zip(n[::2],n[1::2]): la,ln=(a,b) if a>0 else (b,a);out+= [X(ln),Y(la)]
     return out
-zones=[{'n':z['name'],'p':ring(z['path']),'d':docof['zone '+str(z['id'])]} for z in iar['zones']]
+zones=[{'n':z['name'],'p':ring(z['path']),'d':docof['zone '+str(z['id'])],**({'co':z['co']} if z.get('co') else {})} for z in iar['zones']+near['zones']]
 say('IamResponding:',len(hyd),'hydrants,',len(items),'markers,',len(zones),'zones,',len(docs),'documents. Held back for health details:',held+iar.get('heldBack',0))
 
 # ---- the company's older preplans ----
@@ -326,7 +333,7 @@ for d in sorted(docs,key=lambda d:d['h']):
 today=datetime.date.today().isoformat();put=lambda n,o:open(f'{A.out}/{n}','w').write(json.dumps(o,separators=(',',':')))
 # --boxes: what each fire box covers, who goes first, and how much of it has hydrants. From the company's own lists.
 # --sites: landing zones and fill sites, one entry each, checked by hand against coordinates and aerial photos.
-put('index.json',{'v':1,'made':today,**({'sites':read(A.sites)} if A.sites else {}),**({'boxes':read(A.boxes)} if A.boxes else {}),'from':[W,S],'size':[X(E),Y(N)],**({'far':edge_,'stations':stations} if stations else {}),'iar':datetime.datetime.fromisoformat(iar['readAt'].replace('Z','+00:00')).astimezone(zoneinfo.ZoneInfo('America/New_York')).date().isoformat() if iar.get('readAt') else '','tax':newest,'kinds':kinds,'towns':towns,'streets':streets,'facts':facts,'places':P,'items':items,'hydrants':hyd,'zones':zones,'plans':plans,'docs':docs,'ponds':ponds,'flood':flood,'hv':hv,'trails':trails})
+put('index.json',{'v':1,'made':today,**({'sites':read(A.sites)} if A.sites else {}),**({'boxes':read(A.boxes)} if A.boxes else {}),'from':[W,S],'size':[X(E),Y(N)],**({'far':edge_,'stations':stations} if stations else {}),'iar':datetime.datetime.fromisoformat(iar['readAt'].replace('Z','+00:00')).astimezone(zoneinfo.ZoneInfo('America/New_York')).date().isoformat() if iar.get('readAt') else '',**({'near':near['readAt'][:10]} if near.get('readAt') else {}),'tax':newest,'kinds':kinds,'towns':towns,'streets':streets,'facts':facts,'places':P,'items':items,'hydrants':hyd,'zones':zones,'plans':plans,'docs':docs,'ponds':ponds,'flood':flood,'hv':hv,'trails':trails})
 # Business names go on the addresses they match. The app's own address reader does the matching, so both always agree.
 b=f'{A.open}/ov_place.json'
 if os.path.exists(b): say(subprocess.run(['node',os.path.dirname(os.path.abspath(__file__))+'/names.mjs',f'{A.out}/index.json',b],check=True,capture_output=True,text=True).stdout.strip())
