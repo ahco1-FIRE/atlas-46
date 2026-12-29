@@ -1,6 +1,6 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.20.0';
+const VERSION = '1.20.1';
 const FILES = [
  [
   "app.css",
@@ -40,7 +40,7 @@ const FILES = [
  ],
  [
   "hose.js",
-  "sha256-QeO/ByJ3y+88+cYoNWlUjXaTe31Kf2cKyxhIAxKayZs="
+  "sha256-Y4Hpi3ayBHUB0VlPwjInhzg41wNDQQRWtIUHBIzQhT4="
  ],
  [
   "icons/apple-touch-icon.png",
@@ -84,7 +84,7 @@ const FILES = [
  ],
  [
   "plans-core.js",
-  "sha256-dLD1xr3Y6ycnriHQCcxLzImywwcO3Uf0u3HqcCpxXBQ="
+  "sha256-K/L2qIkyRtxbtehgZDlR5M6tLpCUgTDaITZkQuyQBgQ="
  ],
  [
   "plans-hazmat.js",
@@ -92,11 +92,15 @@ const FILES = [
  ],
  [
   "plans-hose.js",
-  "sha256-VH8qj4FUMgDl6cCQJV2udAWb8IZKT44s7J9r7+3/m50="
+  "sha256-cY03u1UJNEsp6y7kH3vKm3W6GcF2GbgK1b5/muYy3vc="
  ],
  [
   "plans-map.js",
-  "sha256-CkFXOkdsc6T1BCgE4QibyqQZVo0bJ7U83rAn064fIPI="
+  "sha256-nSiUg3WOcbF4x+osmFcoJI8C9fyBvLdACtYheWbhnRU="
+ ],
+ [
+  "plans-near.js",
+  "sha256-MCc8hfn+LI2xyhI8UzxrCoGu6X2+/qmRgNiEK48Dw60="
  ],
  [
   "plans-walk.js",
@@ -104,15 +108,15 @@ const FILES = [
  ],
  [
   "plans.css",
-  "sha256-azDKeU64vg4EMQDwxr1uJciGedm+9+6dkA0iSTbVl80="
+  "sha256-pT1OTWk2qzk6eVviQkrzzatNMSqqQpHIHevLQXUNwYU="
  ],
  [
   "plans.html",
-  "sha256-eqbl94q2X/ZoR7VIn+jyfa01enICX7FYyqMoCRWANmY="
+  "sha256-vwAgx6rFlWPTIPllbRnHiECST0HOsSrc3buJD3NRfg0="
  ],
  [
   "plans.js",
-  "sha256-UD6+9CymFmjDlbtBiLqllwZtdZ2z6yq6cjDswBp9kS4="
+  "sha256-NsIpk9MjRa5bltkQ94VMBbpWwK4ql+C38Xc1OihbQ4E="
  ],
  [
   "questions.js",
@@ -125,6 +129,10 @@ const FILES = [
  [
   "reports.js",
   "sha256-UeSNcK5k2pYfzpsx7b5qOBM5/A2bAyVO8oYxEwsTtCc="
+ ],
+ [
+  "route.js",
+  "sha256-X5NfcA6ToHFYLSr6PMMsAwz0MjZlIHobOeJB3/TTXPw="
  ],
  [
   "sync.js",
@@ -152,7 +160,7 @@ const FILES = [
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.20.0-f488535f';
+const CACHE = PREFIX + '1.20.1-a154cce7';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away

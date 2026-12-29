@@ -3,8 +3,8 @@
    Every number is an estimate and is rounded UP to whole lengths of hose. */
 'use strict';
 self.HOSE = (() => {
-  /* What we carry. 800 feet of 5-inch on an engine is the safe number the company set (28 December 2026). The rest is SOG 4(c), December 2018. */
-  const CARRY = { supply: 800, length: 100, lines: [{ feet: 200, name: '200 ft crosslay, 1\u00be inch' }, { feet: 250, name: '250 ft crosslay, 1\u00be inch' }] };
+  /* What we carry. 1,000 feet of 5-inch on every engine, from Lt. 4 on 29 December 2026 (it was 800 for a day, as a safe guess). Two engines reach 2,000. The rest is SOG 4(c), December 2018. */
+  const CARRY = { supply: 1000, length: 100, lines: [{ feet: 200, name: '200 ft crosslay, 1\u00be inch' }, { feet: 250, name: '250 ft crosslay, 1\u00be inch' }] };
   const FEET = 3.28084, SLACK = 1.1, FLOOR = { house: 25, other: 50 }, PSI = .433; /* slack: hose never lies straight. Each floor up or down takes 25 ft in a house and 50 ft in any other building (Hall, Firehouse, Engine Essentials: The Lost Art of Estimating the Stretch). .433 psi for each foot of height. */
   /* Three sizes of road. half: from the center line to where the hose lies, in meters. toll: how much farther to go before crossing it is worth it: 200 ft for a side street, 300 for a main or county road, 650 for a highway. */
   const SIZE = { side: { half: 3.9, toll: 61 }, main: { half: 5, toll: 92 }, highway: { half: 6.5, toll: 200 }, closed: { half: 9, toll: 1e9 } };
@@ -15,9 +15,9 @@ self.HOSE = (() => {
     const { D } = book, KX = book.squeeze * PLANS.YARD, KY = PLANS.YARD, to = (x, y) => [x * KX, y * KY], back = p => ({ x: p[0] / KX, y: p[1] / KY });
     /* ---- the roads, cut wherever two of them meet ---- */
     const segs = [], ends = new Set(), id = (x, y) => x + ',' + y;
-    const raw = M.roads.map(([c, k, s, way = 0, tons = 0]) => ({ c, n: M.names[k], p: book.chain(s), way, tons })).filter(r => r.p.length > 3);
+    const raw = M.roads.map(([c, k, s, way = 0, tons = 0, up = 0]) => ({ c, n: M.names[k], p: book.chain(s), way, tons, up /* which level each end is on: a road over a bridge does not meet the road under it */ })).filter(r => r.p.length > 3);
     for (const r of raw) { ends.add(id(r.p[0], r.p[1])); ends.add(id(r.p[r.p.length - 2], r.p[r.p.length - 1])); }
-    for (const r of raw) { let from = 0; for (let i = 2; i < r.p.length; i += 2) if (i === r.p.length - 2 || ends.has(id(r.p[i], r.p[i + 1]))) { const q = r.p.slice(from, i + 2); from = i; if (q.length > 2) segs.push(cut(r, q)); } }
+    for (const r of raw) { let from = 0; for (let i = 2; i < r.p.length; i += 2) if (i === r.p.length - 2 || ends.has(id(r.p[i], r.p[i + 1]))) { const q = r.p.slice(from, i + 2), s = q.length > 2 && cut(r, q); if (s) { if (!from && r.up >> 2) s.a += '^' + (r.up >> 2); if (i === r.p.length - 2 && r.up & 3) s.b += '^' + (r.up & 3); segs.push(s); } from = i; } }
     function cut(r, q) { const p = []; for (let i = 0; i < q.length; i += 2) p.push(to(q[i], q[i + 1])); const at = [0]; for (let i = 1; i < p.length; i++) at.push(at[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1])); return { c: r.c, way: r.way /* 1: one way, from its first point to its last. -1: the other way */, tons: r.tons /* a posted bridge */, ...sizeOf(r.c, r.n), n: r.n === 'Unnamed Segment' ? '' : r.n, key: PLANS.norm(r.n), p, at, long: at[at.length - 1], a: id(q[0], q[1]), b: id(q[q.length - 2], q[q.length - 1]) }; }
     /* Around each corner, the roads in order. Between two neighbors there is one curb corner. */
     const nodes = new Map(); segs.forEach((s, k) => { if (s.a === s.b && s.long < 1) return; for (const [n, e] of [[s.a, 0], [s.b, 1]]) { const p = e ? s.p[s.p.length - 1] : s.p[0], q = e ? s.p[s.p.length - 2] : s.p[1]; if (!nodes.has(n)) nodes.set(n, []); nodes.get(n).push({ k, e, turn: Math.atan2(q[1] - p[1], q[0] - p[0]) }); } });

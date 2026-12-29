@@ -38,7 +38,7 @@ function hoseCard(fit) {
   if (long) kids.push(fact(`Closest mapped hydrant is ${comma(w.hose)} ft of 5-inch away`, 'More than two engines carry. Use a closer hydrant if you see one. If not, plan on RURAL WATER OPERATIONS.', '', 'orange'));
   else if (!w) kids.push(fact('No mapped hydrant within reach', 'Use one if you see it. If not, plan on RURAL WATER OPERATIONS.', '', 'orange'));
   else if (w) {
-    kids.push(fact(`${comma(w.hose)} ft of 5-inch`, [`From ${named(w.h)}${w.h.pvt ? ' (PRIVATE)' : ''}`, flow(w.h), w.engines > 1 ? `needs ${w.engines} engines, at ${HOSE.CARRY.supply} ft each` : ''].filter(Boolean).join(', '), '', 'blue'));
+    kids.push(fact(`${comma(w.hose)} ft of 5-inch`, [`From ${named(w.h)}${w.h.pvt ? ' (PRIVATE)' : ''}`, flow(w.h), w.engines > 1 ? `needs ${w.engines} engines, at ${comma(HOSE.CARRY.supply)} ft each` : ''].filter(Boolean).join(', '), '', 'blue'));
     if (w.cross.length) kids.push(fact(`5-inch blocks ${roads(w.cross)}`, 'Marked on the map.', '', 'red'));
   }
   out.push(part('Hose', kids));
