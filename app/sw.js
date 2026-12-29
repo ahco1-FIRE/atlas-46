@@ -1,14 +1,26 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.20.1';
+const VERSION = '1.20.2';
 const FILES = [
  [
   "app.css",
-  "sha256-Xt/qgJWIuqVMhndnM3Xq2nz5nnDYLyoxvkbAX1qR1Ns="
+  "sha256-HEATtKPLAC+rC7M8ujDvzB1uMI8tlBTzx41Ldl27hZo="
  ],
  [
   "app.js",
   "sha256-OY9lNJc0r7iAMxAGkSAzHrqSAEjr9uzQfsJyp8NmwFU="
+ ],
+ [
+  "boxes-page.js",
+  "sha256-mMiYjCs0C5aJqVq8SUk1iRo4DeU1unHtkrIXoj8lELg="
+ ],
+ [
+  "boxes.html",
+  "sha256-meKXWHTZUiVzaoVxFlQBSx3EBSEgntqJQtcmDoBlyN8="
+ ],
+ [
+  "boxes.js",
+  "sha256-h6VFHE/Kjnr/xBMuNcX/K6xVxTEQP2883xsHB+Y5RdM="
  ],
  [
   "conditions.html",
@@ -40,7 +52,7 @@ const FILES = [
  ],
  [
   "hose.js",
-  "sha256-Y4Hpi3ayBHUB0VlPwjInhzg41wNDQQRWtIUHBIzQhT4="
+  "sha256-G/8g4gLw9qCSwqLdyX1E3H6GmJUf+IYDjr0bKBOlGbM="
  ],
  [
   "icons/apple-touch-icon.png",
@@ -60,7 +72,7 @@ const FILES = [
  ],
  [
   "./",
-  "sha256-Jynu4yB2PtJSlpGVa/nhtOg1rtKgnx842ShoOurqM/c="
+  "sha256-rsXBr4Dy9y9drMREaU3el1n7F/q3LvhYvB2YEQelcIM="
  ],
  [
   "jspdf.js",
@@ -81,6 +93,10 @@ const FILES = [
  [
   "pdf-lib.js",
   "sha256-J4Yn86Xj76led6tWXxCDHTzbnLthfvg4jW/0v5YtSIc="
+ ],
+ [
+  "plans-box.js",
+  "sha256-dcaih4WLyu0A7TTrG+DY+mTbCHK5On1BHMGk5hVId5I="
  ],
  [
   "plans-core.js",
@@ -108,15 +124,15 @@ const FILES = [
  ],
  [
   "plans.css",
-  "sha256-pT1OTWk2qzk6eVviQkrzzatNMSqqQpHIHevLQXUNwYU="
+  "sha256-jeItMFxWogCXDzwhiEA6nqIW6JgLZUwZseQ6v0+d/rE="
  ],
  [
   "plans.html",
-  "sha256-vwAgx6rFlWPTIPllbRnHiECST0HOsSrc3buJD3NRfg0="
+  "sha256-AB3BW7yuqNvRjUcmmj7pNGs2ueTGi6wyHI9rOFNjx1A="
  ],
  [
   "plans.js",
-  "sha256-NsIpk9MjRa5bltkQ94VMBbpWwK4ql+C38Xc1OihbQ4E="
+  "sha256-woV0mqh145HPv6GQ0kkHRcqgs9bkwSASV8Rl7pYzd0s="
  ],
  [
   "questions.js",
@@ -147,6 +163,10 @@ const FILES = [
   "sha256-mVAWml2o+JswdYDXKsWBCxBXio4p7liPK57lTcTipuo="
  ],
  [
+  "viewer.js",
+  "sha256-woLjCOMwDXgZ9450F/Oa/G9PP8LjDPqfmXWgiT/42NQ="
+ ],
+ [
   "walk.html",
   "sha256-yW42qQ5IKt7N7fOifVB5cXYtyBC/SDW2AIm1iwRdm/o="
  ],
@@ -160,7 +180,7 @@ const FILES = [
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.20.1-a154cce7';
+const CACHE = PREFIX + '1.20.2-07a766c7';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away

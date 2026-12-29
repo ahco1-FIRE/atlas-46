@@ -105,6 +105,7 @@ textarea{resize:vertical}
 @media (max-height:480px){#top{position:static}#tabs{position:sticky;top:0;z-index:2}}
 #namer{display:grid;gap:1rem}#namer .chips{margin:0}#namer h3+p{margin-top:-.4rem}#namebuild{display:grid;gap:.8rem}#namebuild p{color:var(--soft);font-weight:600}
 .apps{display:grid;grid-template-columns:1fr 1fr;gap:1rem}.apps .main{padding-inline:.4rem}@media(max-width:480px){.apps{gap:.6rem}.apps .main{font-size:1.55rem}}
+.apps .main:nth-child(3):not(.quiet){grid-column:1/-1}@media(min-width:700px){.apps{grid-template-columns:repeat(3,1fr)}.apps .main:nth-child(3):not(.quiet){grid-column:auto}}@media(max-width:480px){.apps .main:not(.quiet){min-height:0;padding-block:.75rem;line-height:1.1}.apps~.status .row{padding-block:.55rem}}
 
 /* the lock screen */
 .shut body>*:not(#gate){visibility:hidden!important}

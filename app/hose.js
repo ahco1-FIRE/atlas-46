@@ -232,7 +232,7 @@ self.HOSE = (() => {
         const w = ways[n], straight = Math.hypot(r.p[0] - e[0], r.p[1] - e[1]), across = straight < 107 ? pull(e, r.p, 130) : null; /* close by, with no road between: pull it across the lot */
         if (across && (!w || across.m <= w.m || w.cross.length)) out.push(made(r, across.m, across.path, [], straight)); else if (w && w.m <= most * 1.5) out.push({ ...made(r, w.m, [e, ...w.path, r.p], w.cross, straight), from: w.from });
       });
-      return out.sort((a, b) => a.score - b.score).slice(0, want);
+      const far = r => r.hose > CARRY.supply * 2; /* one that two engines can reach always beats one they cannot */ return out.sort((a, b) => far(a) - far(b) || a.score - b.score).slice(0, want);
       function made(r, m, path, cross, straight) { let drawn = 0; for (let i = 1; i < path.length; i++) drawn += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]); const flat = Math.max(m, drawn, straight) * FEET, /* never less than the line on the map */ hose = up(flat * SLACK + 10, CARRY.length); return { h: r.h, flat: Math.round(flat), hose, lengths: hose / CARRY.length, engines: Math.ceil(hose / CARRY.supply), straight: Math.round(straight * FEET), cross: cross.map(c => ({ n: c.n, c: c.c, ...back(c.at) })), path: path.map(back).reverse(), score: flat * SLACK + cross.reduce((n, c) => n + (c.c > 2 ? 300 : 600), 0) /* going farther is worth it to keep a street open */ }; }
     }
     /* Hydrants right by a building that sits back from the road. They only help if the engine drives in, so they are kept apart. */

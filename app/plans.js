@@ -42,7 +42,7 @@ async function load() {
   await sky().catch(() => {});
   document.fonts.ready.then(() => map.draw());
   /* Field Notes can hand over the address and the type of call. */
-  const want = new URLSearchParams(location.hash.slice(1)); if (CALLS[want.get('call')]) call = want.get('call'); if (want.has('back')) { $('backnotes').href = 'reports.html' + (/^#[\w=&-]*$/.test(want.get('back')) ? want.get('back') : ''); $('backnotes').hidden = false; } if (want.get('q')) { $('q').value = want.get('q'); look(); if (results.length && results[0].place >= 0 && results[0].rank < 100) pick(results[0]); } self.planMap = map; self.planBook = book;
+  const want = new URLSearchParams(location.hash.slice(1)); if (CALLS[want.get('call')]) call = want.get('call'); if (want.has('back')) { $('backnotes').href = 'reports.html' + (/^#[\w=&-]*$/.test(want.get('back')) ? want.get('back') : ''); $('backnotes').hidden = false; } if (want.get('box')) { const z = book.D.zones.find(q => q.n === want.get('box')); if (z) pick({ zone: z }); } else if (want.get('q')) { $('q').value = want.get('q'); look(); if (results.length && results[0].place >= 0 && results[0].rank < 100) pick(results[0]); } self.planMap = map; self.planBook = book;
 }
 /* Aerial photos. The button is only there when the photos are on this tablet. A file holds many squares, so the last few files stay open. */
 const packs = new Map(); let ready = new Set();
@@ -81,7 +81,7 @@ function pick(r) {
   if (r.trail) { const p = r.trail.r[0], i = (p.length >> 2) * 2; on.add('trails'); layers(); return openSpot(p[i], p[i + 1], { path: r.trail }, .9); }
   if (r.sign) return openSpot(r.sign.x, r.sign.y, r.sign, 1.4);
   if (r.hydrant) return openSpot(r.hydrant.x, r.hydrant.y, r.hydrant, 1.4);
-  if (r.zone) { on.add('boxes'); layers(); const n = r.zone.p.length / 2, x = r.zone.p.filter((_, k) => !(k % 2)).reduce((a, b) => a + b) / n, y = r.zone.p.filter((_, k) => k % 2).reduce((a, b) => a + b) / n; map.go(x, y, .15); return card(zoneCard(r.zone)); }
+  if (r.zone) { on.add('boxes'); layers(); const n = r.zone.p.length / 2, x = r.zone.p.filter((_, k) => !(k % 2)).reduce((a, b) => a + b) / n, y = r.zone.p.filter((_, k) => k % 2).reduce((a, b) => a + b) / n; map.go(x, y, .15); return card(boxCard(r.zone.n)); }
   const rows = r.only || book.rows[r.street], P = D.places, mid = rows[rows.length >> 1]; closeCard(); map.pin(null); map.go(P.x[mid], P.y[mid], .5); say(`${D.streets[r.street]}. Tap a house, or type its number.`);
 }
 
@@ -96,7 +96,7 @@ function tap(x, y, hits, m) {
   if (hits.length) { const h = hits[0]; if (h.st) return openStation(h); return h.kind && h.p >= 0 ? openPlace(h.p) : openSpot(h.x, h.y, h); }
   const j = m > .25 ? book.closest(x, y, Math.min(60, 40 / m)) : -1; if (j >= 0) return openPlace(j); if (m > .25) { closeCard(); map.pin(null); noWay(); near.from = null; } else map.zoom(2.2, ...map.spot(x, y));
 }
-function card(parts) { if (lay) noHose(); noWay(); if (!$('ruler').hidden) off2(); adding(false); $('toolbox').hidden = true; $('layerbox').hidden = true; $('card').replaceChildren(...parts); $('card').hidden = false; $('card').scrollTop = 0; document.body.classList.add('carded'); }
+function card(parts) { boxBack = null; if (lay) noHose(); noWay(); if (!$('ruler').hidden) off2(); adding(false); $('toolbox').hidden = true; $('layerbox').hidden = true; $('card').replaceChildren(...parts); $('card').hidden = false; $('card').scrollTop = 0; document.body.classList.add('carded'); }
 function closeCard() { $('card').hidden = true; document.body.classList.remove('carded'); if (map) map.keep([]); }
 function head(title, sub) { const t = el('div'), b = el('button', 'back', 'Map'), d = el('div'); t.id = 'cardtop'; b.onclick = () => { closeCard(); if (map) map.draw(); }; b.id = 'cardclose'; d.append(el('h2', '', title), el('p', '', sub)); t.append(d, b); return t; }
 function part(title, ...kids) { const s = el('section', 'part'); s.append(el('h3', '', title), ...kids.flat().filter(Boolean)); return s; }
@@ -106,10 +106,6 @@ const words = m => [m.t && m.t !== m.kind ? m.t : '', m.n].filter(Boolean).join(
 function bundle(list) { const by = new Map(); for (const m of list) { const w = words(m) + (m.kind !== 'Solar Panel' || m.lost ? m.away || '' : ''); if (!by.has(m.kind)) by.set(m.kind, new Map()); const g = by.get(m.kind); g.set(w, (g.get(w) || 0) + 1); } return [...by].map(([k, g]) => [k, [...g].filter(([w]) => w).map(([w, n]) => w + (n > 1 ? ` (${n} pins)` : '')).slice(0, 6)]); }
 const off = r => r.road ? `${r.feet.toLocaleString()} ft by the road, ${r.way}` : `${r.feet.toLocaleString()} ft ${r.way}`;
 function hydrant(h, r) { const f = PLANS.flow(h); return fact(`${h.pvt ? 'PRIVATE. ' : ''}${/\d/.test(h.flow || '') ? h.flow : 'Hydrant'}${r ? ', ' + off(r) : ''}${h.ok ? '' : ' - ' + h.s.toUpperCase()}`, [h.t, (h.addr || '').split(',')[0]].filter(Boolean).join(', '), [h.outlets && `${h.outlets} outlets`, h.size, h.thread && `Thread: ${h.thread}`, h.turn && !/not selected/i.test(h.turn) && `Opens ${h.turn.toLowerCase()}`, h.main && `Main: ${h.main.replace(/_/g, ' ')}`, h.cross && `Near ${h.cross}`, h.notes, from(h)].filter(Boolean).join('. '), h.src && !h.pin ? 'none' : f); }
-function docButtons(list) {
-  const g = el('div', 'docs'), seen = new Set();
-  for (const [label, n] of list) { const d = book.D.docs[n]; if (!d || seen.has(label + n)) continue; seen.add(label + n); const b = el('button', '', label); b.onclick = () => openDoc(d, label, b); g.append(b); } return g.children.length ? g : null;
-}
 const iar = () => el('p', 'src', `From IamResponding, copied ${nice(book.D.iar)}. Check it on scene.`), nice = d => { if (!d) return 'date not known'; const [y, m, k] = d.split('-').map(Number); return new Date(y, m - 1, k || 1).toLocaleDateString('en-US', k ? { month: 'long', day: 'numeric', year: 'numeric' } : { month: 'long', year: 'numeric' }); };
 /* What each kind of call needs, most urgent first. Whatever is left out is one tap away under Everything. */
 const CALLS = {
@@ -136,8 +132,8 @@ function placeCard(a, thing) {
   const beside = a.beside.filter(r => !all.includes(r.item)), is = p => all.filter(m => kindOf(m)[4] === p), part_ = {}, f = a.facts, D = book.D;
   const cross = book.cross(a.x, a.y, a.j >= 0 ? D.streets[D.places.s[a.j]] : '', a.j >= 0 ? 400 : 150);
   const sign = thing && thing.what !== undefined ? thing : null; if (sign) thing = null; const path = thing && thing.path; if (path) thing = null;
-  const title = me ? me.title || 'My Location' : sign ? sign.t : path ? path.t : a.title || (thing ? thing.kind ? words(thing).split('. ')[0] || thing.kind : 'Hydrant ' + thing.t : 'This spot'), box = a.zones.map(z => z.n).join(', ');
-  const top = head(title, [a.landmark || (a.signs.length === 1 ? a.signs[0][1] : ''), sign && sign.addr, path && path.park, a.town || (me && me.town) || (thing && (thing.a || thing.addr) || '').split(',').slice(0, 2).join(','), a.units ? `${a.units} units` : '', box].filter(Boolean).join(' · '));
+  const title = me ? me.title || 'My Location' : sign ? sign.t : path ? path.t : a.title || (thing ? thing.kind ? words(thing).split('. ')[0] || thing.kind : 'Hydrant ' + thing.t : 'This spot');
+  const top = head(title, [a.landmark || (a.signs.length === 1 ? a.signs[0][1] : ''), sign && sign.addr, path && path.park, a.town || (me && me.town) || (thing && (thing.a || thing.addr) || '').split(',').slice(0, 2).join(','), a.units ? `${a.units} units` : ''].filter(Boolean).join(' · '));
 
   if (me || cross) { const s = el('section', 'part'); if (me) { s.append(fact(cross ? `On or near ${cross.road}` : 'No named road close by', between(cross), me.coord ? '' : `Position good to about ${Math.round(me.far * PLANS.FEET)} ft`, 'blue'), fact(me.coord ? 'The same spot, other ways' : 'Give this to dispatch or a helicopter', gps(a.x, a.y))); if (me.close >= 0) { const g = el('div', 'rows'), b = el('button', '', `Closest address: ${book.address(me.close)}, ${me.closeBy}. Tap to open it`); b.id = 'closest'; b.onclick = () => openPlace(me.close, 1.4); g.append(b); s.append(g); } } else if (between(cross)) s.append(el('p', 'cross', between(cross))); if (s.children.length) part_.cross = s; }
   const warn = [...a.plans.flatMap(p => p.alert.map(t => [`${p.name} (${p.date})`, t])), ...bundle(is('warn')).map(([k, t]) => [k, t.join('\n')])];
@@ -169,7 +165,7 @@ function placeCard(a, thing) {
   const way2 = [...a.trails.map(e => fact(`${e.h.t}${e.feet > 30 ? ', ' + off(e) : ', right here'}`, [e.h.color && (e.h.color === 'Unmarked' ? 'No trail markers' : `${e.h.color} trail markers`), e.h.ground && `${e.h.ground} surface`, e.h.park].filter(Boolean).join(', '), '', 'green')), ...a.parks.filter(r => !all.includes(r.h)).map(r => fact(`${r.h.t}, ${off(r)}`, r.h.n)), ...is('trail').map(m => fact(m.t, m.n))]; if (way2.length) part_.trail = part('Trails and park access', way2, el('p', 'src', 'NJ DEP parks map. Not checked by an officer.'));
   if (beside.length) { const g = el('div', 'rows'); beside.slice(0, 6).forEach(r => { const b = el('button', '', `${r.item.kind}, ${off(r)}. ${words(r.item)}`); b.onclick = () => tap(r.item.x, r.item.y, [r.item], 1); g.append(b); }); part_.near = part('Within 200 feet', g); }
   if (path) { part_.first = part_.trail; delete part_.trail; }
-  return [top, part_.cross, part_.first, part_.snaps, chooser(), walkPart(a), hoseButton(a, title), helpers(a.x, a.y, title, a), ...CALLS[call][1].split(' ').map(k => part_[k]), part_.mine].filter(Boolean);
+  return [top, boxLine(a, me, thing), part_.cross, part_.first, part_.snaps, chooser(), walkPart(a), hoseButton(a, title), helpers(a.x, a.y, title, a), ...CALLS[call][1].split(' ').map(k => part_[k]), part_.mine].filter(Boolean);
 }
 /* Pinned hydrants close to this spot can have a photo too. */
 const hs1 = (a, thing) => (a.close || a.hydrants).filter(r => r.h.pin && r.h !== thing && r.feet < 500).map(r => r.h);
@@ -190,26 +186,6 @@ function stationList() {
   book.stations.forEach(m => { const b = el('button', 'house'); b.append(el('b', '', m.st), el('span', '', m.t)); b.lastChild.append(el('small', '', `${m.a}. ${from46(m.x, m.y)}`)); b.dataset.house = m.st; b.onclick = () => openStation(m, 1.4); g.append(b); });
   card([head('Fire Houses', 'Hunterdon County and close neighbors'), all, g]);
 }
-function zoneCard(z) { return [head(z.n, 'Box Area'), docButtons(z.d) ? part('Box Cards', docButtons(z.d))   : null, iar()].filter(Boolean); }
-
-/* ---- reading a document ---- */
-let doc = null, urls = [], view = { k: 1, x: 0, y: 0, fit: 1 };
-async function openDoc(d, label, b) {
-  const bytes = await ATLAS.plans.file(d.f); if (!bytes) { say('That document is not on this tablet yet. It loads by itself on Wi-Fi.'); b.disabled = true; return; }
-  const pages = PLANS.pages(bytes.slice(d.o, d.o + d.z)); if (!pages.length) return say('That document did not load right. It is fetched again on Wi-Fi.');
-  urls.forEach(u => URL.revokeObjectURL(u)); urls = pages.map(p => URL.createObjectURL(p)); doc = { at: 0, label }; $('viewer').hidden = false; $('vname').textContent = label; page(0);
-}
-function page(k) { doc.at = k; $('vimg').onload = fitPage; $('vimg').onerror = () => { if (doc) say('This page could not be opened.'); }; $('vimg').src = urls[k]; $('vpage').textContent = `${k + 1} of ${urls.length}`; $('vprev').disabled = !k; $('vnext').disabled = k === urls.length - 1; }
-function place() { const b = $('vbox').getBoundingClientRect(), i = $('vimg'), w = i.naturalWidth * view.k, h = i.naturalHeight * view.k; view.x = w <= b.width ? (b.width - w) / 2 : Math.min(0, Math.max(b.width - w, view.x)); view.y = h <= b.height ? (b.height - h) / 2 : Math.min(0, Math.max(b.height - h, view.y)); i.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.k})`; }
-function fitPage() { const b = $('vbox').getBoundingClientRect(), i = $('vimg'); if (!i.naturalWidth) return; view = { x: 0, y: 0, k: Math.min(b.width / i.naturalWidth, b.height / i.naturalHeight) }; view.fit = view.k; place(); }
-function closeDoc() { $('viewer').hidden = true; $('vimg').removeAttribute('src'); urls.forEach(u => URL.revokeObjectURL(u)); urls = []; doc = null; }
-(() => { const v = $('vbox'), down = new Map(); let last = 0, moved = 0;
-  const grow = (f, x, y) => { const k = Math.min(view.fit * 8, Math.max(view.fit, view.k * f)), r = k / view.k; view.x = x - (x - view.x) * r; view.y = y - (y - view.y) * r; view.k = k; place(); };
-  const at = e => { const b = v.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
-  v.addEventListener('pointerdown', e => { v.setPointerCapture(e.pointerId); if (!down.size) moved = 0; down.set(e.pointerId, at(e)); });
-  v.addEventListener('pointermove', e => { const was = down.get(e.pointerId); if (!was) return; const now = at(e), o = [...down.entries()].find(([k]) => k !== e.pointerId); moved += Math.hypot(now[0] - was[0], now[1] - was[1]); if (o) { const q = o[1], a = Math.hypot(was[0] - q[0], was[1] - q[1]), b = Math.hypot(now[0] - q[0], now[1] - q[1]); if (a > 10) grow(b / a, (now[0] + q[0]) / 2, (now[1] + q[1]) / 2); } else { view.x += now[0] - was[0]; view.y += now[1] - was[1]; place(); } down.set(e.pointerId, now); });
-  const up = e => { const p = at(e); down.delete(e.pointerId); if (moved < 10 && !down.size && e.type === 'pointerup') { if (Date.now() - last < 350) { view.k > view.fit * 1.2 ? fitPage() : grow(3, ...p); last = 0; } else last = Date.now(); } }; v.addEventListener('pointerup', up); v.addEventListener('pointercancel', up); v.addEventListener('wheel', e => { e.preventDefault(); grow(Math.exp(-e.deltaY / 400), ...at(e)); }, { passive: false }); addEventListener('resize', () => { if (doc) fitPage(); }); })();
-$('vclose').onclick = closeDoc; $('vprev').onclick = () => page(doc.at - 1); $('vnext').onclick = () => page(doc.at + 1);
 
 /* ---- buttons ---- */
 function layers() {
@@ -319,7 +295,7 @@ $('q').addEventListener('input', look); $('q').addEventListener('focus', () => {
 $('clear').onclick = () => { $('q').value = ''; look(); closeCard(); if (map) { map.pin(null); noWay(); } near.from = null; $('q').focus(); };
 let broken = false; $('fetch').onclick = async () => { $('fetch').hidden = true; if (broken && navigator.onLine) { await ATLAS.plans.again(['index.json', 'map.json']).catch(() => {}); broken = false; } await ATLAS.plans.refresh(); load(); };
 /* The tablet's own Back button closes what is on top first, the way every other app does, and only then leaves Recon. */
-const tops = () => [['viewer', closeDoc], ['adder', () => adding(false)], ['ruler', off2], ['toolbox', () => { $('toolbox').hidden = true; }], ['layerbox', () => { $('layerbox').hidden = true; }], ['found', () => { $('found').hidden = true; $('q').blur(); }], ['card', () => { closeCard(); if (map) map.draw(); }]].filter(([id]) => !$(id).hidden);
+const tops = () => [['viewer', closeDoc], ['adder', () => adding(false)], ['ruler', off2], ['toolbox', () => { $('toolbox').hidden = true; }], ['layerbox', () => { $('layerbox').hidden = true; }], ['found', () => { $('found').hidden = true; $('q').blur(); }], ['card', () => { if (boxBack) { boxBack(); history.pushState({ recon: ++steps }, ''); return; } closeCard(); if (map) map.draw(); }]].filter(([id]) => !$(id).hidden);
 let steps = 0; const watch = new MutationObserver(() => { while (steps < tops().length) { history.pushState({ recon: ++steps }, ''); } });
 for (const id of ['viewer', 'adder', 'ruler', 'toolbox', 'layerbox', 'found', 'card']) watch.observe($(id), { attributes: true, attributeFilter: ['hidden'] });
 addEventListener('popstate', () => { steps = Math.max(0, steps - 1); const t = tops()[0]; if (t) t[1](); else history.back(); });
