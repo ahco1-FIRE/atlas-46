@@ -4,12 +4,13 @@ Run: python3 tools/preplans.py --iar map.json --docs folder --archive archive.js
   --docs     the files attached to it            --archive  the company's own older preplans, typed up as facts
   --county   county-wide roads.json, towns.json and stations.json (checked fire house list), so the map reaches every station
   --photos   folder made by tools/photos.py: photos.json and photo-*.bin, passed along as they are
+  --packed   the data folder from the last build (the one in Drive): its document pages are used again
   --open     New Jersey's free map data (roads, addr, parcels, structs, towns .json and the Census water and rail files)
 Out: index.json (what is where), map.json (the map drawing), docs-0 to docs-f (the documents, their pages as pictures, grouped so there are few files to fetch), manifest.json (the list with fingerprints)."""
 import argparse,collections,datetime,glob,hashlib,html,html.parser,json,math,os,re,struct,subprocess,sys,tempfile,time,zoneinfo
 import shapefile
 from shapely.geometry import shape,box,LineString,Polygon
-A=argparse.ArgumentParser();A.add_argument('--around',default='');A.add_argument('--miles',type=float,default=5);[A.add_argument('--'+k) for k in ['iar','docs','archive','open','out','county','photos','ground','erg','form23','streets','oneway','sites','boxes']];A=A.parse_args()
+A=argparse.ArgumentParser();A.add_argument('--around',default='');A.add_argument('--miles',type=float,default=5);[A.add_argument('--'+k) for k in ['iar','docs','archive','open','out','county','photos','ground','erg','form23','streets','oneway','sites','boxes','packed']];A=A.parse_args()
 os.makedirs(A.out,exist_ok=True);read=lambda p:json.load(open(p)) if p and os.path.exists(p) else None
 said=[];say=lambda *a:(said.append(' '.join(map(str,a))),print(*a))
 
@@ -36,8 +37,12 @@ def parse(h):
 MEDICAL=re.compile(r'bed ?ridden|oxygen|wheel ?chair|handicap|disabled|dialysis|patient|autis|\bdeaf\b|\bblind\b|special needs|invalid|hospice|dementia|alzheimer',re.I)
 iar=read(A.iar) or {'hydrants':[],'markers':[],'zones':[],'documents':[]}
 docfile={};docs=[];lost=collections.defaultdict(list);bodies={};docof=collections.defaultdict(list)
+made={q['h']:q for q in ((read(A.packed+'/index.json') if A.packed else None) or {}).get('docs',[])}
 def pack(path,name,date=''):
-    """Turn a PDF or picture into pages a tablet can show by itself."""
+    """Turn a PDF or picture into pages a tablet can show by itself. With --packed, pages already made for an earlier build are used again, so the original file is not needed."""
+    f=os.path.splitext(os.path.basename(path))[0]
+    if f in docfile: return docfile[f]
+    if f in made: q=made[f];b=open(f"{A.packed}/{q['f']}",'rb').read()[q['o']:q['o']+q['z']];docs.append({'f':f'docs-{f[0]}.bin','n':q['n'],'h':f,'z':len(b)});bodies[f]=b;docfile[f]=len(docs)-1;return docfile[f]
     raw=open(path,'rb').read();f=hashlib.sha256(raw).hexdigest()[:16]
     if f in docfile: return docfile[f]
     with tempfile.TemporaryDirectory() as t:
