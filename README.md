@@ -21,6 +21,7 @@ App: https://atlas46.ahco1.com  Install page: https://atlas46.ahco1.com/install
 | `tools/preplans.py` | Builds that data into a folder for the company Drive. Never commit its input or output. |
 | `app/route.js` | Closest landing zone and fill site by road: one-way streets, overpasses, posted bridges. `app/plans-near.js` is its screen. Test: `tests/route.mjs` |
 | `app/hose.js` | Works out 5-inch routes, handline lengths, streets with one way in, and where each rig goes: a street with one way in, a one-way street or a narrow one is kept clear. `app/plans-hose.js` is its screen. |
+| `app/boxes*`, `app/plans-box.js` | Box Directory, and the line at the top of a Recon address that says which fire box it is and whether a hydrant is in reach. `app/boxes.js` is shared by both. What the boxes are comes from the company Drive. `app/viewer.js` opens the cards. |
 | `app/plans-hazmat.js` | Placard lookup that feeds the Danger Zone. |
 | `app/walk.html`, `app/walkdb.js`, `app/plans-walk.js` | Walkthrough: fills in the company's Form 23. The blank form comes from the company Drive, never from here. |
 | `tools/ground.py`, `tools/erg.py` | Make the ground heights (USGS) and the 2024 Emergency Response Guidebook tables. Their output goes to the company Drive. |
