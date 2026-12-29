@@ -9,7 +9,7 @@ Out: index.json (what is where), map.json (the map drawing), docs-0 to docs-f (t
 import argparse,collections,datetime,glob,hashlib,html,html.parser,json,math,os,re,struct,subprocess,sys,tempfile,time,zoneinfo
 import shapefile
 from shapely.geometry import shape,box,LineString,Polygon
-A=argparse.ArgumentParser();A.add_argument('--around',default='');A.add_argument('--miles',type=float,default=5);[A.add_argument('--'+k) for k in ['iar','docs','archive','open','out','county','photos','ground','erg','form23','streets','oneway']];A=A.parse_args()
+A=argparse.ArgumentParser();A.add_argument('--around',default='');A.add_argument('--miles',type=float,default=5);[A.add_argument('--'+k) for k in ['iar','docs','archive','open','out','county','photos','ground','erg','form23','streets','oneway','sites']];A=A.parse_args()
 os.makedirs(A.out,exist_ok=True);read=lambda p:json.load(open(p)) if p and os.path.exists(p) else None
 said=[];say=lambda *a:(said.append(' '.join(map(str,a))),print(*a))
 
@@ -151,7 +151,7 @@ def cut(g,tol):
     g=g.intersection(frame).simplify(tol);return [p for p in getattr(g,'geoms',[g]) if not p.is_empty and p.geom_type in('LineString','Polygon')]
 def lay(geo,tol): return [steps(p.exterior.coords if p.geom_type=='Polygon' else p.coords) for p in cut(geo,tol)]
 roads=[];rn=[];ri={}
-# One-way streets: --oneway is a list of [first point, last point, number of points, 1 or -1, tons if it is a posted bridge]. 1 runs from the first point to the last. Two sources and the town codes were compared by hand.
+# One-way streets and overpasses: --oneway is a list of [first point, last point, number of points, 1 or -1 or 0, tons if it is a posted bridge, levels of its two ends (first times 4, plus last)]. 1 runs from the first point to the last. Two sources and the town codes were compared by hand.
 ones={(tuple(a),tuple(b),n):t for a,b,n,*t in (read(A.oneway) or [])}
 for r in O('roads'):
     a=r['attributes'];
@@ -319,7 +319,8 @@ for d in sorted(docs,key=lambda d:d['h']):
     while os.path.exists(f"{A.out}/{d['f']}") and os.path.getsize(f"{A.out}/{d['f']}")+len(bodies[d['h']])>7000000: part+=1;d['f']=f"docs-{d['h'][0]}{part}.bin"
     with open(f"{A.out}/{d['f']}",'ab') as o: d['o']=o.tell();o.write(bodies[d['h']])
 today=datetime.date.today().isoformat();put=lambda n,o:open(f'{A.out}/{n}','w').write(json.dumps(o,separators=(',',':')))
-put('index.json',{'v':1,'made':today,'from':[W,S],'size':[X(E),Y(N)],**({'far':edge_,'stations':stations} if stations else {}),'iar':datetime.datetime.fromisoformat(iar['readAt'].replace('Z','+00:00')).astimezone(zoneinfo.ZoneInfo('America/New_York')).date().isoformat() if iar.get('readAt') else '','tax':newest,'kinds':kinds,'towns':towns,'streets':streets,'facts':facts,'places':P,'items':items,'hydrants':hyd,'zones':zones,'plans':plans,'docs':docs,'ponds':ponds,'flood':flood,'hv':hv,'trails':trails})
+# --sites: landing zones and fill sites, one entry each, checked by hand against coordinates and aerial photos.
+put('index.json',{'v':1,'made':today,**({'sites':read(A.sites)} if A.sites else {}),'from':[W,S],'size':[X(E),Y(N)],**({'far':edge_,'stations':stations} if stations else {}),'iar':datetime.datetime.fromisoformat(iar['readAt'].replace('Z','+00:00')).astimezone(zoneinfo.ZoneInfo('America/New_York')).date().isoformat() if iar.get('readAt') else '','tax':newest,'kinds':kinds,'towns':towns,'streets':streets,'facts':facts,'places':P,'items':items,'hydrants':hyd,'zones':zones,'plans':plans,'docs':docs,'ponds':ponds,'flood':flood,'hv':hv,'trails':trails})
 # Business names go on the addresses they match. The app's own address reader does the matching, so both always agree.
 b=f'{A.open}/ov_place.json'
 if os.path.exists(b): say(subprocess.run(['node',os.path.dirname(os.path.abspath(__file__))+'/names.mjs',f'{A.out}/index.json',b],check=True,capture_output=True,text=True).stdout.strip())
