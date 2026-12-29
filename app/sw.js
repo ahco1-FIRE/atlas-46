@@ -1,6 +1,6 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.20.2';
+const VERSION = '1.20.3';
 const FILES = [
  [
   "app.css",
@@ -12,15 +12,15 @@ const FILES = [
  ],
  [
   "boxes-page.js",
-  "sha256-mMiYjCs0C5aJqVq8SUk1iRo4DeU1unHtkrIXoj8lELg="
+  "sha256-t3Je6uipluV1HmztiRCw7fVMYSsAu8HqfUIR7IdSdw4="
  ],
  [
   "boxes.html",
-  "sha256-meKXWHTZUiVzaoVxFlQBSx3EBSEgntqJQtcmDoBlyN8="
+  "sha256-/M6STvsfK50vPPRU9MssBwuBEAfNyCzlhJ9+J5xJPOU="
  ],
  [
   "boxes.js",
-  "sha256-h6VFHE/Kjnr/xBMuNcX/K6xVxTEQP2883xsHB+Y5RdM="
+  "sha256-oYHcFTFxxhXXTU0LlUpAVoom0o+O1dtCKeBrQXJ15oM="
  ],
  [
   "conditions.html",
@@ -96,7 +96,7 @@ const FILES = [
  ],
  [
   "plans-box.js",
-  "sha256-dcaih4WLyu0A7TTrG+DY+mTbCHK5On1BHMGk5hVId5I="
+  "sha256-1VHeh1UJkkVrviRSkRQ01/9fUKDlWb9Rts7LGSEx+iE="
  ],
  [
   "plans-core.js",
@@ -124,7 +124,7 @@ const FILES = [
  ],
  [
   "plans.css",
-  "sha256-jeItMFxWogCXDzwhiEA6nqIW6JgLZUwZseQ6v0+d/rE="
+  "sha256-hQiIptYmUaR1skkJfPp1wN4htOhzCMAUt5jM37I5yTc="
  ],
  [
   "plans.html",
@@ -180,7 +180,7 @@ const FILES = [
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.20.2-07a766c7';
+const CACHE = PREFIX + '1.20.3-5956b0b2';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away
