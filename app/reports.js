@@ -315,6 +315,7 @@ async function smallOf(i) {
 }
 let listing = 0;
 async function drawItems() {
+  if (!report) return; /* the report was closed while a change was being saved */
   const mine = ++listing, r = report, rows = [], live = new Set(r.items.map(i => i.id)); for (const [id, x] of small) if (!live.has(id)) { URL.revokeObjectURL(x.url); small.delete(id); }
   for (const i of r.items) {
     const li = make('li'), text = make('div');
@@ -492,6 +493,7 @@ function photoGps() {
   const t = busy ? busy.say : mine.length && mine[0].lat != null ? where(mine[0]) : ''; $('photofix').textContent = t; $('photofix').hidden = !t;
 }
 $('photogps').onclick = async () => {
+  if (!report) return;
   const own = report, ids = labeling, mine = i => ids.includes(i.id), busy = searches.find(s => s.ids === ids);
   const end = say => { me.stop(); searches = searches.filter(s => s !== me); photoGps(); if (say && labeling === ids) { $('photofix').textContent = say; $('photofix').hidden = false; } };
   if (busy) { busy.stop(); searches = searches.filter(s => s !== busy); return photoGps(); }

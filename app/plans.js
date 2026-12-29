@@ -12,6 +12,7 @@ const KIND = {
   'Helicopter Landing Zone': ['landing', 'H', 'square', G, 'other'], 'Highway Turnaround Point': ['landing', 'U', 'square', G, 'other'],
   'Electric substation': ['hazard', 'E', 'triangle', R, 'warn'], 'Highway exit': ['numbers', 'EX', 'circle', '#9fb0ba', 'other'], 'Chemicals on site': ['tanks', 'CH', 'square', O, 'tank'], 'Gate': ['sites', 'G', 'square', '#5ad1c8', 'other'], 'Radio or cell tower': ['sites', 'T', 'triangle', '#5ad1c8', 'other'], 'EV charging': ['sites', 'EV', 'square', '#5ad1c8', 'tank'], 'Propane fuel station': ['tanks', 'LP', 'square', O, 'tank'], 'Fire house': ['stations', 'FD', 'square', R, 'other'],
   'Park access': ['trails', 'PK', 'square', '#7be08f', 'trail'], 'Something else': ['plans', 'i', 'square', W, 'other'],
+  'Electrical Panel Shutoff': ['access', 'E', 'square', Y, 'in'], 'Main Electrical Room Location': ['access', 'E', 'square', Y, 'in'], 'EMS Station': ['plans', 'EMS', 'square', W, 'other'],
   'Pre-Plans': ['plans', 'P', 'square', W, 'other'], 'School': ['plans', 'SC', 'square', W, 'other'], 'Hospital/Medical Facility': ['plans', 'HO', 'square', W, 'other'], 'Fire Station': ['plans', 'FS', 'square', W, 'other'],
   'Underground fuel tanks': ['tanks', 'UT', 'square', O, 'tank'], 'Weight or height limit': ['hazard', 'WT', 'triangle', O, 'warn'], 'Railroad crossing ID': ['hazard', 'RR', 'triangle', Y, 'other'], 'School or day care': ['plans', 'SC', 'square', W, 'life'], 'Nursing home': ['plans', 'NH', 'square', W, 'life'],
   'Building/House Number': ['numbers', '#', 'circle', '#9fb0ba', 'other'], 'Mile/Road': ['numbers', 'M', 'circle', '#9fb0ba', 'other'] };
@@ -36,7 +37,7 @@ async function load() {
   }
   stamp = s.stamp; book = PLANS.open(json(a)); added.forEach(book.place); $('empty').hidden = true; $('stage').hidden = $('ask').hidden = false;
   const drawing = json(b); book.streets(drawing); chart = drawing; map = PlanMap($('map'), book, drawing, { group: m => m.kind ? kindOf(m)[0] : 'hydrants', symbol: m => { if (!m.kind) { const f = PLANS.flow(m); return { shape: 'circle', fill: m.src && !m.pin ? '#d9c7a0' : FLOW[f], text: 'H', cross: f === 'dead' }; } const k = kindOf(m); return { text: m.st ? String(m.st) : k[1], shape: k[2], fill: k[3] }; }, tap, picture });
-  { const h = book.D.hydrants.filter(q => !q.src), all = h.length ? h : book.D.hydrants; if (all.length) map.start(Math.min(...all.map(q => q.x)), Math.min(...all.map(q => q.y)), Math.max(...all.map(q => q.x)), Math.max(...all.map(q => q.y))); } /* open on the district, not on all five miles around it */
+  { const h = book.D.hydrants.filter(q => !q.src && !q.co), all = h.length ? h : book.D.hydrants; if (all.length) map.start(Math.min(...all.map(q => q.x)), Math.min(...all.map(q => q.y)), Math.max(...all.map(q => q.x)), Math.max(...all.map(q => q.y))); } /* open on the district, not on all five miles around it */
   map.sun(memory.get('atlas46-sun') === '1'); $('sun').setAttribute('aria-pressed', memory.get('atlas46-sun') === '1'); map.fit(); $('map').dataset.low = $('quick').offsetHeight; map.layers(on);
   await Promise.all([walksReady(), slimReady()]).catch(() => {}); landReady().catch(() => {}); setTimeout(hoses, 700); /* so the first address card opens quickly */
   await sky().catch(() => {});
@@ -124,7 +125,9 @@ const CALLS = {
 let call = 'all', shown = null;
 function chooser() { const g = el('div', 'chips calls'); for (const k in CALLS) { const b = el('button', '', CALLS[k][0]); b.type = 'button'; b.dataset.call = k; b.setAttribute('aria-pressed', call === k); b.onclick = () => { call = k; card(placeCard(...shown)); }; g.append(b); } return g; }
 /* Every fact from a public list says which list and how old. */
-const from = m => m.pin ? `${m.src}. ${m.checked ? 'Checked.' : 'Not checked yet.'}` : m.src ? `${m.src}. Not checked by an officer.` : '';
+const from = m => m.pin ? `${m.src}. ${m.checked ? 'Checked.' : 'Not checked yet.'}` : m.src ? `${m.src}. Not checked by an officer.` : m.co ? `From ${companyOf(m.co)}` : '';
+/* Pins another fire company put on the shared map say whose they are. */
+const companyOf = n => { const s = (book.D.stations || []).find(q => q.no === n); return s ? `${s.name.split(',')[0]} (${n})` : typeof n === 'string' ? n : `Station ${n}`; };
 const item = (m, r, cls) => fact(r ? `${m.kind}, ${off(r)}` : m.kind === 'Building/House Number' ? 'Name or note' : m.kind, words(m) + (r ? '' : m.away || ''), from(m), cls);
 const onlyIar = list => list.some(m => !m.src) ? iar() : null;
 const gps = (x, y) => { const la = book.D.from[1] + y / 1e5, lo = -(book.D.from[0] + x / 1e5), dm = v => `${Math.floor(v)}\u00b0${((v % 1) * 60).toFixed(2)}'`; return `${la.toFixed(5)}, -${lo.toFixed(5)}\nHelicopter: N${dm(la)} W${dm(lo)}`; };

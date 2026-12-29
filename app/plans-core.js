@@ -45,9 +45,9 @@ self.PLANS = (() => {
     D.hydrants = D.hydrants.filter(h => {
       const name = h.t || '', src = h.source || '', all = `${name} ${h.notes || ''}`; h.pvt = /PVT|PRIVATE/i.test(name);
       if (/not for fire/i.test(all)) { h.ok = 0; h.s = 'Not for fire department use'; return true; }
-      const fill = /TANK|LAKE|POND|RIVER|STREAM|RESERVOIR|CISTERN|POOL/i.test(src) || /DRAFT|CIST|POND|TANK/i.test(name), foam = /MONITOR/i.test(src) || /^HYDRANT MONITOR/i.test(h.notes || '') || /FDC/i.test(name);
+      const fill = /DRY HYD|TANK|LAKE|POND|RIVER|STREAM|RESERVOIR|CISTERN|POOL/i.test(src) || /DRAFT|CIST|POND|TANK/i.test(name), foam = /MONITOR/i.test(src) || /^HYDRANT MONITOR/i.test(h.notes || '') || /FDC/i.test(name);
       if (!fill && !foam) return true;
-      D.items.push({ i: h.i, k: kindNo(fill ? 'Fill site' : 'Foam monitor or connection'), t: name, n: [h.ok ? '' : 'OUT OF SERVICE', h.notes, h.size && 'Outlets ' + h.size, h.thread && !/^(N\/A|NONE)$/i.test(h.thread) && 'Thread ' + h.thread].filter(Boolean).join('. '), a: h.addr || '', x: h.x, y: h.y, d: [] }); return false;
+      D.items.push({ i: h.i, k: kindNo(fill ? 'Fill site' : 'Foam monitor or connection'), t: name, n: [h.ok ? '' : 'OUT OF SERVICE', h.notes, h.size && 'Outlets ' + h.size, h.thread && !/^(N\/A|NONE)$/i.test(h.thread) && 'Thread ' + h.thread].filter(Boolean).join('. '), a: h.addr || '', x: h.x, y: h.y, d: [], ...(h.co ? { co: h.co } : {}) }); return false;
     });
     (D.stations || []).forEach(s => D.items.push({ k: kindNo('Fire house'), t: s.name, n: '', a: `${s.addr}, ${s.town}`, x: s.x, y: s.y, d: [], st: s.no, src: 'Hunterdon County directory, December 2026' }));
     /* Landing zones and fill sites, one entry each. The company's list has some of them twice, under two numbers. sites is the list after every one was checked against its coordinates and the 2025 aerial photo. */
@@ -172,7 +172,7 @@ self.PLANS = (() => {
     }
     const stations = D.items.filter(m => m.kind === 'Fire house').sort((a, b) => a.st - b.st || a.t.localeCompare(b.t)), home46 = stations.find(m => m.st === 46);
     /* What the two Closest buttons choose from. Not airports, not anything marked out of service, not anything the list disagrees with itself about. */
-    const spots = t => D.items.filter(m => m.kind === (t === 'L' ? 'Helicopter Landing Zone' : 'Fill site') || t === 'F' && m.kind === 'Non-Hydrant Water Source').filter(m => !(m.site && m.site.ask) && !/OUT OF SERVICE|\bOOS\b/i.test(m.t + m.n));
+    const spots = t => D.items.filter(m => m.kind === (t === 'L' ? 'Helicopter Landing Zone' : 'Fill site') || t === 'F' && m.kind === 'Non-Hydrant Water Source').filter(m => !(m.site && m.site.ask) && !(m.co && !m.site) && !/OUT OF SERVICE|\bOOS\b/i.test(m.t + m.n));
     const reach = (x, y) => { const f = D.far || [0, 0, ...D.size]; return x >= f[0] && y >= f[1] && x <= f[2] && y <= f[3]; };
     return { spots, reach, stations, home46, inside, trails, trailsNear, place, unplace, pinned, streets, cross, ponds, lines, flood, chain, D, N, squeeze, meters, compass, door, search, about, closest, address, townOf: j => spoken(townOf(j)), known, zonesAt, nearest, rows, names, at };
   }

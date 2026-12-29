@@ -1,6 +1,6 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.20.4';
+const VERSION = '1.20.5';
 const FILES = [
  [
   "app.css",
@@ -12,7 +12,7 @@ const FILES = [
  ],
  [
   "boxes-page.js",
-  "sha256-t3Je6uipluV1HmztiRCw7fVMYSsAu8HqfUIR7IdSdw4="
+  "sha256-IL4FEaKevoLNKWAvb6MmlwPlSM9hKpx8eng2ZuigsqM="
  ],
  [
   "boxes.html",
@@ -20,7 +20,7 @@ const FILES = [
  ],
  [
   "boxes.js",
-  "sha256-oYHcFTFxxhXXTU0LlUpAVoom0o+O1dtCKeBrQXJ15oM="
+  "sha256-aIROSY2WnglUxfl2xD2HhpY7kh4iDjm2o0A2ZuIoCgM="
  ],
  [
   "conditions.html",
@@ -100,7 +100,7 @@ const FILES = [
  ],
  [
   "plans-core.js",
-  "sha256-veX4sUPczcyHkmxEAXOVLZtuH+arEXUocfJDm1HgwF4="
+  "sha256-cXVA6ggFCoQj6R4/Q8TxX9TwfVw3mAjLD0GJMNAXYOM="
  ],
  [
   "plans-hazmat.js",
@@ -132,7 +132,7 @@ const FILES = [
  ],
  [
   "plans.js",
-  "sha256-J99erQ7OOFAZPqQstIdH+cfITQbcr5CD6BtnYF9p6uw="
+  "sha256-Dn9+MhF3PkWaNGNVhKVGkUaqpBLr47LeoyAeEskffQ4="
  ],
  [
   "questions.js",
@@ -144,7 +144,7 @@ const FILES = [
  ],
  [
   "reports.js",
-  "sha256-rjTUvA4PcH5Fk6V2/QD8E+dfYQeAKo2IPPhJes9ph98="
+  "sha256-4l3PUXKKRuOtfaqNW0eenFkd8IPhJENAwZWx30r7ho4="
  ],
  [
   "route.js",
@@ -180,7 +180,7 @@ const FILES = [
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.20.4-1425961c';
+const CACHE = PREFIX + '1.20.5-bfaaee22';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away
