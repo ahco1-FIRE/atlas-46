@@ -21,7 +21,7 @@ r = H.supply(H.front(2).engine, H.front(2).door, only('HWY'))[0]; check('a highw
 { const back = { ...a, engine: { x: a.door.x, y: a.door.y - 400 * Y } }, l = H.beside(back, [plug('NEAR', 1100, 1010)]); check('a hydrant by a building far back from the road is offered, with the engine driven in', l.length === 1 && l[0].hose <= 200 && !H.beside(a, only('N')).length, l.map(q => [q.h.t, q.hose])); }
 for (const h of D.hydrants.filter(h => h.ok)) for (const f of [a, b, c]) { const q = H.supply(f.engine, f.door, [h])[0]; if (!q) continue; if (q.flat < q.straight || q.hose < q.flat * 1.1 || q.hose % 100) check('never less than the ground it covers', false, [h.t, q.flat, q.straight, q.hose]); }
 check('5-inch is always rounded up to whole 100 ft lengths, with 10% to spare', true, 'all lays');
-r = H.supply(a.engine, a.door, only('HWY'))[0]; check('800 ft on an engine: longer lays say how many engines', HOSE.CARRY.supply === 800 && r.engines === Math.ceil(r.hose / 800) && r.engines > 1, [r.hose, r.engines]);
+r = H.supply(a.engine, a.door, only('HWY'))[0]; check('1,000 ft on an engine: longer lays say how many engines', HOSE.CARRY.supply === 1000 && r.engines === Math.ceil(r.hose / 1000) && r.engines > 1, [r.hose, r.engines]);
 // The published rules. Fire Engineering: a 30 by 50 ft house, 10 ft back, one floor = 90 ft. A 130 by 50 ft apartment house, 40 ft back, third floor = 320 ft.
 {
   const read = (w, h, set, house, n, row) => { const b2 = PLANS.open(D), M2 = { names, roads, buildings: [ring([500, 500, w, h])] }, z = HOSE.open(b2, M2).inner({ engine: { x: 500 * X, y: (500 - set) * Y }, door: { x: 500 * X, y: 500 * Y }, roof: 0, house }, n); return { row: z.rows.find(k => k.name === row), z }; };
