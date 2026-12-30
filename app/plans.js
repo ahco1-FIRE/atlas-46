@@ -101,6 +101,7 @@ function tap(x, y, hits, m) {
   busy++; if (!$('ruler').hidden) return mark(hits.length ? hits[0].x : x, hits.length ? hits[0].y : y);
   $('toolbox').hidden = true;
   if (hits.length) { const h = hits[0]; if (h.st) return openStation(h); return h.kind && h.p >= 0 ? openPlace(h.p) : openSpot(h.x, h.y, h); }
+  if (m > .1 && gasTap(x, y, m)) return;
   const j = m > .25 ? book.closest(x, y, Math.min(60, 40 / m)) : -1; if (j >= 0) return openPlace(j); if (m > .25) { closeCard(); map.pin(null); noWay(); near.from = null; groundHere(x, y); } else map.zoom(2.2, ...map.spot(x, y));
 }
 function card(parts) { boxBack = null; if (lay) noHose(); noWay(); if (!$('ruler').hidden) off2(); adding(false); $('toolbox').hidden = true; $('viewpick').hidden = $('layerbox').hidden = true; $('card').replaceChildren(...parts); $('card').hidden = false; $('card').scrollTop = 0; document.body.classList.add('carded'); }

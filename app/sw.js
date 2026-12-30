@@ -1,6 +1,6 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.20.8';
+const VERSION = '1.20.9';
 const FILES = [
  [
   "app.css",
@@ -120,11 +120,11 @@ const FILES = [
  ],
  [
   "plans-lines.js",
-  "sha256-iUc462+nawYsXByHbnmpPnV62kF2MXT1OQqxrgMTunw="
+  "sha256-z8BoUgjZiWtm+1CRytXoprQwV/mxAahhCi3rT+MkGLc="
  ],
  [
   "plans-map.js",
-  "sha256-oGJ54MYmZQKO9TtcyoVCL/R5xMyX9JYxnesTa+5Cj/8="
+  "sha256-XnfSe7E0pfUhsD3xJAY1ISsC6RtRuVgIHfGE+eHkaGk="
  ],
  [
   "plans-near.js",
@@ -148,7 +148,7 @@ const FILES = [
  ],
  [
   "plans.js",
-  "sha256-/NuNAC62d+7WYMpeqPyaazrMlFGTsuurVM/f3NRy42k="
+  "sha256-xccfptAHRg/n0yhGiqyhhNyF1z+bTASpaeHYQUgsJr0="
  ],
  [
   "questions.js",
@@ -200,7 +200,7 @@ const FILES = [
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.20.8-f155171b';
+const CACHE = PREFIX + '1.20.9-9da5cdf2';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away
