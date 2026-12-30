@@ -2,6 +2,7 @@
 Run: python3 tools/preplans.py --iar map.json --docs folder --archive archive.json --open folder --out folder
   --iar      copy of the IamResponding map (hydrants, markers, zones, documents)
   --near     the same map's pins, box lines and files from neighboring companies (each entry carries its station number as co). --neardocs is the folder with those files
+  --mileposts made by tools/miles.py: highway mile markers and the ways on and off Interstate 78
   --docs     the files attached to it            --archive  the company's own older preplans, typed up as facts
   --county   county-wide roads.json, towns.json and stations.json (checked fire house list), so the map reaches every station
   --photos   folder made by tools/photos.py: photos.json and photo-*.bin, passed along as they are
@@ -11,7 +12,7 @@ Out: index.json (what is where), map.json (the map drawing), docs-0 to docs-f (t
 import argparse,collections,datetime,glob,hashlib,html,html.parser,json,math,os,re,struct,subprocess,sys,tempfile,time,zoneinfo
 import shapefile
 from shapely.geometry import shape,box,LineString,Polygon
-A=argparse.ArgumentParser();A.add_argument('--around',default='');A.add_argument('--miles',type=float,default=5);[A.add_argument('--'+k) for k in ['iar','docs','archive','open','out','county','photos','ground','erg','form23','streets','oneway','sites','boxes','packed','near','neardocs']];A=A.parse_args()
+A=argparse.ArgumentParser();A.add_argument('--around',default='');A.add_argument('--miles',type=float,default=5);[A.add_argument('--'+k) for k in ['iar','docs','archive','open','out','county','photos','ground','erg','form23','streets','oneway','sites','boxes','packed','near','neardocs','mileposts']];A=A.parse_args()
 os.makedirs(A.out,exist_ok=True);read=lambda p:json.load(open(p)) if p and os.path.exists(p) else None
 said=[];say=lambda *a:(said.append(' '.join(map(str,a))),print(*a))
 
@@ -333,7 +334,11 @@ for d in sorted(docs,key=lambda d:d['h']):
 today=datetime.date.today().isoformat();put=lambda n,o:open(f'{A.out}/{n}','w').write(json.dumps(o,separators=(',',':')))
 # --boxes: what each fire box covers, who goes first, and how much of it has hydrants. From the company's own lists.
 # --sites: landing zones and fill sites, one entry each, checked by hand against coordinates and aerial photos.
-put('index.json',{'v':1,'made':today,**({'sites':read(A.sites)} if A.sites else {}),**({'boxes':read(A.boxes)} if A.boxes else {}),'from':[W,S],'size':[X(E),Y(N)],**({'far':edge_,'stations':stations} if stations else {}),'iar':datetime.datetime.fromisoformat(iar['readAt'].replace('Z','+00:00')).astimezone(zoneinfo.ZoneInfo('America/New_York')).date().isoformat() if iar.get('readAt') else '',**({'near':near['readAt'][:10]} if near.get('readAt') else {}),'tax':newest,'kinds':kinds,'towns':towns,'streets':streets,'facts':facts,'places':P,'items':items,'hydrants':hyd,'zones':zones,'plans':plans,'docs':docs,'ponds':ponds,'flood':flood,'hv':hv,'trails':trails})
+def mileposts(q):
+    # the same points, counted from this map's own corner
+    dx,dy=round((q['from'][0]-W)*1e5),round((q['from'][1]-S)*1e5);move=lambda l:[z and [z[0]+dx,z[1]+dy] for z in l]
+    return [{**r,'r':[{**u,'p':move(u['p']),**({'q':move(u['q'])} if 'q' in u else {})} for u in r['r']]} for r in q['roads']]
+put('index.json',{'v':1,'made':today,**({'miles':mileposts(read(A.mileposts))} if A.mileposts else {}),**({'sites':read(A.sites)} if A.sites else {}),**({'boxes':read(A.boxes)} if A.boxes else {}),'from':[W,S],'size':[X(E),Y(N)],**({'far':edge_,'stations':stations} if stations else {}),'iar':datetime.datetime.fromisoformat(iar['readAt'].replace('Z','+00:00')).astimezone(zoneinfo.ZoneInfo('America/New_York')).date().isoformat() if iar.get('readAt') else '',**({'near':near['readAt'][:10]} if near.get('readAt') else {}),'tax':newest,'kinds':kinds,'towns':towns,'streets':streets,'facts':facts,'places':P,'items':items,'hydrants':hyd,'zones':zones,'plans':plans,'docs':docs,'ponds':ponds,'flood':flood,'hv':hv,'trails':trails})
 # Business names go on the addresses they match. The app's own address reader does the matching, so both always agree.
 b=f'{A.open}/ov_place.json'
 if os.path.exists(b): say(subprocess.run(['node',os.path.dirname(os.path.abspath(__file__))+'/names.mjs',f'{A.out}/index.json',b],check=True,capture_output=True,text=True).stdout.strip())
