@@ -56,3 +56,21 @@ Fonts: Barlow and Barlow Condensed, SIL Open Font License (`app/fonts/LICENSE.tx
 
 Do not change without his OK. ATLAS and slogan: white `#f4f7f8`. 46, icon ring and main button: red `#f23b3b`.
 Background: `#0b0f12` with contour lines. Icon: white 46 inside the red ring.
+
+## Home Base (station computers)
+
+Forms: Station 2 prints like Form 15 and the Station 1 call report like Form 14 (PAGES in receiver/Code.gs, screen in app/callreport.js). If a controlled form is revised, change it there too. Members are emailed the attendance only, never the call report.
+
+Folder of record: a numbered copy of every paper and every submitted Field Notes, apart from the officers' folders. Nothing there is moved or deleted by the program. All emails go through send() in the receiver.
+
+Field Notes has one Submit button (Finish tab). Field Notes never print: they go to the call folder, the folder of record and by email. A tablet files quietly: nothing prints and no member is emailed unless somebody picks it under Extra copies (q.at, q.copies). The station computers print (Station 1 always) and email the members by themselves, and Station 1 can bring in the people and the run report a tablet sent. Both directions can be pulled with a button: a station screen brings in what the tablets submitted (field in recentCalls), and a tablet shows who the stations listed for its own call (whoWasThere). Call folders live in AHCO1 Division of Fire, Officers, Run Reports (Script Property RUN_REPORTS). The Field Notes there are a copy made on Submit (mirror in Code.gs), because folders cannot be moved between shared drives with this account's role; it goes to the Trash with the working notes after 60 days. The quick way (reports.html#quick, r.quick) is only those two papers and can be submitted by itself; 'Keep going' turns it into full Field Notes. The tablet never talks to a printer: it goes tablet, Google, station computer, printer, so any internet will do. A tablet says printed only after the station computer confirms it (printCheck). A printer with an email address gets the PDF by email.
+
+Admin panel (app/office.js): one panel for the tablet and station Admin page (admin.html) and for Master Control. tools/build.mjs copies it into the Master Control page. Ranks live in column D of the member sheet. The Admin page opens with an Admin password, made only in Master Control. Never put a PIN in this code: it is public.
+
+Officer in charge (claim.html): on tablets and both station computers. An officer claims a call nobody is in charge of, or passes one on, with a PIN. `remind` in the receiver emails the Captain once a day while a call has no officer, and from the second day whoever has Backup in column D.
+
+`app/homebase.html` is the screen for the computers in Stations 1 and 2. A device whose one-time code is named STATION-1 or STATION-2 opens it by itself and can open nothing else.
+The receiver joins Field Notes and station attendance by call number (CALLS in `receiver/Code.gs`), one folder per call, inside the folder of the officer in charge.
+Officers cannot open those folders until `turnOnSharing` is run in the receiver. Column D of the member sheet says who is an officer: Yes, or Acting. They set their own PIN on `app/pin.html`; only a scrambled copy is kept. Test: `python3 tests/homebase.py`.
+
+Station 1 paper: the receiver's Script Properties PRINTER_1 and PRINTER_2 (set on `app/admin.html`) is a printer's own email address, or the word `station` to have the Station 1 computer print, or empty for no automatic printing. The page layouts are the PAGES part of `receiver/Code.gs`; the build copies them to `app/pages.js`.
