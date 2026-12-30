@@ -2,6 +2,12 @@
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 const root = new URL('../app/', import.meta.url).pathname;
+/* The papers are described once, in the receiver. */
+const gs = readFileSync(new URL('../receiver/Code.gs', import.meta.url), 'utf8'), cutAt = [gs.indexOf('/* ==== PAGES'), gs.indexOf('/* ==== END PAGES')]; if (cutAt[0] < 0 || cutAt[1] < 0) throw new Error('The PAGES part of receiver/Code.gs is missing');
+writeFileSync(root + 'pages.js', "/* Built by tools/build.mjs from receiver/Code.gs. Do not edit by hand. */\n'use strict';\n" + gs.slice(cutAt[0], cutAt[1]));
+/* The Admin panel is written once, in app/office.js. Master Control is a page on its own, so it carries a copy. */
+const mc = new URL('../control/ATLAS 46 Master Control.html', import.meta.url), page = readFileSync(mc, 'utf8'), from = '/* OFFICE GOES HERE */\n', to = '/* OFFICE ENDS HERE */', x = page.indexOf(from), y = page.indexOf(to); if (x < 0 || y < x) throw new Error('Master Control lost its place for the Admin panel');
+const whole = page.slice(0, x + from.length) + readFileSync(root + 'office.js', 'utf8') + page.slice(y); if (whole !== page) writeFileSync(mc, whole);
 const skip = new Set(['sw.js', 'ping.txt', '.nojekyll', 'fonts/LICENSE.txt', 'fonts/JSPDF-LICENSE.txt', 'fonts/PDF-LIB-LICENSE.txt', 'install.html', 'install.js', 'install-qr.svg']);
 const list = readdirSync(root, { recursive: true, withFileTypes: true }).filter(d => d.isFile())
   .map(d => (d.parentPath + '/' + d.name).replace(/\/+/g, '/').slice(root.length)).filter(p => !skip.has(p)).sort();
