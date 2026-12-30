@@ -1,6 +1,6 @@
 // Runs the real receiver/Code.gs with a stand-in for Google Drive. Used by tests/sync.py only.
 import { readFileSync } from 'node:fs'; import vm from 'node:vm'; import http from 'node:http'; import { createHash, randomUUID } from 'node:crypto';
-const items = new Map(), props = new Map(); const cache = new Map(), mails = []; let reads = 0; let mode = 'ok', posts = 0, contributor = true, skip = 0;
+const items = new Map(), props = new Map(); const cache = new Map(), mails = []; let reads = 0; const naps = []; let mode = 'ok', posts = 0, contributor = true, skip = 0;
 const signed = b => [...b].map(x => x > 127 ? x - 256 : x);
 const iter = a => ({ hasNext: () => a.length > 0, next: () => a.shift() });
 class Item {
@@ -22,7 +22,7 @@ const ctx = vm.createContext({ console: { log() {}, error: e => console.error(e)
   Drive: { Files: { create: m => { const x = new Item(m.name, byId(m.parents[0]), Buffer.from('x')); x.sheet = true; x.grid = []; return { id: x.id } }, update: (_, id, b) => { byId(id).bytes = Buffer.from(b.bytes.map(x => x & 255)); } }, Permissions: { create: (b, id) => { const x = byId(id); (x.shared = x.shared || []).push({ id: randomUUID(), mail: b.emailAddress, role: b.role }); return x.shared.at(-1); }, remove: (id, pid) => { byId(id).shared = byId(id).shared.filter(p => p.id !== pid); } } }, CacheService: { getScriptCache: () => ({ get: k => cache.get(k), put: (k, v) => cache.set(k, v) }) }, MailApp: { getRemainingDailyQuota: () => 100, sendEmail: m => mails.push({ to: m.to, bcc: m.bcc || '', subject: m.subject, body: m.body, html: m.htmlBody || '', reply: m.replyTo || '', attached: m.attachments.map(a => a.mimeName) }) },
   LockService: { getScriptLock: () => ({ waitLock() {}, tryLock: () => true, releaseLock() {} }) },
   ContentService: { MimeType: { JSON: 1 }, createTextOutput: t => ({ t, setMimeType() { return this } }) },
-  Utilities: { DigestAlgorithm: { SHA_256: 1 }, formatDate: d => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(+d + skip * 864e5)), sleep() {}, getUuid: randomUUID, base64Encode: b => Buffer.from(b.map(x => x & 255)).toString('base64'), base64Decode: s => signed(Buffer.from(s, 'base64')), newBlob: (b, mime, name) => ({ bytes: typeof b === 'string' ? signed(Buffer.from(b)) : b, mime, name, getAs(m) { return ctx.Utilities.newBlob('%PDF' + b, m, name) }, setName(n) { this.name = this.mimeName = n; return this }, copyBlob() { return ctx.Utilities.newBlob(b, mime, name) } }),
+  Utilities: { DigestAlgorithm: { SHA_256: 1 }, formatDate: d => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(+d + skip * 864e5)), sleep(ms) { naps.push(ms); }, getUuid: randomUUID, base64Encode: b => Buffer.from(b.map(x => x & 255)).toString('base64'), base64Decode: s => signed(Buffer.from(s, 'base64')), newBlob: (b, mime, name) => ({ bytes: typeof b === 'string' ? signed(Buffer.from(b)) : b, mime, name, getAs(m) { return ctx.Utilities.newBlob('%PDF' + b, m, name) }, setName(n) { this.name = this.mimeName = n; return this }, copyBlob() { return ctx.Utilities.newBlob(b, mime, name) } }),
     computeDigest: (_, v) => signed(createHash('sha256').update(typeof v === 'string' ? v : Buffer.from(v.map(x => x & 255))).digest()) } });
 let people = [];
 // A small stand-in for Google Sheets: values only, by A1 range. The member list and the report log are separate sheets.
@@ -30,12 +30,14 @@ const num = s => [...s].reduce((n, c) => n * 26 + c.charCodeAt() - 64, 0) - 1, s
 const gridOf = id => byId(id).grid, title = new Map(), asked = [];
 const raw = (o, b) => { if (o.valueInputOption !== 'RAW' && !b.values.every(r => r.every(v => /^=HYPERLINK\("https:\/\/drive\.google\.com\/[\w\/?=.&-]+","Open folder"\)$/.test(v)))) throw new Error('must be RAW') };
 const putAll = (b, id, a) => { const g = gridOf(id), p = spot(a); b.values.forEach((row, n) => { while (g.length <= p.r + n) g.push([]); const line = g[p.r + n]; row.forEach((v, k) => { while (line.length <= p.c + k) line.push(''); line[p.c + k] = v; }); }); };
-ctx.Sheets = { Spreadsheets: { get: id => ({ sheets: [{ properties: { sheetId: 0, title: title.get(id) || 'Sheet1', gridProperties: { rowCount: 1000, columnCount: 26 } } }] }), batchUpdate: (b, id) => { b.requests.forEach(q => { asked.push(Object.keys(q)[0]); if (q.updateSheetProperties && q.updateSheetProperties.properties.title) title.set(id, q.updateSheetProperties.properties.title); }); }, Values: {
+let gets = 0, busy = 0, breakAt = ''; ctx.Sheets = { Spreadsheets: { get: id => ({ sheets: [{ properties: { sheetId: 0, title: title.get(id) || 'Sheet1', gridProperties: { rowCount: 1000, columnCount: 26 } } }] }), batchUpdate: (b, id) => { b.requests.forEach(q => { asked.push(Object.keys(q)[0]); if (q.updateSheetProperties && q.updateSheetProperties.properties.title) title.set(id, q.updateSheetProperties.properties.title); }); }, Values: {
   clear: (_, id) => { gridOf(id).length = 0 }, batchUpdate: (b, id) => { raw(b, { values: [] }); if (b.valueInputOption !== 'RAW') throw new Error('must be RAW'); b.data.forEach(d => putAll(d, id, d.range)); },
   get: (id, a) => { if (/A1:AZ6000/.test(a)) reads++; const g = byId(id).grid; if (!g) return { values: people }; const p = spot(a); return { values: g.slice(p.r, p.r2 + 1).map(x => x.slice(p.c, p.c2 + 1)) } },
   update: (b, id, a, o) => { raw(o, b); if (!byId(id).grid) { const m = /^D(\d+)$/.exec(a); people[m[1] - 2][3] = b.values[0][0]; return; } putAll(b, id, a); } } } };
 vm.runInContext(src, ctx); const MASTER = 'm'.repeat(64); props.set('master Test', createHash('sha256').update(MASTER).digest('hex'));
 const ask = o => { ctx.E = { postData: { contents: JSON.stringify(o) } }; return JSON.parse(vm.runInContext('doPost(E)', ctx).t); };
+for (const [o, n] of [[ctx.Sheets.Spreadsheets, 'get'], [ctx.Sheets.Spreadsheets.Values, 'get']]) { const real = o[n]; o[n] = (...a) => { if (busy > 0) { busy--; throw new Error("API call to sheets.spreadsheets.get failed with error: Quota exceeded for quota metric 'Read requests'"); } gets++; return real(...a); }; }
+{ const real = ctx.Sheets.Spreadsheets.Values.batchUpdate; ctx.Sheets.Spreadsheets.Values.batchUpdate = (...a) => { if (breakAt && --breakAt === 0) { breakAt = ''; throw new Error('Google stopped here'); } return real(...a); }; }
 const answers = new Map();
 http.createServer((q, r) => {
   const cors = { 'Access-Control-Allow-Origin': '*' };
@@ -47,6 +49,10 @@ http.createServer((q, r) => {
     if (q.url === '/props') return r.end(JSON.stringify(Object.fromEntries(props)));
     if (q.url.startsWith('/mode/')) { mode = q.url.slice(6); return r.end(); }
     if (q.url.startsWith('/uncache/')) { cache.delete(decodeURIComponent(q.url.slice(9))); return r.end(); }
+    if (q.url === '/gets') { const n = gets; gets = 0; return r.end(String(n)); } // every sheet read since the last time this was asked
+    if (q.url.startsWith('/busy/')) { busy = +q.url.slice(6); naps.length = 0; return r.end(); } // Google refuses this many sheet reads, the way it does when there were too many in a minute
+    if (q.url === '/naps') return r.end(JSON.stringify(naps));
+    if (q.url.startsWith('/break/')) { breakAt = +q.url.slice(7); return r.end(); } // the sheet write with this number fails, as if Google stopped in the middle
     if (q.url === '/reads') return r.end(String(reads));
     if (q.url === '/roles') return r.end(JSON.stringify(people));
     if (q.url === '/people') { people = JSON.parse(b); if (![...items.values()].some(x => x.name === 'ATLAS 46 active members')) new Item('ATLAS 46 active members', root, Buffer.from('x')).sheet = true; return r.end(); }
