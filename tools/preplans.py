@@ -12,7 +12,7 @@ Out: index.json (what is where), map.json (the map drawing), docs-0 to docs-f (t
 import argparse,collections,datetime,glob,hashlib,html,html.parser,json,math,os,re,struct,subprocess,sys,tempfile,time,zoneinfo
 import shapefile
 from shapely.geometry import shape,box,LineString,Polygon
-A=argparse.ArgumentParser();A.add_argument('--around',default='');A.add_argument('--miles',type=float,default=5);[A.add_argument('--'+k) for k in ['iar','docs','archive','open','out','county','photos','ground','erg','form23','streets','oneway','sites','boxes','packed','near','neardocs','mileposts']];A=A.parse_args()
+A=argparse.ArgumentParser();A.add_argument('--around',default='');A.add_argument('--miles',type=float,default=5);[A.add_argument('--'+k) for k in ['iar','docs','archive','open','out','county','photos','ground','erg','form23','streets','oneway','sites','boxes','packed','near','neardocs','mileposts','lines','heights']];A=A.parse_args()
 os.makedirs(A.out,exist_ok=True);read=lambda p:json.load(open(p)) if p and os.path.exists(p) else None
 said=[];say=lambda *a:(said.append(' '.join(map(str,a))),print(*a))
 
@@ -243,7 +243,9 @@ for r in O('nbi'):
     d=str(a['DATE_OF_INSPECT_090'] or '').zfill(4)
     if n: pub('Weight or height limit',name(a['FACILITY_CARRIED_007'])+' over '+name(a['FEATURES_DESC_006A']),'. '.join(n),'',r['geometry']['x'],r['geometry']['y'],f'Federal bridge list, inspected {int(d[:2])}/20{d[2:]}')
 rl=[LineString(q) for z in glob.glob(f'{A.open}/tl_2025_us_rails.zip') for t in shapefile.Reader(z).iterShapes(bbox=[W,S,E,N]) if len(t.points)>1 for q in [t.points]]
-for r in O('rrx'):
+for c in (read(A.lines) or {}).get('cross',[]) if A.lines else []: # made by tools/lines.py: only crossings that sit on a working track
+    pub('Railroad crossing ID',c[0],'. '.join(q for q in [c[1] or 'Private crossing',c[2] and 'Milepost '+c[2],c[3]+(f', trains up to {c[6]} mph' if c[6] else ''),c[4] and 'To stop trains call '+c[4],c[5] and 'Also on the federal list: '+c[5]] if q),'',W+c[7]/1e5,S+c[8]/1e5,'Federal crossing list. The blue sign at the crossing is the final word')
+for r in O('rrx') if not A.lines else []:
     a,g=r['attributes'],r['geometry'];off=min([l.distance(Point(g['x'],g['y'])) for l in rl] or [1])
     # The federal list puts some Morris and Warren County crossings here by mistake. Keep only Hunterdon ones that sit on the tracks.
     if a['COUNTYNAME']=='HUNTERDON' and a['CrossingPosition']=='At Grade' and off<.0006:
@@ -352,6 +354,8 @@ if A.photos:
 if A.streets: import shutil;shutil.copy(A.streets,A.out+'/streets.json');pics.append('streets.json') # streets of about 20 ft or less, read by eye off the aerial photos with tools/width.py
 if A.form23: import shutil;shutil.copy(A.form23,A.out+'/form23.pdf');pics.append('form23.pdf') # the company's blank Form 23, straight from 04 Forms
 if A.erg: import shutil;shutil.copy(A.erg,A.out+'/erg.json');pics.append('erg.json') # made by tools/erg.py
+if A.heights: import shutil;shutil.copy(A.heights,A.out+'/heights.bin');pics.append('heights.bin') # made by tools/heights.py
+if A.lines: import shutil;shutil.copy(A.lines,A.out+'/lines.json');pics.append('lines.json') # made by tools/lines.py
 if A.ground: import shutil;shutil.copy(A.ground,A.out+'/ground.bin');pics.append('ground.bin') # made by tools/ground.py
 for f in ['index.json','map.json',*sorted({d['f'] for d in docs}),*pics]: b=open(f'{A.out}/{f}','rb').read();files.append({'name':f,'size':len(b),'sha':hashlib.sha256(b).hexdigest()})
 put('manifest.json',{'made':today,'files':files});say('Files:',len(files),'Total MB:',round(sum(f['size'] for f in files)/1048576,1),'Largest MB:',round(max(f['size'] for f in files)/1048576,1))
