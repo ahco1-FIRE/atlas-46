@@ -20,7 +20,7 @@ function look() {
   if (!num) for (const r of book.search(t, 14)) {
     const P = D.places;
     if (r.street != null) { const s = FIREBOX.split(book, r.only || book.rows[r.street]), g = el('div', 'street'); g.append(el('b', '', D.streets[r.street]), el('small', '', r.towns.slice(0, 3).join(', '))); s.boxes.forEach(q => { const k = el('button', ''); k.dataset.go = q.n; k.append(el('span', '', q.n), el('small', '', `${q.lo < 1e9 ? q.lo === q.hi ? `Number ${q.lo}` : `Numbers ${q.lo} to ${q.hi}` : ''} (${q.c} address${q.c > 1 ? 'es' : ''})`)); k.onclick = () => go(q.n); g.append(k); }); if (s.gap) g.append(el('small', '', `${s.gap} of these ${s.gap > 1 ? 'are' : 'is'} just outside the drawn lines, so the closest box is used.`)); if (s.out) g.append(el('small', '', s.boxes.length ? `${s.out} address${s.out > 1 ? 'es' : ''} outside every box we have.` : 'Outside every box we have.')); if (s.boxes.length) streets.push(g); else away1.push(g); continue; }
-    const j = r.place, spot = j >= 0 ? [P.x[j], P.y[j], book.townOf(j)] : r.sign ? [r.sign.x, r.sign.y, ''] : null; if (!spot) continue; const name = r.title || book.address(j), where = j >= 0 ? `${r.title && r.title !== book.address(j) ? book.address(j) + ', ' : ''}${spot[2]}` : r.sign.addr || '', id = name + where; if (seen.has(id)) continue; seen.add(id);
+    const j = r.place, spot = r.mile ? [r.mile.x, r.mile.y, (c => c >= 0 ? book.townOf(c) : '')(book.closest(r.mile.x, r.mile.y, 400))] : j >= 0 ? [P.x[j], P.y[j], book.townOf(j)] : r.sign ? [r.sign.x, r.sign.y, ''] : null; if (!spot) continue; const name = r.title || book.address(j), where = j >= 0 ? `${r.title && r.title !== book.address(j) ? book.address(j) + ', ' : ''}${spot[2]}` : r.sign ? r.sign.addr || '' : spot[2], id = name + where; if (seen.has(id)) continue; seen.add(id);
     const b = FIREBOX.at(book, ...spot); if (b) spots.push(say1(b, name, where)); else { const k = el('div', 'none'); k.append(el('b', '', name), el('span', '', 'Outside every box we have'), el('small', '', where)); away2.push(k); }
   }
   streets.push(...away1); streets.length = Math.min(streets.length, 5); spots.push(...away2); spots.length = Math.min(spots.length, 8); /* ours first */
@@ -37,9 +37,9 @@ function draw() {
 addEventListener('scroll', () => { if (!location.hash.slice(1)) from = scrollY; }, { passive: true });
 $('q').addEventListener('input', () => { from = 0; if (book) look(); }); $('clear').onclick = () => { $('q').value = ''; from = 0; look(); $('q').focus(); }; $('q').addEventListener('keydown', e => { if (e.key === 'Enter') { $('q').blur(); const k = document.querySelectorAll('#boxes .boxrow,#boxes button[data-go],#boxes .finds button'); if (k.length === 1) k[0].click(); } });
 async function load() {
-  if (book) return; const a = await ATLAS.plans.file('index.json'); if (book) return;
+  if (book) { if (book.pins(await ATLAS.pins.list()) && at() !== 'BOX ') draw(); return; } const a = await ATLAS.plans.file('index.json'), pins = await ATLAS.pins.list(); if (book) return;
   if (!a) { const s = await ATLAS.plans.status(); $('boxes').replaceChildren(el('p', '', s.linked ? 'The boxes are not on this tablet yet. They come from the company Drive the first time it is on Wi-Fi, and then work with no signal.' : 'This tablet is not linked to the company Drive yet, so there is nothing here.')); return; }
-  book = PLANS.open(JSON.parse(new TextDecoder().decode(a))); draw(); self.boxBook = book;
+  book = PLANS.open(JSON.parse(new TextDecoder().decode(a))); book.pins(pins); draw(); self.boxBook = book;
 }
 addEventListener('hashchange', draw);
 ATLAS.start(() => { load().catch(err => { console.error(err); $('boxes').replaceChildren(el('p', '', 'The boxes could not be opened. Connect to Wi-Fi, then open this again.')); }); });

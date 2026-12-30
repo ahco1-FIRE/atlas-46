@@ -9,7 +9,7 @@ function waterAt(a) {
   return { c: 'dry', t: 'No hydrant in reach', s: `Plan on RURAL WATER OPERATIONS.${w ? ` Closest one mapped is ${ft}` : ''}` };
 }
 function boxLine(a, me, thing) {
-  const here = FIREBOX.at(book, a.x, a.y, a.town || (me && me.town) || (thing && thing.kind ? book.townOf(Math.max(0, book.closest(a.x, a.y, 400))) : ''), me && !me.coord ? me.far * PLANS.FEET : 0); let w = thing && !thing.kind && thing.flow !== undefined ? null : waterAt(a);
+  const here = FIREBOX.at(book, a.x, a.y, a.town || (me && me.town) || (thing && thing.kind ? book.townOf(Math.max(0, book.closest(a.x, a.y, 400))) : ''), me && !me.coord ? me.far * PLANS.FEET : 0); let w = me && (me.hw ? me.hw.h.x : (m => m && m.h.x && m.m < 12)(book.mileAt(a.x, a.y))) /* fences and walls along an interstate: a hydrant close by may still be out of reach */ ? null : thing && !thing.kind && thing.flow !== undefined ? null : waterAt(a);
   if (w && w.c === 'dry' && !here) w = null; /* outside our boxes we do not hold every hydrant, so nothing is said about ones we cannot see */
   if (!here && !w) return null; const s = el('section', 'boxline ' + (w ? w.c : '')), d = el('div'); s.id = 'boxline';
   if (here) d.append(el('b', '', here.name)); if (w) d.append(el('strong', '', w.t)); const small = [w && w.s, here && here.small].filter(Boolean).join(' '); if (small) d.append(el('small', '', small)); s.append(d);

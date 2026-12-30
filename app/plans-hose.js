@@ -23,7 +23,7 @@ function hoseButton(a, title) {
 }
 function hose(j, x, y, name) {
   const f = setup(j, x, y); if (!f) return say('No road close enough to lay hose from.'); const known = floorsOf(j);
-  lay = { j, name, f, known, stories: Math.max(1, Math.ceil(known || 2)), pick: null, more: false }; hoseCard(true);
+  lay = { j, x, y, name, f, known, stories: Math.max(1, Math.ceil(known || 2)), pick: null, more: false }; hoseCard(true);
 }
 function hoseCard(fit) {
   const { f } = lay, H = hoses(), r = H.inner(f, lay.stories), list = H.supply(f.engine, f.door, book.D.hydrants, { want: 4 }), w = list.find(q => q.h === lay.pick) || list[0] || null, out = [head('Hose & Staging', lay.name)];
@@ -40,6 +40,7 @@ function hoseCard(fit) {
   else if (w) {
     kids.push(fact(`${comma(w.hose)} ft of 5-inch`, [`From ${named(w.h)}${w.h.pvt ? ' (PRIVATE)' : ''}`, flow(w.h), w.engines > 1 ? `needs ${w.engines} engines, at ${comma(HOSE.CARRY.supply)} ft each` : ''].filter(Boolean).join(', '), '', 'blue'));
     if (w.cross.length) kids.push(fact(`5-inch blocks ${roads(w.cross)}`, 'Marked on the map.', '', 'red'));
+    const L = lay, b = el('button', 'back small', 'This hydrant is not working'); b.id = 'badhere'; b.onclick = () => badForm(w.h, () => hose(L.j, L.x, L.y, L.name)); kids.push(b);
   }
   out.push(part('Hose', kids));
   /* staging. First to arrive get a job, by NHFA best practices 100.03 with hydrants and 100.04 without, and our own SOG 3(c) and 5(b). Everyone after that stages. hose.js decides who can fit; this part only puts it in words. */

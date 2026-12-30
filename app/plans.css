@@ -83,3 +83,5 @@
 .page main:has(#boxes){max-width:60rem}.page .away{text-decoration:none}
 #card{grid-auto-rows:max-content} /* a button grows with its words, it never cuts them off */
 @media(max-width:480px){.boxline{display:grid}.page .bar h2{font-size:1.7rem}}
+
+.part .back.small { width: auto; justify-self: start; align-self: flex-start; min-height: 48px; padding: 8px 14px; font-size: 1rem; }

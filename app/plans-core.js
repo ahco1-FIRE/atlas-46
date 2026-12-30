@@ -84,7 +84,7 @@ self.PLANS = (() => {
     const favor = (list, town, kind) => list.map(r => { if (r.street != null) { const at = rows[r.street].filter(j => norm(townOf(j).replace(/ (Township|Borough|Town)$/, '')) === town); return at.length ? { ...r, only: at, towns: [...new Set(at.map(j => spoken(townOf(j))))], count: at.length } : { ...r, rank: r.rank + 50 }; } const j = r.place >= 0 ? r.place : -1, t = j >= 0 ? townOf(j) : '', yes = t && norm(t.replace(/ (Township|Borough|Town)$/, '')) === town; return { ...r, rank: r.rank + (yes ? kind && !(kind === 'Borough' ? !/ (Township|Town)$/.test(t) : t.endsWith(' ' + kind)) ? 20 : 0 : 50) }; }).sort((x, y) => x.rank - y.rank);
     const townIn = t => { let s = norm(t).replace(/^TOWN OF (.+)$/, '$1 TOWN'), kind = ''; const m = / ?(\w+)$/.exec(s); if (m && KINDS[m[1]] && s !== m[1]) { kind = KINDS[m[1]]; s = s.slice(0, -m[0].length); } return [s, kind]; };
     function search(text, most = 30) {
-      if (coords(text)) return look(text, most); text = String(text).slice(0, 200);
+      if (coords(text)) return look(text, most); const m = milesIn(text); if (m) return Object.assign(m.slice(0, 8), { none: m.none }); text = String(text).slice(0, 200);
       const cut = text.replace(/[\s,]+(?:n\.?\s?j\.?|new jersey)?[\s,]*(?:0[78]\d{3}(?:-\d{4})?)?\s*$/i, ''), [base, after] = (cut || text).split(',').map(t => t.trim());
       if (after) { const [town, kind] = townIn(after), out = look(base, 200); if (out.length) return (short.includes(town) ? favor(out, town, kind) : out).slice(0, most); }
       const out = look(base, most); if (out.length) return out;
@@ -152,13 +152,71 @@ self.PLANS = (() => {
     }
     /* ---- pins an officer added with the tablet ---- */
     function place(q) {
+      const bad = /^(OUT|OK) hydrant (\S+)$/i.exec(q.flow || ''); if (bad) return report(q, bad[1].toUpperCase() === 'OUT', bad[2]);
       const x = Math.round((q.lng - D.from[0]) * 1e5), y = Math.round((q.lat - D.from[1]) * 1e5), said = [q.note, q.near].filter(Boolean).join('. ');
       const m = { pin: q.id, own: q.tablet, checked: !!q.checked, x, y, photo: !!q.photo, src: `Added by ${[q.by, q.tablet].filter(Boolean).join(', ') || 'a tablet'}, ${q.date}` };
-      if (q.kind === 'Hydrant') { Object.assign(m, { i: q.id, t: '', ok: 1, s: 'Not known', flow: q.flow || '', notes: said, addr: q.address || '' }); D.hydrants.push(m); return m; }
+      if (q.kind === 'Hydrant') { Object.assign(m, { i: q.id, t: '', ok: 1, s: 'Not known', flow: q.flow || '', notes: said, addr: q.address || '' }); D.hydrants.push(m); settle(); return m; }
       Object.assign(m, { i: q.id, k: kindNo(q.kind), kind: q.kind, no: D.items.length, t: '', n: said, a: q.address || '', d: [], p: door(q.address, x, y, 500) }); D.items.push(m); add(m.p, m); sets.forEach(([k, l]) => { if (k.includes(m.kind)) l.push(m); }); if (said) named.push({ w: norm(said), t: said.slice(0, 70), item: m, minor: 0 }); return m;
     }
-    function unplace(id) { const out = l => { for (let k = l.length - 1; k >= 0; k--) if (l[k].pin === id) l.splice(k, 1); }; out(D.hydrants); out(D.items); sets.forEach(([, l]) => out(l)); at.forEach(l => out(l)); for (let k = named.length - 1; k >= 0; k--) if (named[k].item && named[k].item.pin === id) named.splice(k, 1); }
-    const pinned = () => [...D.hydrants, ...D.items].filter(m => m.pin);
+    function unplace(id) { const out = l => { for (let k = l.length - 1; k >= 0; k--) if (l[k].pin === id) l.splice(k, 1); }; out(D.hydrants); out(D.items); out(reports); sets.forEach(([, l]) => out(l)); at.forEach(l => out(l)); for (let k = named.length - 1; k >= 0; k--) if (named[k].item && named[k].item.pin === id) named.splice(k, 1); settle(); }
+    const pinned = () => [...D.hydrants, ...D.items, ...reports].filter(m => m.pin);
+
+    /* ---- highways: a mile marker is as good as an address ---- */
+    const SIDES = { N: 0, E: 0, S: 1, W: 1 }, highways = D.miles || [], SIDE = '(NORTH|SOUTH|EAST|WEST)(?: ?BOUND)?|([NSEW])B?';
+    /* Where a mile is. side 1 is the lanes going the other way: west or south. */
+    function mileSpot(h, mp, side) {
+      for (const r of h.r) { const k = Math.round((mp * 10 - r.m) * 1e6) / 1e6; if (k < 0 || k > r.p.length - 1) continue; const i = Math.min(Math.floor(k), r.p.length - 2), t = k - i, q = r.q && r.q[i] && r.q[i + 1], l = side && q ? r.q : r.p; return { h, mp, side, split: !!q, x: l[i][0] + t * (l[i + 1][0] - l[i][0]), y: l[i][1] + t * (l[i + 1][1] - l[i][1]) }; }
+      return null;
+    }
+    const mileName = m => `${m.h.n}${m.split ? ' ' + m.h.d[m.side] : ''}, mile ${m.mp.toFixed(Math.abs(m.mp * 10 - Math.round(m.mp * 10)) > 1e-6 ? 2 : 1)}`;
+    /* "78 west mm 17.5", "I-78 E mile marker 17", "Route 31 mile 33", "mile 17.5", or just "78 17.5". Nothing at all means the words were not about a mile marker. */
+    function milesIn(text) {
+      if (!highways.length) return null; const s = String(text).toUpperCase().replace(/[^A-Z0-9.,#]+/g, ' ').trim(); let mp, rest;
+      const said = /^(\d{1,3}\.\d{1,2}) ?(?:MILE ?(?:MARKER|POST)|MM)\b/.exec(s) || /\b(?:MILE ?(?:MARKER|POST)?|MM|MP|MARKER) ?#? ?(\d{1,3}(?:\.\d{1,2})?)(?![\d.]*\d)/.exec(s);
+      if (said) { mp = +said[1]; rest = (s.slice(0, said.index) + ' , ' + s.slice(said.index + said[0].length)).trim(); }
+      else { const m = new RegExp('^((?:[A-Z]+ ?){0,2}\\d{2,3} ?(?:' + SIDE + ')?) (\\d{1,2}\\.\\d{1,2})$').exec(s); if (!m) return null; mp = +m[m.length - 1]; rest = m[1]; }
+      let h = null, side = -1; const road = new RegExp('(?<![A-Z\\d.])(?:(?:I|INTERSTATE|US|NJ|STATE|ROUTE|RT|RTE|HWY|HIGHWAY|SR) ?)*(\\d{2,3})(?: ?(?:' + SIDE + '))?(?![A-Z\\d])', 'g');
+      for (const m of rest.matchAll(road)) { h = highways.find(q => q.k === m[1]); if (!h) return null; const d = (m[2] || m[3] || '')[0]; if (d && h.d.some(n => n[0] === d)) side = SIDES[d]; break; }
+      const word = new RegExp('\\b(?:(NORTH|SOUTH|EAST|WEST)(?: ?BOUND)?|([NSEW])B)\\b(?! AMWELL)').exec(rest), d2 = word && (word[1] || word[2])[0]; if (side < 0 && d2 && (!h || h.d.some(n => n[0] === d2))) side = SIDES[d2];
+      if (!h && rest.replace(word ? word[0] : '', '').replace(/\b(?:AT|ON|THE|NEAR)\b/g, '').replace(/[ ,.]/g, '')) return null;
+      const home = D.items.find(m => m.st === 46) || { x: D.size[0] / 2, y: D.size[1] / 2 }, out = [];
+      for (const q of h ? [h] : highways.filter(q => !d2 || q.d.some(n => n[0] === d2))) for (const k of [0, 1]) { if (side >= 0 && k !== side && mileSpot(q, mp, 0)?.split) continue; const m = mileSpot(q, mp, k); if (!m || k && !m.split) continue; out.push({ mile: m, title: mileName(m), rank: meters(home.x, home.y, m.x, m.y) }); }
+      if (!h) out.sort((a, b) => a.rank - b.rank); out.none = h && !out.length ? `${h.n} has these miles on this map: ${h.r.map(r => `${(r.m / 10).toFixed(1)} to ${((r.m + r.p.length - 1) / 10).toFixed(1)}`).join(', ')}.` : ''; return out;
+    }
+    /* The mile at a spot on a highway, or nothing if it is not on one. Between two tenths, the closest point on the line. */
+    function mileAt(x, y, far = 45) {
+      let best = null; for (const h of highways) for (const r of h.r) for (const [k, l] of [r.p, r.q].entries()) if (l) for (let i = 1; i < l.length; i++) {
+        const a = l[i - 1], b = l[i]; if (!a || !b || Math.abs(a[1] - y) > 400) continue; const dx = (b[0] - a[0]) * squeeze, dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * squeeze * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))), m = meters(x, y, a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])); if (m <= far && (!best || m < best.m)) best = { h, side: k, mp: Math.round((r.m + i - 1 + t) * 10) / 100, m };
+      } return best;
+    }
+    /* The way in, the last way out before it, and where rigs can turn around. The way in is always behind the crash, in the direction of travel. */
+    let turns = null;
+    function ways(m) {
+      turns ||= D.items.filter(q => q.kind === 'Highway Turnaround Point').map(q => ({ q, at: mileAt(q.x, q.y, 60) })).filter(r => r.at);
+      const s = m.side ? -1 : 1, x = m.h.x && m.h.x[m.side ? '-' : '+'], behind = l => l.map(([mp, exit, from]) => ({ mp, exit, from, away: (m.mp - mp) * s })).filter(r => r.away > .05).sort((a, b) => a.away - b.away), t = turns.filter(r => r.at.h === m.h).map(r => ({ name: r.q.t, co: r.q.co, mp: r.at.mp, away: (r.at.mp - m.mp) * s })).filter(r => Math.abs(r.away) <= 5).sort((a, b) => Math.abs(a.away) - Math.abs(b.away));
+      return { closed: !!x, on: x ? behind(x.on) : [], off: x ? behind(x.off)[0] || null : null, turns: [t.find(r => r.away <= 0), t.find(r => r.away > 0)].filter(Boolean) };
+    }
+
+    /* ---- hydrants somebody reported bad. A report travels as a map pin, so it works with no signal and reaches every tablet. The newest report on a hydrant wins. ---- */
+    const reports = [], hid = h => String(h.i || `${h.x}_${h.y}`), WHY = ['Out of service', 'Frozen', 'Blocked', 'Damaged'];
+    const badPin = (h, why, note) => ({ kind: 'Hazard', flow: `${why ? 'OUT' : 'OK'} hydrant ${hid(h)}`, note: `Hydrant ${h.t || 'with no number'} ${why ? why.toUpperCase() : 'BACK IN SERVICE'}.${note ? ' ' + note : ''}`, address: (h.addr || '').split(',').slice(0, 2).join(',').replace(/^[, ]+/, ''), lat: +(D.from[1] + h.y / 1e5).toFixed(6), lng: +(D.from[0] + h.x / 1e5).toFixed(6), how: 'Hydrant report' });
+    function settle() {
+      for (const h of D.hydrants) if (h.bad) { h.ok = h.was.ok; h.s = h.was.s; delete h.bad; delete h.was; } if (!reports.length) return;
+      const by = new Map(D.hydrants.map(h => [hid(h), h])), last = new Map();
+      reports.forEach(r => { const h = by.get(r.id) || (nearest(D.hydrants, r.x, r.y, 1, 8)[0] || {}).h; if (h && !(last.has(h) && last.get(h).date > r.date)) last.set(h, r); });
+      last.forEach((r, h) => { if (!r.out || !h.ok) return; h.was = { ok: h.ok, s: h.s }; h.ok = 0; h.s = r.why; h.bad = r; });
+    }
+    function report(q, out, id) {
+      const said = new RegExp(`^Hydrant .*?\\b(${WHY.join('|')})\\.? ?(.*)$`, 'i').exec(q.note || ''), why = said ? WHY.find(w => w.toUpperCase() === said[1].toUpperCase()) : WHY[0];
+      const r = { pin: q.id, own: q.tablet, checked: !!q.checked, report: true, id, out, why, note: said ? said[2] : out ? q.note || '' : '', date: q.date || '', by: [q.by, q.tablet].filter(Boolean).join(', '), x: Math.round((q.lng - D.from[0]) * 1e5), y: Math.round((q.lat - D.from[1]) * 1e5) }; reports.push(r); settle(); return r;
+    }
+    const badNow = () => D.hydrants.filter(h => h.bad);
+    /* Every app that shows hydrants calls this with ATLAS.pins.list(). It says how many things changed. */
+    function pins(list) {
+      const have = new Map(pinned().map(m => [m.pin, m])), want = new Set(list.map(p => p.id)); let n = 0; for (const id of have.keys()) if (!want.has(id)) { unplace(id); n++; }
+      for (const p of list) { const m = have.get(p.id); if (m && m.checked !== !!p.checked) { m.checked = !!p.checked; n++; } if (m && !m.photo && p.photo) m.photo = true; if (!m) { place(p); n++; } } return n;
+    }
+
 
     /* Everything about one spot. j is an address, or -1 for a spot on the map with no address of its own. */
     function about(j, x, y) {
@@ -174,7 +232,7 @@ self.PLANS = (() => {
     /* What the two Closest buttons choose from. Not airports, not anything marked out of service, not anything the list disagrees with itself about. */
     const spots = t => D.items.filter(m => m.kind === (t === 'L' ? 'Helicopter Landing Zone' : 'Fill site') || t === 'F' && m.kind === 'Non-Hydrant Water Source').filter(m => !(m.site && m.site.ask) && !(m.co && !m.site) && !/OUT OF SERVICE|\bOOS\b/i.test(m.t + m.n));
     const reach = (x, y) => { const f = D.far || [0, 0, ...D.size]; return x >= f[0] && y >= f[1] && x <= f[2] && y <= f[3]; };
-    return { spots, reach, stations, home46, inside, trails, trailsNear, place, unplace, pinned, streets, cross, ponds, lines, flood, chain, D, N, squeeze, meters, compass, door, search, about, closest, address, townOf: j => spoken(townOf(j)), known, zonesAt, nearest, rows, names, at };
+    return { milesIn, mileAt, mileSpot, mileName, ways, pins, badPin, badNow, WHY, spots, reach, stations, home46, inside, trails, trailsNear, place, unplace, pinned, streets, cross, ponds, lines, flood, chain, D, N, squeeze, meters, compass, door, search, about, closest, address, townOf: j => spoken(townOf(j)), known, zonesAt, nearest, rows, names, at };
   }
 
   /* A document is stored as one file: how many pages, how long each one is, then the pages as pictures. */

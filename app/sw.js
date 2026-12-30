@@ -1,6 +1,6 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.20.5';
+const VERSION = '1.20.6';
 const FILES = [
  [
   "app.css",
@@ -12,7 +12,7 @@ const FILES = [
  ],
  [
   "boxes-page.js",
-  "sha256-IL4FEaKevoLNKWAvb6MmlwPlSM9hKpx8eng2ZuigsqM="
+  "sha256-m0yRT93htTZylmPZtLDX4kAmH7aPHjl2STbqv+HUOl4="
  ],
  [
   "boxes.html",
@@ -20,7 +20,7 @@ const FILES = [
  ],
  [
   "boxes.js",
-  "sha256-aIROSY2WnglUxfl2xD2HhpY7kh4iDjm2o0A2ZuIoCgM="
+  "sha256-8L5oPysibw8Mtkfubz/U3vM8Fnn4a3HKcW3RDBvheW8="
  ],
  [
   "conditions.html",
@@ -96,11 +96,11 @@ const FILES = [
  ],
  [
   "plans-box.js",
-  "sha256-1VHeh1UJkkVrviRSkRQ01/9fUKDlWb9Rts7LGSEx+iE="
+  "sha256-cvQIichrj8xoOiS2O+K9jnGqUNsxoEJ00B1Eam3+7bo="
  ],
  [
   "plans-core.js",
-  "sha256-cXVA6ggFCoQj6R4/Q8TxX9TwfVw3mAjLD0GJMNAXYOM="
+  "sha256-5RwRfRljwyqKaHc2dCpn66WIgE/btYehNtMRmf8MpOE="
  ],
  [
   "plans-hazmat.js",
@@ -108,7 +108,7 @@ const FILES = [
  ],
  [
   "plans-hose.js",
-  "sha256-cY03u1UJNEsp6y7kH3vKm3W6GcF2GbgK1b5/muYy3vc="
+  "sha256-8IEmL6COr3Ey4bbGi22bjYQU98MoIxScmI2x1ZpYLU0="
  ],
  [
   "plans-map.js",
@@ -116,7 +116,11 @@ const FILES = [
  ],
  [
   "plans-near.js",
-  "sha256-MCc8hfn+LI2xyhI8UzxrCoGu6X2+/qmRgNiEK48Dw60="
+  "sha256-wNXFLI9H8guSikZLYPOeREiBiCBv3grJyfp2naxhFyg="
+ ],
+ [
+  "plans-road.js",
+  "sha256-xEPAK1tnQ64D67zr8ZAyDVS/2RUXzTQaejqsT96LeL8="
  ],
  [
   "plans-walk.js",
@@ -124,15 +128,15 @@ const FILES = [
  ],
  [
   "plans.css",
-  "sha256-dNBTDbwq5de/oWsUBDVUwfzPFTrSWqOeB4gsd1+7JSI="
+  "sha256-LzqjXZvkG4AZYyIuWcBo63nuH4zEpu6gF0Bnho2htLo="
  ],
  [
   "plans.html",
-  "sha256-AB3BW7yuqNvRjUcmmj7pNGs2ueTGi6wyHI9rOFNjx1A="
+  "sha256-fhIF1BGrjoMJHcdbAcEF4itFJJEz8NK0Zvd3jW7A30Y="
  ],
  [
   "plans.js",
-  "sha256-Dn9+MhF3PkWaNGNVhKVGkUaqpBLr47LeoyAeEskffQ4="
+  "sha256-K+9O4O3pVsvox40LnUqcnARxFgnHiR2+DDuTLtxL7XE="
  ],
  [
   "questions.js",
@@ -180,7 +184,7 @@ const FILES = [
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.20.5-bfaaee22';
+const CACHE = PREFIX + '1.20.6-0c3aba05';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away

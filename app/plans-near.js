@@ -10,7 +10,7 @@ function closest(t) {
   navigator.geolocation.getCurrentPosition(p => { if (mine !== busy) return; const x = (p.coords.longitude - book.D.from[0]) * 1e5, y = (p.coords.latitude - book.D.from[1]) * 1e5; if (!book.reach(x, y)) return say(`This tablet is outside the area on this map. ${ask}`); map.me({ x, y, far: p.coords.accuracy }); nearCard(t, { x, y, name: 'this tablet' }); }, () => say(`No position. ${ask}`), { enableHighAccuracy: true, timeout: 20000, maximumAge: 15000 });
 }
 function nearCard(t, from) {
-  const R = ways2(), P = book.D.places, start = R.start(from.x, from.y, from.j >= 0 ? book.D.streets[P.s[from.j]] : ''); if (!start) return say('No road close enough to measure from.');
+  const R = ways2(), P = book.D.places, start = from.any ? R.onto(from.x, from.y, { any: true, far: 120 }) : R.start(from.x, from.y, from.j >= 0 ? book.D.streets[P.s[from.j]] : ''); if (!start) return say('No road close enough to measure from.');
   const goal = m => ({ m, x: m.x, y: m.y, ...(m.site ? { g: m.site.g, inn: m.site.inn } : {}) }), all = book.spots(t).map(goal), list = R.to(start, all), rows = el('div', 'spots'), out = [];
   if (!list.length) return say('No way there by road on this map.');
   const row = (r, k) => {
