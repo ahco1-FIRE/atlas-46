@@ -19,7 +19,7 @@ function doGet() { return reply({ ok: true, message: 'ATLAS 46 receiver is on.' 
 
 function doPost(e) {
   try {
-    const q = JSON.parse(e.postData.contents);
+    TABS = {}; ROWS = null; const q = JSON.parse(e.postData.contents);
     if (q.do === 'setup') return reply(link(q));
     if (q.do === 'admin') return reply(admin(q));
     const no = refused(q); if (no) return reply(no); /* every request below comes from a device that is turned on */
@@ -155,8 +155,8 @@ function pinSheet(make) {
   if (!id) {
     id = Drive.Files.create({ name: PINS, mimeType: 'application/vnd.google-apps.spreadsheet', parents: [UPLOADS] }, null, { supportsAllDrives: true }).id;
     const tab = tabOf(id).sheetId, all = { sheetId: tab, startColumnIndex: 0, endColumnIndex: PIN_HEADS.length }, wide = [110, 100, 190, 300, 240, 260, 190, 160, 120, 260, 260, 100, 100, 200, 110];
-    Sheets.Spreadsheets.Values.update({ values: [PIN_HEADS] }, id, tabName(id) + 'A1:' + A1(PIN_HEADS.length - 1) + '1', { valueInputOption: 'RAW' });
-    Sheets.Spreadsheets.batchUpdate({ requests: [
+    calm('Values', 'update', { values: [PIN_HEADS] }, id, tabName(id) + 'A1:' + A1(PIN_HEADS.length - 1) + '1', { valueInputOption: 'RAW' });
+    calm('', 'batchUpdate', { requests: [
       { updateSheetProperties: { properties: { sheetId: tab, gridProperties: { frozenRowCount: 1 } }, fields: 'gridProperties.frozenRowCount' } },
       { repeatCell: { range: all, cell: { userEnteredFormat: { wrapStrategy: 'WRAP', verticalAlignment: 'MIDDLE', textFormat: { fontFamily: 'Arial', fontSize: 10 } } }, fields: 'userEnteredFormat(wrapStrategy,verticalAlignment,textFormat)' } },
       { repeatCell: { range: { sheetId: tab, startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: PIN_HEADS.length }, cell: { userEnteredFormat: { backgroundColor: { red: .7, green: .07, blue: .1 }, textFormat: { fontFamily: 'Arial', fontSize: 10, bold: true, foregroundColor: { red: 1, green: 1, blue: 1 } } } }, fields: 'userEnteredFormat(backgroundColor,textFormat)' } },
@@ -166,7 +166,7 @@ function pinSheet(make) {
   p.setProperty('PIN_SHEET', id); return id;
 }
 function readPins(id) {
-  const all = Sheets.Spreadsheets.Values.get(id, tabName(id) + 'A1:AZ6000', { valueRenderOption: 'UNFORMATTED_VALUE' }).values || [], top = all[0] || [], at = {};
+  const all = calm('Values', 'get', id, tabName(id) + 'A1:AZ6000', { valueRenderOption: 'UNFORMATTED_VALUE' }).values || [], top = all[0] || [], at = {};
   top.forEach((h, n) => { if (h && !(h in at)) at[h] = n; }); const lost = PIN_HEADS.filter(h => !(h in at)); if (lost.length) throw new Error('The map additions sheet is missing the column ' + lost.join(', '));
   return { at: at, next: all.length + 1, rows: all.slice(1).map((r, n) => { const o = { row: n + 2 }; PIN_HEADS.forEach(h => { o[h] = r[at[h]] == null ? '' : r[at[h]]; }); return o; }).filter(o => o['Pin ID']) };
 }
@@ -192,12 +192,12 @@ function pin(q) {
   try {
     const id = pinSheet(!w.gone); if (!id) return { ok: true };
     const book = readPins(id), had = book.rows.filter(r => r['Pin ID'] === q.id)[0], tab = tabName(id), cell = h => tab + A1(book.at[h]);
-    if (w.gone) { if (had && String(had['Tablet']) === tablet.getName()) Sheets.Spreadsheets.Values.update({ values: [['Remove']] }, id, cell('Status') + had.row, { valueInputOption: 'RAW' }); return { ok: true }; }
+    if (w.gone) { if (had && String(had['Tablet']) === tablet.getName()) calm('Values', 'update', { values: [['Remove']] }, id, cell('Status') + had.row, { valueInputOption: 'RAW' }); return { ok: true }; }
     if (had) return { ok: true, again: true };
-    const size = (tabOf(id).gridProperties || { rowCount: 1e9 }).rowCount; if (book.next > size) Sheets.Spreadsheets.batchUpdate({ requests: [{ appendDimension: { sheetId: tabOf(id).sheetId, dimension: 'ROWS', length: 500 } }] }, id);
+    const size = (tabOf(id).gridProperties || { rowCount: 1e9 }).rowCount; if (book.next > size) calm('', 'batchUpdate', { requests: [{ appendDimension: { sheetId: tabOf(id).sheetId, dimension: 'ROWS', length: 500 } }] }, id);
     const photo = w.photo ? tablet.getFilesByName(clean(w.photo, 150)) : null;
     const v = { 'Status': '', 'Date': words(w.date, 10), 'What': w.kind, 'Note': words(w.note, 300), 'Address': words(w.address, 120), 'Near': words(w.near, 160), 'Flow': words(w.flow, 60), 'Added by': words(w.by, 60), 'Tablet': tablet.getName(), 'Photo': photo && photo.hasNext() ? photo.next().getUrl() : '', 'Map link': 'https://www.google.com/maps?q=' + Number(w.lat) + ',' + Number(w.lng), 'Latitude': Number(w.lat), 'Longitude': Number(w.lng), 'Position': words(w.how, 80), 'Pin ID': q.id };
-    Sheets.Spreadsheets.Values.batchUpdate({ valueInputOption: 'RAW', data: PIN_HEADS.map(h => ({ range: cell(h) + book.next, values: [[v[h]]] })) }, id);
+    calm('Values', 'batchUpdate', { valueInputOption: 'RAW', data: PIN_HEADS.map(h => ({ range: cell(h) + book.next, values: [[v[h]]] })) }, id);
     return { ok: true };
   } finally { lock.releaseLock(); }
 }
@@ -205,7 +205,7 @@ function members(mail) {
   const found = DriveApp.getFolderById(UPLOADS).getFilesByName('ATLAS 46 active members');
   while (found.hasNext()) {
     const f = found.next(); if (f.isTrashed()) continue;
-    const rows = Sheets.Spreadsheets.Values.get(f.getId(), 'A2:D300').values || [];
+    const rows = calm('Values', 'get', f.getId(), 'A2:D300').values || [];
     return rows.map(r => (mail ? [r[0], r[1], r[2], r[3]] : [r[0], r[1]]).map(x => String(x == null ? '' : x).trim().slice(0, 60))).filter(r => r[1]);
   }
   return null;
@@ -227,11 +227,17 @@ function logSheet() {
   if (!id) id = Drive.Files.create({ name: LOG, mimeType: 'application/vnd.google-apps.spreadsheet', parents: [UPLOADS] }, null, { supportsAllDrives: true }).id;
   dress(id); p.setProperty('LOG_SHEET', id); p.setProperty('LOG_LOOK', '2'); return id;
 }
-const tabOf = id => { const all = Sheets.Spreadsheets.get(id).sheets; return (all.filter(s => s.properties.title === 'Reports')[0] || all[0]).properties; };
+/* Google lets this account read sheets only so many times a minute (60 unless Google raises it), counted across every tablet and station together. So one request reads the member list and each sheet's name once, and if Google says to slow down it waits and asks again. Only a refusal is repeated: Google did nothing with it, so nothing is written twice. */
+let TABS = {}, ROWS = null;
+function calm(part, what) {
+  const a = [].slice.call(arguments, 2), at = part ? Sheets.Spreadsheets[part] : Sheets.Spreadsheets; if (what === 'batchUpdate' && !part) TABS = {};
+  for (let n = 0; ; n++) try { return at[what].apply(at, a); } catch (err) { if (n > 4 || !/quota|429|rate limit/i.test(String(err))) throw err; Utilities.sleep([3, 6, 12, 20, 25][n] * 1000); }
+}
+const tabOf = id => { if (TABS[id]) return TABS[id]; const all = calm('', 'get', id).sheets; return TABS[id] = (all.filter(s => s.properties.title === 'Reports')[0] || all[0]).properties; };
 const tabName = id => "'" + String(tabOf(id).title || 'Reports').replace(/'/g, "''") + "'!";
 /* Everything on the sheet: where each column is now, and each line as { row, 'Date': ..., ... }. */
 function readLog(id, older) {
-  const tab = tabName(id), all = Sheets.Spreadsheets.Values.get(id, tab + 'A1:AZ6000', { valueRenderOption: 'UNFORMATTED_VALUE' }).values || [];
+  const tab = tabName(id), all = calm('Values', 'get', id, tab + 'A1:AZ6000', { valueRenderOption: 'UNFORMATTED_VALUE' }).values || [];
   const top = all.findIndex(r => r.indexOf('Report ID') >= 0), at = {}; if (top < 0) throw new Error('The report log has lost its title row.');
   all[top].forEach((h, n) => { if (h && !(h in at)) at[h] = n; });
   const lost = HEADS.filter(h => !(h in at) && !(OLD[h] in at)); if (lost.length && !older) throw new Error('The report log is missing the column ' + lost.join(', '));
@@ -240,7 +246,7 @@ function readLog(id, older) {
 }
 /* Writes only the cells named, so what people typed anywhere else on the line stays. RAW keeps words as words: a cell that starts with = can never run as a formula. */
 function writeLog(id, log, row, facts) {
-  Sheets.Spreadsheets.Values.batchUpdate({ valueInputOption: 'RAW', data: Object.keys(facts).map(h => ({ range: log.tab + A1(log.at[h]) + row, values: [[DAYS.indexOf(h) >= 0 ? serial(facts[h]) : facts[h]]] })) }, id);
+  calm('Values', 'batchUpdate', { valueInputOption: 'RAW', data: Object.keys(facts).map(h => ({ range: log.tab + A1(log.at[h]) + row, values: [[DAYS.indexOf(h) >= 0 ? serial(facts[h]) : facts[h]]] })) }, id);
 }
 const dayOf = t => Utilities.formatDate(new Date(t), 'America/New_York', 'yyyy-MM-dd');
 /* "26-00999", "26 999" and "26-999" are the same call. A bare "999" gets the year of the call. */
@@ -250,8 +256,8 @@ const count = v => /^\d{1,5}$/.test(String(v)) ? Number(v) : '', yes = v => /^(y
 
 /* The look of the sheet. Runs once, when the sheet is made or when this version first meets an older one. Lines already there are carried over. */
 function dress(id) {
-  const had = Sheets.Spreadsheets.Values.get(id, tabName(id) + 'A1:AZ6000', { valueRenderOption: 'UNFORMATTED_VALUE' }).values || [], rows = had.length ? readLog(id, true).rows.filter(o => o['Report ID'] !== SELF) : [];
-  const book = Sheets.Spreadsheets.get(id), sheet = book.sheets.filter(s => s.properties.title === 'Reports')[0] || book.sheets[0], tab = sheet.properties.sheetId, old = book.sheets.filter(s => s.properties.title === 'Overview')[0], N = HEADS.length, col = h => HEADS.indexOf(h), L = h => 'Reports!$' + A1(col(h)) + '$' + (TOP + 1) + ':$' + A1(col(h));
+  const had = calm('Values', 'get', id, tabName(id) + 'A1:AZ6000', { valueRenderOption: 'UNFORMATTED_VALUE' }).values || [], rows = had.length ? readLog(id, true).rows.filter(o => o['Report ID'] !== SELF) : [];
+  const book = calm('', 'get', id), sheet = book.sheets.filter(s => s.properties.title === 'Reports')[0] || book.sheets[0], tab = sheet.properties.sheetId, old = book.sheets.filter(s => s.properties.title === 'Overview')[0], N = HEADS.length, col = h => HEADS.indexOf(h), L = h => 'Reports!$' + A1(col(h)) + '$' + (TOP + 1) + ':$' + A1(col(h));
   const rgb = x => ({ red: parseInt(x.slice(0, 2), 16) / 255, green: parseInt(x.slice(2, 4), 16) / 255, blue: parseInt(x.slice(4), 16) / 255 }), ink = rgb('12181C'), white = rgb('FFFFFF'), red = rgb('B3131B'), soft = rgb('5B6770'), line = rgb('D5DADD'), pale = rgb('F4F6F7'), amber = rgb('FFF1D6');
   const area = (r, r2, c, c2, s) => { const o = { sheetId: s == null ? tab : s, startRowIndex: r, startColumnIndex: c, endColumnIndex: c2 }; if (r2) o.endRowIndex = r2; return o; };
   const fmt = (range, f, fields) => ({ repeatCell: { range: range, cell: { userEnteredFormat: f }, fields: fields.split(' ').map(x => 'userEnteredFormat.' + x).join(',') } });
@@ -263,10 +269,10 @@ function dress(id) {
   (sheet.conditionalFormats || []).forEach(() => first.push({ deleteConditionalFormatRule: { sheetId: tab, index: 0 } }));
   first.push({ updateSheetProperties: { properties: { sheetId: tab, title: 'Reports', tabColor: red, gridProperties: { frozenRowCount: TOP, hideGridlines: true } }, fields: 'title,tabColor,gridProperties.frozenRowCount,gridProperties.hideGridlines' } });
   if (old) first.push({ deleteSheet: { sheetId: old.properties.sheetId } });
-  Sheets.Spreadsheets.batchUpdate({ requests: first }, id);
+  calm('', 'batchUpdate', { requests: first }, id);
   const body = rows.map(o => HEADS.map(h => DAYS.indexOf(h) >= 0 ? serial(o[h]) : h === 'People' || h === 'Photos' ? count(o[h]) : o[h]));
-  Sheets.Spreadsheets.Values.clear({}, id, 'Reports!A1:AZ6000');
-  Sheets.Spreadsheets.Values.update({ values: [['ATLAS 46 REPORT LOG'], ['Annandale Hose Company No. 1. Field notes only. This is not an official report. The official report is the one in the RMS.'], ['White columns fill themselves in. The three shaded columns are yours: Filed in RMS, Keep (saves a report from the 60-day delete) and Notes.'], HEADS].concat(body) }, id, 'Reports!A1:' + A1(N - 1) + (TOP + body.length), { valueInputOption: 'RAW' });
+  calm('Values', 'clear', {}, id, 'Reports!A1:AZ6000');
+  calm('Values', 'update', { values: [['ATLAS 46 REPORT LOG'], ['Annandale Hose Company No. 1. Field notes only. This is not an official report. The official report is the one in the RMS.'], ['White columns fill themselves in. The three shaded columns are yours: Filed in RMS, Keep (saves a report from the 60-day delete) and Notes.'], HEADS].concat(body) }, id, 'Reports!A1:' + A1(N - 1) + (TOP + body.length), { valueInputOption: 'RAW' });
   const mine = col('Filed in RMS'), R = [
     fmt(area(0, null, 0, N), { backgroundColor: white, textFormat: type(10, false, ink), verticalAlignment: 'MIDDLE', wrapStrategy: 'WRAP', horizontalAlignment: 'LEFT', padding: { left: 8, right: 8, top: 5, bottom: 5 } }, all),
     fmt(area(0, 3, 0, N), { backgroundColor: ink, wrapStrategy: 'OVERFLOW_CELL' }, 'backgroundColor wrapStrategy'),
@@ -301,13 +307,13 @@ function dress(id) {
     put(7, 3, [[cell('Calls by type', h2)]]), put(8, 3, [[cell('=IFERROR(QUERY({' + L('Type of call') + ',' + L('Report ID') + ',ARRAYFORMULA(IF(ISNUMBER(' + L('Date') + '),1,0))},"select Col1, count(Col2) where Col1 <> \'\' and Col3 = 1 group by Col1 order by count(Col2) desc limit 20 label Col1 \'Type\', count(Col2) \'Reports\'",0),"No reports yet")', {})]]),
     fmt(area(8, 9, 0, 2, O), { textFormat: type(10, true, soft) }, 'textFormat'), fmt(area(8, 9, 3, 5, O), { textFormat: type(10, true, soft) }, 'textFormat'));
   [190, 190, 190, 330, 90].forEach((w, n) => R.push({ updateDimensionProperties: { range: { sheetId: O, dimension: 'COLUMNS', startIndex: n, endIndex: n + 1 }, properties: { pixelSize: w }, fields: 'pixelSize' } }));
-  Sheets.Spreadsheets.batchUpdate({ requests: R }, id);
+  calm('', 'batchUpdate', { requests: R }, id);
   const log = readLog(id); log.rows.forEach(o => folderLink(id, log, o.row, o['Folder']));
 }
 /* "Open folder" instead of a long address. Only a Drive address made by Google is ever turned into a link. */
 function folderLink(id, log, row, url) {
   if (!/^https:\/\/drive\.google\.com\/[\w\/?=.&-]+$/.test(url)) return;
-  Sheets.Spreadsheets.Values.update({ values: [['=HYPERLINK("' + url + '","Open folder")']] }, id, log.tab + A1(log.at['Folder']) + row, { valueInputOption: 'USER_ENTERED' });
+  calm('Values', 'update', { values: [['=HYPERLINK("' + url + '","Open folder")']] }, id, log.tab + A1(log.at['Folder']) + row, { valueInputOption: 'USER_ENTERED' });
 }
 
 function log(q) {
@@ -320,7 +326,7 @@ function log(q) {
     const facts = { 'Date': words(r.date, 10), 'AHCO Call #': words(r.number, 30), 'CAD #': words(r.cad, 30), 'Address': words(r.address, 120), 'Type of call': words(r.type, 160), 'Officer in charge': words(r.by, 60), 'Written by': words(r.writer, 60), 'People': count(r.people), 'Photos': count(r.photos),
       'Tablet': words(tablet.getName() + (r.tablet ? ' ' + r.tablet : ''), 60), 'Last change': dayOf(Date.now()), 'Deletes on': dayOf(Date.now() + EXPIRE_DAYS * 864e5), 'Needs attention': '', 'Report ID': q.folder.id };
     const row = had ? had.row : book.rows.reduce((m, x) => Math.max(m, x.row), TOP) + 1;
-    if (!had && row > (tabOf(id).gridProperties || { rowCount: 1e9 }).rowCount) Sheets.Spreadsheets.batchUpdate({ requests: [{ appendDimension: { sheetId: tabOf(id).sheetId, dimension: 'ROWS', length: 500 } }] }, id);
+    if (!had && row > (tabOf(id).gridProperties || { rowCount: 1e9 }).rowCount) calm('', 'batchUpdate', { requests: [{ appendDimension: { sheetId: tabOf(id).sheetId, dimension: 'ROWS', length: 500 } }] }, id);
     writeLog(id, book, row, facts); folderLink(id, book, row, folder.getUrl());
     checks(id, readLog(id));
     callFromReport(q, r, tablet, folder);
@@ -542,8 +548,8 @@ function callSheet(make) {
   if (!id) {
     id = Drive.Files.create({ name: CALLS, mimeType: 'application/vnd.google-apps.spreadsheet', parents: [UPLOADS] }, null, { supportsAllDrives: true }).id;
     const tab = tabOf(id).sheetId, N = CALL_HEADS.length, wide = [110, 100, 110, 250, 190, 200, 200, 200, 70, 320, 260, 300, 100], text = (o, bold) => Object.assign({ fontFamily: 'Arial', fontSize: 10, bold: !!bold }, o);
-    Sheets.Spreadsheets.Values.update({ values: [CALL_HEADS] }, id, tabName(id) + 'A1:' + A1(N - 1) + '1', { valueInputOption: 'RAW' });
-    Sheets.Spreadsheets.batchUpdate({ requests: [
+    calm('Values', 'update', { values: [CALL_HEADS] }, id, tabName(id) + 'A1:' + A1(N - 1) + '1', { valueInputOption: 'RAW' });
+    calm('', 'batchUpdate', { requests: [
       { updateSheetProperties: { properties: { sheetId: tab, gridProperties: { frozenRowCount: 1 } }, fields: 'gridProperties.frozenRowCount' } },
       { repeatCell: { range: { sheetId: tab, startColumnIndex: 0, endColumnIndex: N }, cell: { userEnteredFormat: { numberFormat: { type: 'TEXT' }, wrapStrategy: 'WRAP', verticalAlignment: 'MIDDLE', textFormat: text({}) } }, fields: 'userEnteredFormat(numberFormat,wrapStrategy,verticalAlignment,textFormat)' } },
       { repeatCell: { range: { sheetId: tab, startColumnIndex: N - 1, endColumnIndex: N }, cell: { userEnteredFormat: { wrapStrategy: 'CLIP' } }, fields: 'userEnteredFormat.wrapStrategy' } },
@@ -553,7 +559,7 @@ function callSheet(make) {
   p.setProperty('CALL_SHEET', id); return id;
 }
 function readCalls(id) {
-  const all = Sheets.Spreadsheets.Values.get(id, tabName(id) + 'A1:AZ6000', { valueRenderOption: 'UNFORMATTED_VALUE' }).values || [], top = all[0] || [], at = {};
+  const all = calm('Values', 'get', id, tabName(id) + 'A1:AZ6000', { valueRenderOption: 'UNFORMATTED_VALUE' }).values || [], top = all[0] || [], at = {};
   top.forEach((h, n) => { if (h && !(h in at)) at[h] = n; }); const lost = CALL_HEADS.filter(h => !(h in at)); if (lost.length) throw new Error('The calls sheet is missing the column ' + lost.join(', '));
   const list = []; all.slice(1).forEach((r, n) => { try { const c = JSON.parse(r[at.Record]); c.row = n + 2; list.push(c); } catch (err) { /* a blank line, or one somebody typed */ } });
   return { id: id, at: at, next: all.length + 1, list: list };
@@ -602,7 +608,7 @@ function callFromReport(q, r, tablet, folder) {
   let want = had && had.by !== by ? !!by : !!(had && had.want); const before = call.oic;
   if (by && !call.oic) setOfficer(call, by, tablet.getName() + ', first to name one'); else if (want && signed && by !== call.oic) setOfficer(call, by, signed.who + ', on ' + tablet.getName());
   if (call.oic === by) want = false;
-  call.reports[rid] = { by: by, tablet: tablet.getName(), people: crewOf(r.crew), folder: folder.getId(), want: want, signed: signed ? signed.who : '', filed: had && had.filed || '', paper: had && had.paper, did: had && had.did, type: words(r.type, 160), writer: words(r.writer, 60), quick: r.quick === true, form: reportOf(r.form) }; archiveLatest(call, rid, folder, String(r.sum || ''));
+  call.reports[rid] = { by: by, tablet: tablet.getName(), people: crewOf(r.crew), folder: folder.getId(), want: want, signed: signed ? signed.who : '', filed: had && had.filed || '', half: had && had.half, paper: had && had.paper, did: had && had.did, type: words(r.type, 160), writer: words(r.writer, 60), quick: r.quick === true, form: reportOf(r.form) }; archiveLatest(call, rid, folder, String(r.sum || ''));
   settle(book, call); if (old && old !== call) settle(book, old);
   if (call.finished && call.oic && call.oic !== before) { mailOfficer(call); saveCall(book, call); } /* it was sent before this officer was known, so they have not heard about it */
 }
@@ -626,18 +632,20 @@ function attend(q) {
   return locked(() => {
     const book = readCalls(callSheet(true)), old = book.list.filter(c => c.stations[st] && c.stations[st].id === q.id)[0];
     const call = (isId(w.call) && book.list.filter(c => c.id === w.call && inUse(c))[0]) || findCall(book, info) || (!w.other && sameplace(book, info)) || (old && !w.moved && old) || newCall(book, info);
-    const lastSheet = old && old.stations[st]; if (old && old !== call) delete old.stations[st]; /* it was on the wrong call */
-    const paper = st !== me, was = call.stations[st], last = was || (old && old !== call && lastSheet), sign = sheetSign(by, list), again = was && was.sign === sign;
+    const lastOf = x => x && x.half ? x.before : x, lastSheet = old && lastOf(old.stations[st]); if (old && old !== call) delete old.stations[st]; /* it was on the wrong call */
+    const paper = st !== me, half = call.stations[st], was = half && half.half ? half.before : half, last = was || (old && old !== call && lastSheet), sign = sheetSign(by, list), again = was && was.sign === sign;
     fill(call, info, 'station'); call.stations[st] = { id: q.id, by: by, people: list, on: dayOf(Date.now()), sign: sign, paper: paper }; const form = paper ? null : reportOf(w.report), formSign = form ? hash(JSON.stringify(form)).slice(0, 16) : '', formBefore = last && last.formSign || ''; if (form) { call.stations[st].report = form; call.stations[st].formSign = formSign; }
+    /* Until the papers and emails below are done it is marked half, with the last finished one beside it. If anything stops it, sending again does all of it and not just the rest. */
+    const wrote = !!form && (formSign !== formBefore || !again), doing = !again || wrote; if (doing) { call.stations[st].half = 1; call.stations[st].before = last || undefined; }
     settle(book, call); if (old && old !== call) settle(book, old);
-    const at = places((Array.isArray(w.print) ? w.print : []).concat(paper ? [] : ['1'])), wrote = !!form && (formSign !== formBefore || !again);
+    const at = places((Array.isArray(w.print) ? w.print : []).concat(paper ? [] : ['1']));
     if (!again) {
       const name = 'Station ' + st + ' attendance' + (last ? ' CORRECTED' : '') + '.pdf', page = pdfOf(pageOf(call, st, !!last), name); archive(call, page, name);
       print(call, st, at, !!last);
       tell(call, st, page, name, list.map(p => p.who), last ? [last.by].concat(last.people.map(p => p.who)) : [], by, !!last);
     }
     if (wrote) { const n = 'Call report, Station ' + st + (formBefore ? ' CORRECTED' : '') + '.pdf'; archive(call, pdfOf(pageOf(call, 'f' + st, !!formBefore), n), n); print(call, 'f' + st, at, !!formBefore); }
-    if (!again || wrote) { mailOfficer(call, '', 'Station ' + st + (last ? ' corrected its ' : ' filed its ') + (wrote ? (again ? 'call report.' : 'attendance and call report.') : 'attendance.')); saveCall(book, call); }
+    if (doing) { delete call.stations[st].half; delete call.stations[st].before; mailOfficer(call, '', 'Station ' + st + (last ? ' corrected its ' : ' filed its ') + (wrote ? (again ? 'call report.' : 'attendance and call report.') : 'attendance.')); saveCall(book, call); }
     return { ok: true, call: call.id, printed: call.printed || {} };
   });
 }
@@ -807,7 +815,7 @@ const logged = (who, what) => { note(store(), who, what); return null; }, forget
 function pinNews(r, text) { const to = r[2].toLowerCase(); if (isMail(to)) try { send({ to: to, subject: 'Your ATLAS 46 PIN was changed', title: 'Your officer PIN was changed', lead: text }); } catch (err) { console.error(err); } }
 /* The folder for calls with nobody in charge follows the Captain. */
 function shareAgain() { if (store().getProperty('SHARE_OFFICERS') === 'yes') try { shareWith(officerFolder(''), captain()); } catch (err) { console.error(err); } }
-function setRole(r, l) { Sheets.Spreadsheets.Values.update({ values: [[l.join(', ')]] }, r.sheet, 'D' + r.row, { valueInputOption: 'RAW' }); r[3] = l.join(', '); }
+function setRole(r, l) { calm('Values', 'update', { values: [[l.join(', ')]] }, r.sheet, 'D' + r.row, { valueInputOption: 'RAW' }); r[3] = l.join(', '); }
 /* Makes one computer Station 1 or Station 2. Two computers can never be the same station. With "swap" the two trade places. Runs inside the lock. */
 function beStation(slot, to, swap, who) {
   const p = store(), all = p.getProperties(), t = JSON.parse(all[slot]), was = t.name, name = 'STATION-' + to; if (was.toUpperCase() === name) return null;
@@ -880,8 +888,8 @@ function submitted(q, file, folder) {
   const done = locked(() => {
     const id = callSheet(false), book = id && readCalls(id), c = book && book.list.filter(x => x.reports[rid])[0];
     if (!c) { const at = store().getProperty('ARCHIVE'); if (at && file) inside(inside(DriveApp.getFolderById(at), dayOf(Date.now()).slice(0, 4)), 'Field Notes with no address or number').createFile(file.getBlob().setName(folder.getName() + '.pdf')); return { how: 'loose', paper: {} }; }
-    const x = c.reports[rid], did = x.did = x.did || {}, at = q.at && q.at.length ? places(q.at) : [], same = v && x.filed === v, short = o => hash(JSON.stringify(o)).slice(0, 16), out = {}, name = clean(x.tablet, 30);
-    if (!same) { if (file) archive(c, file.getBlob(), 'Field Notes ' + name + '.pdf'); x.paper = { people: x.people, report: x.form || null, by: x.by, writer: x.writer || '' }; x.filed = v; }
+    const x = c.reports[rid], did = x.did = x.did || {}, at = q.at && q.at.length ? places(q.at) : [], same = v && x.filed === v && !x.half, short = o => hash(JSON.stringify(o)).slice(0, 16), out = {}, name = clean(x.tablet, 30);
+    if (!same) { if (file) archive(c, file.getBlob(), 'Field Notes ' + name + '.pdf'); x.paper = { people: x.people, report: x.form || null, by: x.by, writer: x.writer || '' }; x.filed = v; x.half = 1; }
     const p = x.paper, marks = { a: p.people.length ? short([p.by, p.people.map(m => m.who + '|' + m.unit).sort()]) : '', f: p.report ? short(p.report) : '' }; settle(book, c); if (file) mine = mirror(c, rid, file);
     ['a', 'f'].forEach(k => {
       if (!marks[k]) return; const kind = k + ':' + rid, differs = was => !!was && was !== marks[k], title = fixed => (k === 'a' ? 'Attendance ' : 'Call report ') + name + (fixed ? ' CORRECTED' : '') + '.pdf';
@@ -889,7 +897,7 @@ function submitted(q, file, folder) {
       if (k === 'a' && q.copies === true) { const fixed = differs(did.mailed), n = title(fixed), on = p.people.map(m => m.who); tell(c, kind, pdfOf(pageOf(c, kind, fixed), n), n, on, did.on || [], p.writer || p.by, fixed); did.on = on; did.mailed = marks.a; }
       if (at.length) { print(c, kind, at, differs(did['p' + k]), q.id); at.forEach(s => { const w = c.printed[kind + '@' + s]; if (w !== 'failed' && w !== 'none') did['p' + k] = marks[k]; out[s] = w === 'waiting' && !awake(s) ? 'asleep' : w; }); }
     });
-    if (!same) mailOfficer(c, '', (x.quick ? 'The attendance and run report from ' : 'Field Notes from ') + x.tablet + (x.quick ? ' were submitted. There are no Field Notes for it.' : ' were submitted.')); saveCall(book, c);
+    if (!same) mailOfficer(c, '', (x.quick ? 'The attendance and run report from ' : 'Field Notes from ') + x.tablet + (x.quick ? ' were submitted. There are no Field Notes for it.' : ' were submitted.')); delete x.half; saveCall(book, c);
     return { how: same ? 'same' : c.sent === 'yes' ? 'officer' : c.sent, paper: out, told: q.copies === true && c.told && c.told['a:' + rid] || null };
   });
   if (mine) copyPhotos(folder, mine); /* outside the lock, because a call with many photos takes a while */
@@ -1002,7 +1010,7 @@ function officer(q) {
     return { ok: true, oic: call.oic, shared: call.shared, sent: call.sent };
   });
 }
-function memberRows() { const f = DriveApp.getFolderById(UPLOADS).getFilesByName('ATLAS 46 active members'); while (f.hasNext()) { const s = f.next(); if (!s.isTrashed()) return (Sheets.Spreadsheets.Values.get(s.getId(), 'A2:D300').values || []).map((r, n) => Object.assign([0, 1, 2, 3].map(k => String(r[k] == null ? '' : r[k]).trim()), { row: n + 2, sheet: s.getId() })); } return []; }
+function memberRows() { if (ROWS) return ROWS; const f = DriveApp.getFolderById(UPLOADS).getFilesByName('ATLAS 46 active members'); while (f.hasNext()) { const s = f.next(); if (!s.isTrashed()) return ROWS = (calm('Values', 'get', s.getId(), 'A2:D300').values || []).map((r, n) => Object.assign([0, 1, 2, 3].map(k => String(r[k] == null ? '' : r[k]).trim()), { row: n + 2, sheet: s.getId() })); } return []; }
 
 /* Puts the folder, the papers and the line in the list right for one call. Safe to run again. */
 function settle(book, c) {
@@ -1030,8 +1038,8 @@ function saveCall(book, c) {
   store().setProperty('CALLS_REV', Utilities.getUuid());
   const all = everybody(c), st = s => c.stations[s] ? c.stations[s].people.length + (c.stations[s].people.length === 1 ? ' person' : ' people') + ', by ' + c.stations[s].by : '', row = c.row, keep = Object.assign({}, c); delete keep.row;
   const v = { 'AHCO Call #': c.number, 'Date': c.date, 'CAD #': c.cad, 'Address': c.address, 'Officer in charge': c.oic, 'Station 1': st('1'), 'Station 2': st('2'), 'Field Notes': notesOf(c).join(', '), 'People': String(all.length), 'Needs attention': (c.kept && c.kept.failed ? 'The copy for the record was NOT saved. It is tried again every hour. ' : '') + c.say + (c.finished && c.finished !== listSign(c) ? (c.say ? '. ' : '') + 'Changed after it was sent to the officer' : ''), 'Folder': c.folder ? 'https://drive.google.com/drive/folders/' + c.folder : '', 'Officer history': c.history || '', 'Record': JSON.stringify(keep) };
-  const tab = tabOf(book.id), size = (tab.gridProperties || { rowCount: 1e9 }).rowCount; if (row > size) Sheets.Spreadsheets.batchUpdate({ requests: [{ appendDimension: { sheetId: tab.sheetId, dimension: 'ROWS', length: 500 } }] }, book.id);
-  Sheets.Spreadsheets.Values.batchUpdate({ valueInputOption: 'RAW', data: CALL_HEADS.map(h => ({ range: tabName(book.id) + A1(book.at[h]) + row, values: [[v[h]]] })) }, book.id);
+  const tab = tabOf(book.id), size = (tab.gridProperties || { rowCount: 1e9 }).rowCount; if (row > size) calm('', 'batchUpdate', { requests: [{ appendDimension: { sheetId: tab.sheetId, dimension: 'ROWS', length: 500 } }] }, book.id);
+  calm('Values', 'batchUpdate', { valueInputOption: 'RAW', data: CALL_HEADS.map(h => ({ range: tabName(book.id) + A1(book.at[h]) + row, values: [[v[h]]] })) }, book.id);
 }
 /* Year, call number, date: "2026 AHCO 26-00621, 2026-12-29, 12 Main St". */
 const callName = c => clean([String(c.date).slice(0, 4) + ' ' + (c.number ? 'AHCO ' + c.number : c.cad ? 'CAD ' + c.cad : 'NO RUN NUMBER'), c.date, c.address].filter(Boolean).join(', '), 100);
