@@ -77,3 +77,37 @@ def boxes(f):
     import subprocess;root=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..')
     return json.loads(subprocess.run(['node','-e',"const P=require(process.argv[1]+'/app/pdf-lib.js');P.PDFDocument.load(require('fs').readFileSync(process.argv[2])).then(d=>console.log(JSON.stringify(Object.fromEntries(d.getForm().getFields().map(f=>[f.getName(),f.getText()||''])))))",os.path.abspath(root),f],capture_output=True,text=True,check=True).stdout)
 if __name__=='__main__': make(sys.argv[1])
+
+def lines(t,out,root):
+    """Gas lines, tracks, crossings, ground heights and the older wide photos, all made up, run through the real tools."""
+    import subprocess,sys,math,glob,numpy as np,rasterio,cv2
+    from rasterio.transform import from_origin
+    D=json.load(open(out+'/index.json'));M=json.load(open(out+'/map.json'));W,S=D['from'];SX,SY=D['size'];run=lambda *a:(lambda r:(r.returncode==0 or sys.exit(r.stderr)) and r.stdout)(subprocess.run([sys.executable,*a],capture_output=True,text=True))
+    # a crossing on a real corner of the made-up road map, and a track straight through it
+    best=None
+    for c,n,p in M['roads']:
+        x,y=p[0],p[1]
+        for i in range(2,len(p),2):
+            x1,y1=x+p[i],y+p[i+1];d=math.hypot(x1-x,y1-y);q=((x+x1)/2,(y+y1)/2)
+            if M['names'][n]!='Unnamed Segment' and 800<q[0]<SX-800 and 800<q[1]<SY-800 and (not best or d>best[0]): best=(d,*q,M['names'][n],(y1-y)/d,-(x1-x)/d)
+            x,y=x1,y1
+    _,x,y,road,ux,uy=best;x,y=round(x),round(y);ll=lambda a,b:{'lon':W+a/1e5,'lat':S+b/1e5};way=lambda i,g,**k:{'type':'way','id':i,'tags':k,'geometry':[ll(*q) for q in g]}
+    py=y+900 if y+900<SY-300 else y-900;osm=[way(1,[(x-700,py),(x+700,py)],man_made='pipeline',substance='gas',operator='Williams-Transco'),way(2,[(x-700,py-200),(x+700,py-200)],man_made='pipeline',substance='gas',operator='Williams-Transco',fixme='position estimated'),
+        way(3,[(x-ux*700,y-uy*700),(x+ux*700,y+uy*700)],railway='rail',operator='Norfolk Southern Railway',name='Lehigh Line'),way(4,[(x-600,y-600),(x+600,y-600)],railway='abandoned',operator='New Jersey Transit')]
+    json.dump({'elements':osm},open(t+'/osm-lines.json','w'))
+    f=lambda i,a,b,**k:{'attributes':{'CrossingID':i,'RailroadCode':'NS','CrossingPosition':'At Grade','CrossingType':'Public','STREET':'OLD NAME','RailroadMilepostNumber':'0055.080','EmergencyTelephoneNumber':'8001112222','MaximumTimetableSpeed':'50',**k,'Longitude':ll(a,b)['lon'],'LATITUDE':ll(a,b)['lat']}}
+    json.dump([f('123456A',x,y),f('123457B',x,y-600,RailroadCode='NJTR'),f('123458C',x,y,CrossingPosition='RR Over')],open(t+'/rrx-lines.json','w'))
+    run(root+'/tools/lines.py','--osm',t+'/osm-lines.json','--crossings',t+'/rrx-lines.json','--index',out+'/index.json','--map',out+'/map.json','--out',t+'/lines.json')
+    # a company pin on the same crossing: the two become one
+    r=json.load(open(t+'/iar.json'))
+    # ground that rises to the east and rolls to the north, so every height can be worked out on paper
+    h=lambda a,b:300+a*.2+40*math.sin(b/500);hv=np.vectorize(h);os.makedirs(t+'/dem',exist_ok=True);n=9.2592592593e-5;w0,n0=W-.02,S+SY/1e5+.02;c,rw=int((SX/1e5+.04)/n),int((SY/1e5+.04)/n);A,B=np.meshgrid((w0+(np.arange(c)+.5)*n-W)*1e5,(n0-(np.arange(rw)+.5)*n-S)*1e5)
+    with rasterio.open(t+'/dem/a.tif','w',driver='GTiff',width=c,height=rw,count=1,dtype='float32',crs=4269,transform=from_origin(w0,n0,n,n)) as q: q.write((hv(A,B)/3.28084).astype('f4'),1)
+    run(root+'/tools/heights.py','--tiles',t+'/dem','--index',out+'/index.json','--out',t+'/heights.bin')
+    k=math.cos((S+SY/2e5)*math.pi/180);slope=round(math.hypot(.2/(k*1.11195),40/500*math.cos(y/500)/1.11195)/3.28084*100)
+    # the older photos: one flat color a square
+    os.makedirs(t+'/wide',exist_ok=True);wide={}
+    for i in range(math.floor(W/.01108),math.floor((W+SX/1e5)/.01108)+1):
+        for j in range(math.floor(S/.0084),math.floor((S+SY/1e5)/.0084)+1): col=(60+i%4*40,80+j%4*30,170);wide[(i,j)]=col;cv2.imwrite(f'{t}/wide/{i}_{j}.jpg',np.full((1536,1536,3),col[::-1],'u1'))
+    run(root+'/tools/photos_wide.py','--masters',t+'/wide','--photos',t+'/photos','--year','2020');near={tuple(map(int,os.path.basename(p)[:-4].split('_'))) for p in glob.glob(t+'/masters/*.jpg')}
+    return {'cross':(x,y),'pipe':(x,py),'road':road,'height':h,'slope':slope,'wide':wide,'near':near}
