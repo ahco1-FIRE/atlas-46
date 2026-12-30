@@ -14,7 +14,12 @@ function mileParts(m) {
   out.push(el('p', 'src', `Mile markers from NJDOT.${w.closed ? ' Ramps checked on two maps, not driven. Follow the signs and dispatch.' : ''}`)); const s = part(w.closed ? 'Getting There' : 'On the Highway', out); s.id = 'mileinfo'; return s;
 }
 /* The mile marker for My Location, when this tablet is on a highway. Which side is only said when the position is good enough to tell. */
-function mileHere(a, me) { const m = book.mileAt(a.x, a.y, Math.min(60, 25 + (me.far || 0))); if (!m) return null; const s = book.mileSpot(m.h, m.mp, m.side), apart = s && s.split && (o => book.meters(s.x, s.y, o.x, o.y))(book.mileSpot(m.h, m.mp, 1 - m.side)); return fact(`${m.h.n}${apart && me.far < apart / 2 ? ' ' + m.h.d[m.side] : ''}, mile ${m.mp.toFixed(1)}`, 'Closest mile marker', '', 'green'); }
+function mileHere(a, me) {
+  if (me.far > 800) return null; const m = book.mileAt(a.x, a.y, Math.min(60, 25 + (me.far || 0))); if (!m) return null; const s = book.mileSpot(m.h, m.mp, m.side), apart = s && s.split && (o => book.meters(s.x, s.y, o.x, o.y))(book.mileSpot(m.h, m.mp, 1 - m.side)), off = me.far / 1609.344;
+  /* A tenth of a mile is 528 ft. A position that is not better than that gets a range, not a number. */
+  if (me.far > 80) return fact(`${m.h.n}, somewhere from mile ${Math.max(0, m.mp - off).toFixed(1)} to ${(m.mp + off).toFixed(1)}`, 'Read the closest sign on the road.', '', 'orange');
+  return fact(`${m.h.n}${apart && me.far < apart / 2 ? ' ' + m.h.d[m.side] : ''}, mile ${m.mp.toFixed(1)}`, apart && me.far >= apart / 2 ? 'Closest mile marker. The position is not good enough to say which side.' : 'Closest mile marker', '', 'green');
+}
 
 /* ---- a bad hydrant ---- */
 const badWords = h => `Reported ${h.bad.why.toLowerCase()} on ${nice(h.bad.date)}${h.bad.by ? ` by ${h.bad.by}` : ''}.${h.bad.note ? ` ${h.bad.note}` : ''}${h.bad.checked ? ' Checked.' : ''}`;

@@ -6,8 +6,8 @@ function noWay() { if (map) map.over({ way: null }); }
 /* The address on the screen comes first. With nothing open, the tablet's own position. */
 function closest(t) {
   if (!book) return; if (near.from) return nearCard(t, near.from);
-  const ask = 'Type an address or tap the map first, then tap this again.'; if (!navigator.geolocation) return say(ask); const mine = ++busy; say('Finding this tablet. It works best outdoors.');
-  navigator.geolocation.getCurrentPosition(p => { if (mine !== busy) return; const x = (p.coords.longitude - book.D.from[0]) * 1e5, y = (p.coords.latitude - book.D.from[1]) * 1e5; if (!book.reach(x, y)) return say(`This tablet is outside the area on this map. ${ask}`); map.me({ x, y, far: p.coords.accuracy }); nearCard(t, { x, y, name: 'this tablet' }); }, () => say(`No position. ${ask}`), { enableHighAccuracy: true, timeout: 20000, maximumAge: 15000 });
+  if (!navigator.geolocation) return say('Type an address or tap the map first, then tap this again.');
+  find((p, late) => { if (late) return; const x = (p.coords.longitude - book.D.from[0]) * 1e5, y = (p.coords.latitude - book.D.from[1]) * 1e5; if (!book.reach(x, y)) return say('This tablet is outside the area on this map. Type an address or tap the map first, then tap this again.'); map.me({ x, y, far: p.coords.accuracy }); nearCard(t, { x, y, name: p.rough ? `this tablet (ROUGH, good to about ${GPS.far(p.coords.accuracy)})` : 'this tablet' }); });
 }
 function nearCard(t, from) {
   const R = ways2(), P = book.D.places, start = from.any ? R.onto(from.x, from.y, { any: true, far: 120 }) : R.start(from.x, from.y, from.j >= 0 ? book.D.streets[P.s[from.j]] : ''); if (!start) return say('No road close enough to measure from.');
@@ -27,7 +27,7 @@ function nearCard(t, from) {
   card([head(t === 'L' ? 'Closest Landing Zone' : 'Closest Fill Site', `From ${from.name || 'the spot on the map'}`), ...out]); show(list[0]); near.from = from;
 }
 function detail(r, t) {
-  const m = r.to.m, s = m.site || {}, o = [], la = book.D.from[1] + m.y / 1e5, lo = -(book.D.from[0] + m.x / 1e5), dm = v => `${Math.floor(v)}\u00b0${((v % 1) * 60).toFixed(2)}'`; if (!m.kind) return [hydrant(m), iar()];
+  const m = r.to.m, s = m.site || {}, o = [], la = book.D.from[1] + m.y / 1e5, lo = -(book.D.from[0] + m.x / 1e5), dm = v => GPS.dm(v); if (!m.kind) return [hydrant(m), iar()];
   o.push(fact(s.off ? `Turn in from ${s.off}` : m.a ? m.a.split(',')[0] : 'On the map', s.inn >= 300 ? `Then about ${s.inn > 2600 ? (s.inn / 5280).toFixed(1) + ' miles' : (Math.round(s.inn / 50) * 50).toLocaleString() + ' ft'} in.` : '', '', t === 'L' ? 'green' : 'blue'));
   if (s.gal) o.push(fact(`${s.gal.toLocaleString()} gallons`, s.note, s.tags ? `On the list as ${s.tags}` : '', 'blue')); else if (s.note || m.n) o.push(fact(s.note || m.n, '', s.tags ? `On the list as ${s.tags}` : '', /LOCKED/.test(s.note || m.n) ? 'red' : ''));
   if (t === 'L') o.push(fact(`N${dm(la)} W${dm(lo)}`, `${la.toFixed(5)}, -${lo.toFixed(5)}`, 'For the helicopter. Look for wires, poles and loose objects first: small wires are not on this map.'));

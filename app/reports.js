@@ -498,10 +498,10 @@ $('photogps').onclick = async () => {
   const end = say => { me.stop(); searches = searches.filter(s => s !== me); photoGps(); if (say && labeling === ids) { $('photofix').textContent = say; $('photofix').hidden = false; } };
   if (busy) { busy.stop(); searches = searches.filter(s => s !== busy); return photoGps(); }
   if (report.items.some(i => mine(i) && i.lat != null)) { await change(r => r.items.filter(mine).forEach(i => { delete i.lat; delete i.lon; delete i.acc; })); photoGps(); await drawItems(); return state(); }
-  const me = { ids, say: 'Finding your position. Stand outside if you can.', stop() { navigator.geolocation.clearWatch(me.watch); clearTimeout(me.timer); } };
+  const me = { ids, say: navigator.onLine ? 'Finding your position. Stand outside if you can.' : 'Finding your position. With no internet the first time can take 2 to 4 minutes. Stand outside.', stop() { navigator.geolocation.clearWatch(me.watch); clearTimeout(me.timer); } };
   if (!navigator.geolocation) return end('This tablet cannot find its position.');
   let got = null; searches.push(me);
-  me.timer = setTimeout(() => end(got ? '' : 'No position found. This tablet may not have GPS. The photo is still saved.'), 60000);
+  me.timer = setTimeout(() => end(got ? '' : 'No position found. This tablet may not have GPS. The photo is still saved.'), 300000); /* with no internet the first position can take 2 to 4 minutes */
   me.watch = navigator.geolocation.watchPosition(async p => {
     const c = p.coords; if (got && c.accuracy >= got) return; got = c.accuracy;
     await change(r => r.items.filter(mine).forEach(i => { i.lat = c.latitude; i.lon = c.longitude; i.acc = c.accuracy; }), own);
@@ -801,8 +801,8 @@ $('addplace').onclick = () => {
   stopGps(); best = null; $('placename').value = ''; panel('placeform');
   const say = t => { $('fix').textContent = t; };
   if (!navigator.geolocation) return say('This tablet cannot find its position. Type the location below.');
-  say('Finding your position. Stand outside if you can.');
-  waited = setTimeout(() => { if (!best) say('No position yet. This tablet may not have GPS. Type the location below, or keep waiting outside.'); }, 45000);
+  say(navigator.onLine ? 'Finding your position. Stand outside if you can.' : 'Finding your position. With no internet the first time can take 2 to 4 minutes. Stand outside.');
+  waited = setTimeout(() => { if (!best) say('No position yet. Keep waiting outside, or type the location below. With no internet it can take 2 to 4 minutes.'); }, 45000);
   watch = navigator.geolocation.watchPosition(p => {
     if (!best || p.coords.accuracy <= best.acc) best = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy };
     const ft = Math.round(best.acc * 3.281);

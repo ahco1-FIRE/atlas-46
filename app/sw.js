@@ -1,6 +1,6 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.20.6';
+const VERSION = '1.20.7';
 const FILES = [
  [
   "app.css",
@@ -51,6 +51,10 @@ const FILES = [
   "sha256-tdoQJWFrBdA82BZyEvfXxsYrRKhHrH9HUVm4cgiF9fc="
  ],
  [
+  "gps.js",
+  "sha256-+vruq6WyzBz/2ewRKy8Z6zURKcIJWqYQ/WvcNQVUnCc="
+ ],
+ [
   "hose.js",
   "sha256-G/8g4gLw9qCSwqLdyX1E3H6GmJUf+IYDjr0bKBOlGbM="
  ],
@@ -96,11 +100,15 @@ const FILES = [
  ],
  [
   "plans-box.js",
-  "sha256-cvQIichrj8xoOiS2O+K9jnGqUNsxoEJ00B1Eam3+7bo="
+  "sha256-rgMCYIvgBsgp936a221YQlGg7yBOQU3nhUGAzkj65w8="
  ],
  [
   "plans-core.js",
   "sha256-5RwRfRljwyqKaHc2dCpn66WIgE/btYehNtMRmf8MpOE="
+ ],
+ [
+  "plans-gps.js",
+  "sha256-f2z4t99/YjMjgTW7zDN33WvBibuOH5/oIuiUgSOP3Zs="
  ],
  [
   "plans-hazmat.js",
@@ -116,11 +124,11 @@ const FILES = [
  ],
  [
   "plans-near.js",
-  "sha256-wNXFLI9H8guSikZLYPOeREiBiCBv3grJyfp2naxhFyg="
+  "sha256-6fLLsqYpFzn38z+gfyCNoTvL+vs2z8QTqDURb/8tG9I="
  ],
  [
   "plans-road.js",
-  "sha256-xEPAK1tnQ64D67zr8ZAyDVS/2RUXzTQaejqsT96LeL8="
+  "sha256-9azmpD49M8+KUbkgovPExPB9ywk38O/wrTWv6eN0yaU="
  ],
  [
   "plans-walk.js",
@@ -128,15 +136,15 @@ const FILES = [
  ],
  [
   "plans.css",
-  "sha256-LzqjXZvkG4AZYyIuWcBo63nuH4zEpu6gF0Bnho2htLo="
+  "sha256-jnQby9A2U2FtVMrPhI4WOvx1XXbwrj3Iu+1QdKqLXSo="
  ],
  [
   "plans.html",
-  "sha256-fhIF1BGrjoMJHcdbAcEF4itFJJEz8NK0Zvd3jW7A30Y="
+  "sha256-gho2LlV+8agO9JX0OKSJL1kMoW/dqrpa/VmHRxBY6GI="
  ],
  [
   "plans.js",
-  "sha256-K+9O4O3pVsvox40LnUqcnARxFgnHiR2+DDuTLtxL7XE="
+  "sha256-ArWmOSQeNYf4aoOoOtHpC+zmmyXQHRmaVrt3gDVBPtY="
  ],
  [
   "questions.js",
@@ -148,7 +156,7 @@ const FILES = [
  ],
  [
   "reports.js",
-  "sha256-4l3PUXKKRuOtfaqNW0eenFkd8IPhJENAwZWx30r7ho4="
+  "sha256-kJuvYpC3CZW7SJTx61HTwO5r94Z8UEfU3I7DgY7qpvU="
  ],
  [
   "route.js",
@@ -184,7 +192,7 @@ const FILES = [
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.20.6-0c3aba05';
+const CACHE = PREFIX + '1.20.7-d82ced47';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away

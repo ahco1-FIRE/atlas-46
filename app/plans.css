@@ -85,3 +85,6 @@
 @media(max-width:480px){.boxline{display:grid}.page .bar h2{font-size:1.7rem}}
 
 .part .back.small { width: auto; justify-self: start; align-self: flex-start; min-height: 48px; padding: 8px 14px; font-size: 1rem; }
+
+#finding{position:absolute;left:.7rem;right:.7rem;bottom:6rem;z-index:3;background:var(--ground);border:3px solid #6db8ff;padding:1rem;display:grid;grid-template-columns:1fr 1fr;gap:.7rem}#finding[hidden]{display:none}#finding p{grid-column:1/-1;font-weight:600;font-size:1.25rem}#finding button{min-height:3.4rem;font-size:1.15rem}#findstop:only-of-type,#findshow[hidden]+#findstop{grid-column:1/-1}
+@media(max-width:600px){#finding{bottom:9rem}}
