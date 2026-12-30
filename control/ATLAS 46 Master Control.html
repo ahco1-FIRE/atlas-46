@@ -31,6 +31,10 @@ fieldset{border:0;padding:0;display:flex;gap:18px;flex-wrap:wrap}legend{color:va
 #codetext{font:700 34px/1.3 Consolas,monospace;letter-spacing:.04em;user-select:all;display:block}
 #copied{color:var(--go);font-weight:600;margin-top:12px;min-height:25px}details{border-bottom:1px solid var(--line);padding:12px 0}summary{cursor:pointer;font-weight:600}details p,details ol{margin-top:8px;max-width:70ch}details ol{padding-left:24px}details li{border:0;color:var(--text);list-style:decimal}
 #mail{background:#fff;color:#111;padding:20px 24px;margin-top:12px;max-width:680px}#mail ol{list-style:decimal;padding-left:26px}#mail li{border:0;color:#111;list-style:decimal;padding:4px 0}#mail li b{color:#111}#mail p{margin:10px 0;color:#111}
+#portals{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-top:12px}#portals>div{border:2px solid var(--line);padding:18px 20px}#portals h3{font-size:22px;margin-bottom:4px}#portals .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}#portals .code{font:700 26px/1.4 Consolas,monospace;user-select:all;display:block;margin:8px 0}#portals ol{padding-left:24px}#portals li{list-style:decimal;border:0;color:var(--text)}#swap{margin-top:12px}
+#office{border:2px solid var(--line);padding:18px 20px;display:grid;gap:12px;margin-top:12px}#office h3{font-size:19px;margin-top:10px}#office select{font:16px "Segoe UI",system-ui,sans-serif;color:var(--text);background:#141b20;border:2px solid #60717d;padding:9px 11px;width:280px;color-scheme:dark}#office .tick{display:flex;align-items:center;gap:8px;color:var(--text);font-size:16px}#office input[type=checkbox]{width:20px;height:20px;accent-color:var(--go)}#office button{justify-self:start}#office .done{color:var(--go);font-weight:600}
+.offs{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}#office .offs button{display:grid;gap:2px;text-align:left;justify-self:stretch;padding:12px 14px}.offs small{color:var(--go)}.offs .weak small{color:var(--warn)}#office .flick{display:flex;justify-content:space-between;gap:20px;width:100%;max-width:520px}.flick b{color:var(--warn)}.flick.on b{color:var(--go)}
+#office textarea{font:16px "Segoe UI",system-ui,sans-serif;color:var(--text);background:#141b20;border:2px solid #60717d;padding:9px 11px;width:min(520px,100%);resize:vertical}#office input[type=date]{color-scheme:dark}.note{border-left:5px solid #60717d;padding:6px 0 6px 14px;display:grid;gap:4px}.note.hot{border-color:var(--warn)}.note p{white-space:pre-line;overflow-wrap:anywhere}.note small{color:var(--soft)}.note .acts{display:flex;gap:8px}#bform{max-width:760px}#bform label:first-child{width:100%}
 </style>
 </head>
 <body>
@@ -42,6 +46,12 @@ fieldset{border:0;padding:0;display:flex;gap:18px;flex-wrap:wrap}legend{color:va
 <h2>I want to...</h2>
 <div id="tasks"></div>
 <section id="panel" hidden></section>
+<h2>Station portals</h2>
+<p class="hint">The Home Base screens on the computers at Stations 1 and 2. Turning one off locks it within about a minute.</p>
+<div id="portals"></div>
+<h2>Officers and settings</h2>
+<p class="hint">The message board, ranks, PINs, printers and switches. The same panel is on the Admin page of every ATLAS 46 tablet and station computer. Changes work right away. A tablet shows a new rank within about an hour.</p>
+<div id="office"><p class="hint">Loading</p></div>
 <h2>Who has ATLAS 46 now</h2>
 <div class="wide"><table><thead><tr><th>Who has it</th><th>Device</th><th>Status</th><th>Last connected</th></tr></thead><tbody id="devices"></tbody></table></div>
 <h2>If something is not working</h2>
@@ -57,6 +67,49 @@ fieldset{border:0;padding:0;display:flex;gap:18px;flex-wrap:wrap}legend{color:va
 </main>
 <dialog id="ask"><p id="asktext"></p><input id="askinput" hidden maxlength="60"><div><button id="askno">Cancel</button><button id="askyes" class="red"></button></div></dialog>
 <script src="KEY - never share this file.js"></script>
+<script>
+/* OFFICE GOES HERE */
+/* ==== OFFICE: the Admin panel. The same one on a tablet, on a station computer and in Master Control: tools/build.mjs copies it into the Master Control page, so change it only here.
+   box: where it goes. a: what the company side answered. send(change, words): makes one change and draws again. master: Master Control, which can also make administrators. ==== */
+function OFFICE(box, a, send, master) {
+  const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(Boolean)); return e; }, say = p => ({ none: 'No PIN', starter: 'Starter PIN', own: 'Own PIN' })[p.pin];
+  const button = (text, run, cls) => el('button', { type: 'button', textContent: text, className: cls || '', onclick: run }), order = p => { const n = a.ranks.indexOf(p.rank); return n < 0 ? (p.rank === 'Officer' ? 50 : 60) : n; };
+  const officers = a.people.filter(p => p.rank).sort((x, y) => order(x) - order(y) || x.who.localeCompare(y.who, 'en', { numeric: true })), rest = a.people.filter(p => !p.rank), picked = a.people.find(p => p.who === box.dataset.who);
+  const go = who => { box.dataset.who = who || ''; OFFICE(box, a, send, master); (box.querySelector('h3') || box).scrollIntoView({ block: 'center' }); };
+  if (picked) {
+    const p = picked, rank = el('select', { id: 'orank' }, ...[['', 'Not an officer'], ...a.ranks.map(r => [r, r]), ['Officer', 'Officer, no rank picked'], ['Acting', 'Acting officer']].map(([v, t]) => el('option', { value: v, textContent: t }))), backup = el('input', { type: 'checkbox', id: 'obackup', checked: p.backup });
+    const pin = el('input', { id: 'opin', maxLength: 6, autocomplete: 'off', autocapitalize: 'characters', spellcheck: false, placeholder: '4 to 6 numbers or letters' }), key = el('input', { id: 'okey', maxLength: 12, autocomplete: 'off', autocapitalize: 'characters', spellcheck: false, placeholder: '4 to 12 numbers or letters' }); rank.value = p.rank;
+    const had = () => { const o = a.people.find(x => x.rank === rank.value && x.who !== p.who); return o && a.ranks.includes(rank.value) ? ` ${o.who} was ${rank.value} and has no rank now.` : ''; };
+    const form = (run, ...kids) => el('form', { onsubmit: e => { e.preventDefault(); run(); } }, ...kids);
+    box.replaceChildren(...[el('h3', { textContent: p.who }), el('p', { className: 'hint', textContent: `${say(p)}${p.on ? ', set ' + p.on : ''}. ${p.mail ? 'Has a company email.' : 'NO company email, so nothing can be sent to them.'}` }),
+      form(() => send({ who: p.who, what: 'rank', value: rank.value, backup: backup.checked }, 'Saved.' + had()), el('label', {}, 'Rank', rank), el('label', { className: 'tick' }, backup, 'Backup for the Captain'), el('button', { textContent: 'Save rank', id: 'osave' })),
+      p.rank && form(() => send({ who: p.who, what: 'pin', value: pin.value }, `The PIN for ${p.who} is set. Tell them in person.`), el('label', {}, 'New officer PIN', pin), el('button', { textContent: 'Set this PIN', id: 'opingo' }), p.pin !== 'none' && button('Clear their PIN', () => send({ who: p.who, what: 'nopin' }, `${p.who} has no PIN now. They can set their own.`), 'small')),
+      p.rank && master && form(() => send({ who: p.who, what: 'adminpin', value: key.value }, 'The Admin password is set.'), el('label', { className: 'tick' }, el('input', { type: 'checkbox', id: 'oadmin', checked: p.admin, onchange: e => send({ who: p.who, what: 'admin', value: e.target.checked }, e.target.checked ? `${p.who} is an administrator. Now give them an Admin password.` : `${p.who} is not an administrator any more.`) }), 'Can open the Admin page'), p.admin && el('label', {}, p.adminPin ? p.adminWeak ? 'New Admin password (the one now is short)' : 'New Admin password (they have one)' : 'Admin password (none yet)', key), p.admin && el('button', { textContent: 'Set the Admin password', id: 'okeygo' })),
+      button('Back to the list', () => go(''))].filter(Boolean));
+    return;
+  }
+  const add = el('select', { id: 'oadd', onchange: e => go(e.target.value) }, ...['', ...rest.map(p => p.who)].map(w => el('option', { value: w, textContent: w || 'Pick a member' })));
+  const print = at => {
+    const v = a.printers[at], kind = v === 'station' ? 'station' : v ? 'email' : 'off', pick = el('select', {}, ...[['station', "That station's computer prints"], ['email', 'Email it to the printer'], ['off', 'Do not print here']].map(([x, t]) => el('option', { value: x, textContent: t }))), to = el('input', { type: 'email', placeholder: "The printer's email address", value: kind === 'email' ? v : '', maxLength: 120, autocomplete: 'off' }), ask = el('label', {}, "Printer's email address", to), test = button('Print a test page', () => send({ test: at }, 'Sent. Go and look at the printer. It can take a minute.'), 'small');
+    pick.value = kind; const flip = () => { ask.hidden = pick.value !== 'email'; test.hidden = kind === 'off' || pick.value !== kind; }; pick.onchange = flip; flip();
+    return el('form', { className: 'printer', onsubmit: e => { e.preventDefault(); if (pick.value === 'email' && !to.value.trim()) return send(null, "Type the printer's email address."); send({ printer: at, value: pick.value === 'email' ? to.value.trim() : pick.value === 'off' ? '' : 'station' }, `Station ${at} printer saved.`); } }, el('label', {}, `Station ${at} printer`, pick), ask, el('button', { textContent: 'Save' }), test);
+  };
+  const flick = (k, text) => { const b = button('', () => send({ turn: k, value: !a.on[k] }, a.on[k] ? 'Turned off.' : 'Turned on.'), a.on[k] ? 'flick on' : 'flick'); b.id = 'turn' + k; b.append(el('span', { textContent: text }), el('b', { textContent: a.on[k] ? 'ON' : 'OFF' })); b.setAttribute('aria-pressed', a.on[k]); return b; };
+  /* The message board on the station screens. */
+  const edit = (a.board || []).find(m => m.id === box.dataset.msg) || {}, text = el('textarea', { id: 'btext', rows: 3, maxLength: 300, value: edit.text || '', placeholder: 'Like: Drill Monday at 7 PM, Station 1' }), at = el('select', { id: 'bat' }, ...[['both', 'Both stations'], ['1', 'Station 1 only'], ['2', 'Station 2 only']].map(([v, t]) => el('option', { value: v, textContent: t }))), until = el('input', { type: 'date', id: 'buntil', value: edit.until || '' }), hot = el('input', { type: 'checkbox', id: 'bhot', checked: !!edit.hot }); at.value = edit.at || 'both';
+  const day = d => { const [y, m, n] = d.split('-').map(Number); return new Date(y, m - 1, n).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); }, turn = id => { box.dataset.msg = id; OFFICE(box, a, send, master); box.querySelector('#btext').focus(); };
+  const messages = [el('h3', { textContent: 'Message board' }), el('p', { className: 'hint', textContent: 'Shows on the station screens within about a minute. Anybody in the station can read it.' }),
+    ...(a.board || []).map(m => el('div', { className: m.hot ? 'note hot' : 'note' }, el('p', { textContent: m.text }), el('small', { textContent: [m.at === 'both' ? 'Both stations' : 'Station ' + m.at, m.until ? 'until ' + day(m.until) : 'until you take it down', m.hot && 'important'].filter(Boolean).join(', ') }), el('div', { className: 'acts' }, button('Change', () => turn(m.id), 'small'), button('Take down', () => { box.dataset.msg = ''; send({ board: 'drop', id: m.id }, 'Taken down.'); }, 'small')))),
+    el('form', { id: 'bform', onsubmit: async e => { e.preventDefault(); const id = box.dataset.msg || ''; box.dataset.msg = ''; if (await send({ board: 'post', id, text: text.value, at: at.value, until: until.value, hot: hot.checked }, id ? 'The message was changed.' : 'Posted.') === false) box.dataset.msg = id; } }, el('label', {}, edit.id ? 'Change the message' : 'New message', text), el('label', {}, 'Where', at), el('label', {}, 'Last day to show it (leave empty to keep it up)', until), el('label', { className: 'tick' }, hot, 'Important: show it first, in amber'), el('button', { id: 'bgo', textContent: edit.id ? 'Save the change' : 'Post it' }), edit.id ? button('Never mind', () => turn(''), 'small') : '')];
+  box.replaceChildren(...messages, el('h3', { textContent: 'Officers and PINs' }), el('p', { className: 'hint', textContent: 'Pick an officer to change the rank or the PIN.' }),
+    el('div', { className: 'offs' }, ...officers.map(p => { const b = button('', () => go(p.who), p.pin === 'own' ? '' : 'weak'); b.append(el('b', { textContent: p.who }), el('span', { textContent: [p.rank === 'Acting' ? 'Acting officer' : p.rank === 'Officer' ? 'No rank picked' : p.rank, p.backup && 'Backup', p.admin && 'Admin'].filter(Boolean).join(', ') }), el('small', { textContent: say(p) })); return b; })),
+    el('label', {}, 'Make another member an officer', add), el('h3', { textContent: 'Printers' }), print('1'), print('2'),
+    el('h3', { textContent: 'Settings' }), flick('copies', 'Email a copy to everybody on a sheet'), flick('reminders', 'Remind the Captain about calls with no officer'), flick('folders', 'Officers get a link that opens the call folder'),
+    el('h3', { textContent: 'How it stands' }), el('ul', { className: 'facts' }, ...a.facts.map(([k, v]) => el('li', {}, el('b', { textContent: k + ': ' }), v))));
+}
+/* ==== END OFFICE ==== */
+/* OFFICE ENDS HERE */
+</script>
 <script>
 'use strict';
 const RECEIVER = 'https://script.google.com/macros/s/AKfycbyxCLT9GQWoffksBDg47PFr9VGLM_2bUqnmmAKIm9bPscqQCjiQrKQu76RdMNCaV3CBcA/exec';
@@ -136,12 +189,32 @@ async function copy(m) {
   catch { let ok = false; const h = e => { e.preventDefault(); e.clipboardData.setData('text/html', m.html); e.clipboardData.setData('text/plain', m.text); ok = true; }; document.addEventListener('copy', h); try { document.execCommand('copy'); } catch { /* told below */ } document.removeEventListener('copy', h); return ok; }
 }
 
+/* ---- the two station computers. A device named STATION-1 or STATION-2 is a portal; the name is what makes it one. ---- */
+function portals() {
+  const of = (l, n) => l.find(d => d.name.toUpperCase() === 'STATION-' + n), both = ['1', '2'].map(n => of(data.devices, n));
+  $('portals').replaceChildren(...['1', '2'].map((n, i) => {
+    const d = both[i], c = of(data.codes, n), acts = make('div', { className: 'acts' }), box = make('div', {}, make('h3', { textContent: 'Station ' + n })), add = (text, cls, run) => acts.append(make('button', { textContent: text, className: cls, onclick: run }));
+    if (d) {
+      const [kind, text] = state(d); box.append(make('span', { className: 'st ' + kind, textContent: d.off ? 'OFF' : text }), make('p', { className: 'hint', textContent: `${d.device || 'Computer'}. Last connected: ${when(d.seen)}` }));
+      if (d.off) add('Turn on', 'go', () => change('on', d, '', '', `Station ${n} is turned back on. It opens by itself in a few minutes, or press "Try now" on it.`)); else add('Turn off now', 'red', () => change('off', d, `Turn off the Station ${n} portal? It locks within about a minute. Anything half typed is kept.`, 'Turn off', `The Station ${n} portal is turned off.`));
+      add('Remove this computer', '', () => change('remove', d, `Remove the computer at Station ${n}? A new one needs a new code.`, 'Remove', `The Station ${n} computer was removed.`));
+      if (both.filter(Boolean).length === 1) add('Make it Station ' + (n === '1' ? 2 : 1), '', () => change('station', d, `Is this computer really at Station ${n === '1' ? 2 : 1}?`, 'Yes, change it', 'Changed.', { to: n === '1' ? '2' : '1' }));
+    } else if (c) {
+      const mine = codes[c.slot]; box.append(make('span', { className: 'st wait', textContent: 'Waiting for the code to be used' }));
+      if (mine) box.append(make('strong', { className: 'code', textContent: mine.code }), make('ol', {}, ...[`Go to the computer at Station ${n}.`, 'Open Chrome and type atlas46.ahco1.com', 'Type this code and press Turn on ATLAS 46.', `Home Base opens and says STATION ${n}.`].map(t => make('li', { textContent: t }))));
+      add('Cancel this code', '', () => change('remove', c, `Cancel the Station ${n} code?`, 'Cancel the code', 'The code was canceled.'));
+    } else { box.append(make('span', { className: 'st off', textContent: 'No computer yet' })); add('Make the code for Station ' + n, 'go', async () => { const a = await call('code', { name: 'STATION-' + n, person: 'Station ' + n }); if (!a) return scrollTo({ top: 0 }); const made = of(a.codes, n); if (made) { codes[made.slot] = { code: a.code, kind: 'computer' }; kept(codes); } show(); say(`The code for Station ${n} is ready.`); save(); }); }
+    box.append(acts); return box;
+  }));
+  if (both[0] && both[1]) $('portals').append(make('button', { id: 'swap', textContent: 'The two are mixed up: swap them', onclick: () => change('station', both[0], 'Swap the two computers? Station 1 becomes Station 2, and Station 2 becomes Station 1.', 'Swap them', 'Swapped. Both screens change within a few minutes.', { to: '2' }) }));
+}
 function show() {
+  portals();
   $('main').hidden = false; $('alloff').hidden = !data.allOff; tasks();
   const waiting = new Set(data.codes.map(c => c.slot)); Object.keys(codes).forEach(k => { if (!waiting.has(k)) delete codes[k]; }); kept(codes);
   const row = (who, name, small, kind, text, seen) => make('tr', {}, make('td', {}, make('b', { textContent: who || 'Name not filled in' })), make('td', {}, name, make('small', { textContent: small })), make('td', {}, make('span', { className: 'st ' + kind, textContent: text })), seen);
   $('devices').replaceChildren(...data.devices.map(d => row(d.person, d.name, [d.device, d.id, d.version && 'version ' + d.version].filter(Boolean).join(', '), ...state(d), make('td', { textContent: d.seen ? when(d.seen) : 'Not yet' }))),
-    ...data.codes.map(c => { const mine = codes[c.slot], acts = make('div', { className: 'acts' }); if (mine) acts.append(make('button', { textContent: 'Copy the email again', onclick: () => send(c, mine.code, mine.kind) })); acts.append(make('button', { textContent: 'Cancel this code', onclick: () => change('remove', c, `Cancel the code for ${label(c)}?`, 'Cancel the code', 'The code was canceled.') })); return row(c.person, c.name, 'Code good until ' + when(c.made + data.codeDays * 864e5), 'wait', 'Has not used the code yet', make('td', {}, acts)); }));
+    ...data.codes.map(c => { const mine = codes[c.slot], acts = make('div', { className: 'acts' }); if (mine && mine.kind !== 'computer') acts.append(make('button', { textContent: 'Copy the email again', onclick: () => send(c, mine.code, mine.kind) })); acts.append(make('button', { textContent: 'Cancel this code', onclick: () => change('remove', c, `Cancel the code for ${label(c)}?`, 'Cancel the code', 'The code was canceled.') })); return row(c.person, c.name, 'Code good until ' + when(c.made + data.codeDays * 864e5), 'wait', 'Has not used the code yet', make('td', {}, acts)); }));
   if (!data.devices.length && !data.codes.length) $('devices').append(make('tr', {}, make('td', { colSpan: 4, textContent: 'Nobody yet. Click "Give someone access" above.' })));
   $('log').replaceChildren(...data.log.map(([t, who, what]) => make('li', {}, when(t) + '  ', make('b', { textContent: who }), ' ' + what)));
 }
@@ -160,7 +233,9 @@ async function save(asked) {
   } catch { $('filesaid').textContent = 'The list file could not be updated. If it is open in Excel, close it and press the button.'; $('pickfile').textContent = 'Update the list file'; }
 }
 $('pickfile').onclick = async () => { if (!file) { try { file = await showSaveFilePicker({ suggestedName: LIST, types: [{ description: 'List', accept: { 'text/csv': ['.csv'] } }] }); await db(s => s.put(file, 'file')).catch(() => {}); } catch { return; } } save(true); };
-async function load() { say('Loading the list'); if (await call('list')) { show(); say(`Ready. ${data.devices.length} device${data.devices.length === 1 ? '' : 's'} on the list. Signed in as ${data.who}.`); save(); } }
+/* ---- officers, PINs, printers and switches ---- */
+async function desk(more, words) { if (more === null) return say(words, true); const a = await call('office', more || {}); if (!a) { if (more) $('said').scrollIntoView({ block: 'center' }); return false; } OFFICE($('office'), a.office, desk, true); show(); if (words) { say(words); const t = make('p', { className: 'done', textContent: words }); t.setAttribute('role', 'status'); $('office').prepend(t); } }
+async function load() { say('Loading the list'); if (await call('list')) { await desk(); show(); say(`Ready. ${data.devices.length} device${data.devices.length === 1 ? '' : 's'} on the list. Signed in as ${data.who}.`); save(); } }
 db(s => s.get('file')).then(f => { file = f || null; }).catch(() => {}).then(load);
 </script>
 </body>
