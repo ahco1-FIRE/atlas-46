@@ -15,7 +15,11 @@ App: https://atlas46.ahco1.com  Install page: https://atlas46.ahco1.com/install
 | `app/reports.js` | Field reports: notes, labeled photos, locations and the finished PDF. Uses jsPDF (`app/jspdf.js`, MIT license). |
 | `app/questions.js` | Which questions show for which type of call. `app/neris.js` holds the official NERIS answer lists, made by `tools/neris.py`. |
 | `app/plans*` | Recon: the offline map, address and coordinate search, My Location, aerial photos, fire houses, trails and tools (Add a Pin, Measure, Danger Zone). The building data is NOT here: it comes from the locked company Drive. |
+| `app/topo.js`, `app/plans-lines.js` | Map, Satellite, Hybrid and Topographic views; gas lines, tracks and crossings. Gas lines are approximate and always say so. |
 | `app/conditions*`, `app/live.js` | Conditions: weather warnings, wind and river levels from the National Weather Service, and where to find the state traffic cameras. Its button only shows with internet. Sends no location. |
+| `tools/photos_wide.py` | Adds softer 2020 state photos of the whole map, so Satellite does not end at the edge of town. |
+| `tools/heights.py` | Turns free USGS ground heights into one file for the Topographic view. |
+| `tools/lines.py` | Major gas lines, working railroad tracks and road crossings, each checked against a second source. |
 | `tools/photos.py` | Turns New Jersey's free 2025 aerial photos into the photo files a tablet stores. Those files go to the locked company Drive, not here. |
 | `app/gps.js`, `app/plans-gps.js` | The one place that finds the tablet, and GPS Check. Waits 5 minutes, never shows a rough position as a good one. New screens that need a position use `GPS.start`. |
 | `app/plans-road.js`, `tools/miles.py` | Highway mile markers (NJDOT) with the way on and off Interstate 78, and Report a Bad Hydrant. |
