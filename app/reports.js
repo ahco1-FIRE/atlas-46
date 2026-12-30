@@ -21,7 +21,7 @@ async function db(store, mode, work) {
 }
 const FIELDS = ['address', 'cad', 'number', 'by', 'writer', 'poc', 'pocphone'];
 /* Notes started from a Recon address and left untouched count as empty, so a stray tap never sends anything. */
-const hasAny = r => !!(r.items.length || r.number || r.cad || r.address && r.address !== r.recon || r.by || r.writer || r.poc || r.pocphone || (r.types || []).length || (r.crew || []).length || Object.keys(r.answers || {}).length);
+const hasAny = r => !!(r.items.length || r.number || r.cad || r.address && r.address !== r.recon || r.by || r.writer || r.poc || r.pocphone || Object.keys(r.form || {}).length || (r.types || []).length || (r.crew || []).length || Object.keys(r.answers || {}).length);
 const keep = r => db('reports', 'readwrite', s => s.put(r));
 
 const called = r => r.number ? r.number : r.cad ? 'CAD ' + r.cad : r.address || '(no number yet)';
@@ -90,7 +90,7 @@ async function buildPdf(r) {
   y += 8; doc.setDrawColor(0).setLineWidth(1.8).rect(L, y, W, 62); font(17, true); doc.text('FIELD NOTES ONLY. NOT AN OFFICIAL REPORT.', L + W / 2, y + 25, { align: 'center' });
   font(10.5); doc.text(['These are working notes. They do not serve in any form as an official report.', 'The official report is the one filed in the RMS.'], L + W / 2, y + 41, { align: 'center', lineHeightFactor: 1.25 }); y += 76;
   /* Two columns of facts, side by side. */
-  const facts = [['CAD #', r.cad || 'not entered'], ['AHCO Call #', r.number || 'not entered'], ['Officer in charge of report', r.by || 'not given'], ['Report written by', signed], ['Point of contact', [r.poc, r.pocphone].filter(Boolean).join(', ') || 'not given'], ['Date started', day(r.started)]];
+  const facts = [['CAD #', r.cad || 'not entered'], ['AHCO Call #', r.number || 'not entered'], ['Officer in charge of report', r.by || 'not given'], ['Report written by', signed], ['Point of contact', [r.poc, r.pocphone].filter(Boolean).join(', ') || 'not given'], ['Date started', day(r.started)], ['Signed', inked(r) ? `${r.signed.who}, ${r.signed.on}` : 'NOT SIGNED']];
   for (let n = 0; n < facts.length; n += 2) {
     const two = facts.slice(n, n + 2).map(([k, v]) => [k, cut(v, 12, true, W / 2 - 14)]);
     two.forEach(([k, v], c) => { const x = L + c * W / 2; font(9.5, false, 80); doc.text(k, x, y + 9); font(12, true); v.forEach((t, m) => doc.text(t, x, y + 23 + m * 14)); });
@@ -181,20 +181,22 @@ async function buildPdf(r) {
 /* Rebuild and queue every report that changed. Runs shortly after a change, on Done, and when the app opens, so a crash cannot leave one behind. */
 let busy = null;
 /* What the report log in the company Drive shows for this report. */
-const logOf = (r, me) => { const d = new Date(r.started), two = n => String(n).padStart(2, '0'); return { date: `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`, number: r.number, cad: r.cad, address: r.address, type: (r.types || []).map(p => { const w = QUESTIONS.said(r, p); return w ? `${w} (${QUESTIONS.last(p)})` : QUESTIONS.last(p); }).join(', '), by: r.by, writer: r.writer || '', people: (r.crew || []).length, photos: r.items.filter(i => i.kind === 'photo').length, tablet: me.id }; };
+/* A signature covers the notes as they were at that moment. Any change after it, and they are not signed any more. */
+const inked = r => !!(r.signed && r.signed.at === r.changed);
+const logOf = (r, me) => { const d = new Date(r.started), two = n => String(n).padStart(2, '0'); return { date: `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`, number: r.number, cad: r.cad, address: r.address, type: (r.types || []).map(p => { const w = QUESTIONS.said(r, p); return w ? `${w} (${QUESTIONS.last(p)})` : QUESTIONS.last(p); }).join(', '), by: r.by, writer: r.writer || '', people: (r.crew || []).length, photos: r.items.filter(i => i.kind === 'photo').length, tablet: me.id, sum: String(r.changed), crew: (r.crew || []).map(c => ({ who: c.who, unit: c.unit })), quick: !!r.quick, form: r.form || null }; };
 function finishAll() { return busy = (busy || Promise.resolve()).catch(() => {}).then(async () => {
   const me = await ATLAS.profile();
   /* One report that will not finish never holds up the others. It is tried again by itself. */
   let missed = false; for (const stored of await db('reports', 'readonly', s => s.getAll())) try {
     if (!stored.dirty || !hasAny(stored)) continue;
     if (!stored.private) for (const i of stored.items) if (i.wait) await sendPhoto(stored, i);
-    const at = stored.changed, bytes = stored.private ? null : await buildPdf(stored), marked = [];
+    const at = stored.changed, bytes = stored.private || stored.quick ? null : await buildPdf(stored), marked = [];
     if (!stored.private) for (const i of stored.items) if (i.redraw) marked.push([i, await markedCopy(i)]);
     /* Building takes a moment. If the report was made private meanwhile, nothing may go. */
     const now = await db('reports', 'readonly', s => s.get(stored.id)); if (!now) continue;
     if (!now.private && !stored.private) {
       for (const [i, copy] of marked) await ATLAS.queue({ id: i.markId, app: 'Report', by: stored.by, title: `Photo ${i.no} with drawing, report ${called(stored)}`, folder: folderOf(stored), replace: true, files: [{ name: `Photo ${i.no} marked.jpg`, mime: 'image/jpeg', bytes: copy }] });
-      await ATLAS.queue({ id: stored.id, app: 'Report', by: stored.by, title: `Report ${called(stored)}`, folder: folderOf(stored), replace: true, log: logOf(stored, me), files: [{ name: 'Field notes.pdf', mime: 'application/pdf', bytes }] });
+      await ATLAS.queue({ id: stored.id, app: 'Report', by: stored.by, title: `Report ${called(stored)}`, folder: folderOf(stored), replace: true, log: logOf(stored, me), files: bytes ? [{ name: 'Field notes.pdf', mime: 'application/pdf', bytes }] : [] });
     }
     /* Mark it done only if nothing changed meanwhile. One transaction, so a change cannot slip in between. */
     await db('reports', 'readwrite', s => { const q = s.get(stored.id); q.onsuccess = () => { const now = q.result; if (now && now.changed === at) { now.dirty = false; if (!now.private) { now.sent = now.logged = true; now.items.forEach(i => { delete i.redraw; }); } s.put(now); if (report && report.id === now.id) { report.dirty = false; report.sent = now.sent; report.items = now.items; } } }; });
@@ -257,29 +259,69 @@ const clock = t => { const d = new Date(t), at = d.toLocaleTimeString('en-US', {
 let told = null, toastTimer;
 function toast(t) { clearTimeout(toastTimer); $('toast').textContent = t; $('toast').hidden = false; toastTimer = setTimeout(() => { $('toast').hidden = true; }, 7000); }
 /* A message pops up on whatever screen is open when a report or an email gets through. */
+const handed = (how, t) => how === 'officer' ? [`Submitted ${t}. ${report.by || 'The officer in charge'} was sent the link.`, 'good'] : how === 'captain' ? [`Submitted ${t}. The Captain was sent the link.`, 'good'] : how === 'same' ? [`Submitted ${t}. Nothing had changed, so nobody was emailed again.`, 'good'] : how === 'loose' ? [`Saved for the record ${t}, but these notes have no address or call number, so no officer was told. Add one and submit again.`, 'wait'] : [`Saved for the record ${t}. The email to the officer did NOT go. Tell them yourself.`, 'wait'];
+const papers = (r, at, how) => ((r.crew || []).length ? wrote(r.form) ? 'Attendance and run report: ' : 'Attendance: ' : 'Run report: ') + (how === 'none' ? `NOT printed. Station ${at} has no printer set. Tell an administrator.` : how === 'failed' ? `NOT printed at Station ${at}. Submit again.` : how === 'done' ? `printed at Station ${at}.` : how === 'waiting' ? `sent to Station ${at}. Printing now.` : how === 'asleep' ? `NOT printed yet. The Station ${at} computer is off or has no internet. It prints when that computer is back on.` : `sent to the Station ${at} printer.`);
+/* The members who were emailed the attendance. */
+const copied = t => !t || t.off ? '' : t.failed ? 'The members on the attendance were NOT emailed their copies.' : (t.sent ? `${t.sent} member${t.sent === 1 ? '' : 's'} emailed a copy of the attendance.` : '') + ((t.missing || []).length ? ` No company email for ${t.missing.join(', ')}.` : '');
 function announce(all, proof, waiting) {
   const now = new Map([...proof].map(([id, v]) => [id, [v.report || 0, (v.mails || []).length]]));
   if (told) for (const r of all) {
     const [a, m] = now.get(r.id) || [0, 0], [b, k] = told.get(r.id) || [0, 0], name = r.number ? 'Call ' + r.number : r.address || called(r);
-    if (m > k) toast(`${name}: email sent.`); else if (a > b && !r.dirty && !waiting(r.id)) toast(`${name}: report is in the company Drive.`); else if (a > b) now.set(r.id, [b, m]); /* parts are still going, so say it when the last one lands */
+    if (m > k) { const l = (proof.get(r.id).mails || []).slice(-1)[0]; toast(l.to === 'submit' ? `${name}: submitted.${Object.keys(l.paper || {}).map(at => ' ' + papers(r, at, l.paper[at])).join('')}` : `${name}: email sent.`); } else if (a > b && !r.dirty && !waiting(r.id)) toast(`${name}: report is in the company Drive.`); else if (a > b) now.set(r.id, [b, m]); /* parts are still going, so say it when the last one lands */
   }
   told = now;
 }
-let pressed = false;
+let pressed = false; const callable = r => /[a-z0-9]{2}/i.test(r.number + r.cad) || (r.address || '').trim().length > 3;
 function drawReceipts(s, got, open) {
-  $('drivebox').hidden = !!report.private; const r = report, rows = [], row = (text, kind) => { const li = make('li', text); li.dataset.state = kind; rows.push(li); }, mine = s.list.filter(e => e.folder && e.folder.id === r.id), late = mine.filter(e => !e.mail);
+  $('drivebox').hidden = !!report.private; const r = report; drawPresses(); const rows = [], row = (text, kind) => { const li = make('li', text); li.dataset.state = kind; rows.push(li); }, mine = s.list.filter(e => e.folder && e.folder.id === r.id), late = mine.filter(e => !e.mail);
   if (!s.tablet) row('This tablet is not linked to Drive yet. The report is saved here.', 'wait');
   else if (open && (r.dirty || late.length)) row(s.sending ? 'Sending now.' : s.problem && s.problem.why !== 'net' ? `Not sent yet. ${s.problem.message} It keeps trying.` : navigator.onLine === false || s.problem ? 'No internet. Saved on this tablet. It sends by itself on Wi-Fi.' : 'Changed since it was last sent. It sends by itself in a few seconds.', 'wait');
   else if (got && got.report) { const p = r.items.filter(i => i.kind === 'photo').length; row(`Report${p ? ` and ${p} photo${p === 1 ? '' : 's'}` : ''} in the company Drive. Confirmed ${clock(got.report)}.`, 'good'); }
   else if (r.sent) row('In the company Drive.', 'good');
   const who = m => (roster.find(x => x[2] === m) || [, m])[1];
-  for (const e of mine) if (e.mail) row(`Email to ${who(e.mail)}: waiting. It goes out by itself on Wi-Fi.`, 'wait');
-  for (const m of (got && got.mails || []).slice().reverse()) row(`Email to ${who(m.to)}: sent ${clock(m.time)}.`, 'good');
-  $('receipts').replaceChildren(...rows); $('sendnow').disabled = pressed || !hasAny(r); $('sendnow').textContent = pressed ? 'Sending' : 'Send to Drive now';
+  for (const e of mine) if (e.mail === 'submit') row(s.sending ? 'Submitting now.' : 'Submit: waiting for internet. It goes out by itself.', 'wait'); else if (e.mail) row(`Email to ${who(e.mail)}: waiting. It goes out by itself on Wi-Fi.`, 'wait');
+  const all = got && got.mails || [], last = all.filter(m => m.to === 'submit').slice(-1)[0], word = new Map(), copy = all.filter(m => m.told).slice(-1)[0]; for (const m of all) for (const at of Object.keys(m.paper || {})) word.set(at, m); /* only the newest word on each printer */
+  if (last) { row(...handed(last.how, clock(last.time))); }
+  for (const [at, m] of [...word].sort()) { const t = papers(r, at, m.paper[at]); row(t, /NOT/.test(t) ? 'wait' : 'good'); }
+  if (copy && copied(copy.told)) row(copied(copy.told).trim(), copy.told.failed ? 'wait' : 'good');
+  for (const m of all.slice().reverse()) if (m.to !== 'submit') row(`Email to ${who(m.to)}: sent ${clock(m.time)}.`, 'good');
+  if (!mine.length && !r.dirty && !pressed && $('mailmsg').textContent.startsWith('No internet. Saved')) $('mailmsg').textContent = '';
+  $('receipts').replaceChildren(...rows); $('mailgo').disabled = pressed || !hasAny(r); $('mailgo').textContent = pressed ? 'Sending' : 'Submit';
 }
-$('sendnow').onclick = async () => {
-  if (pressed) return; pressed = true; $('sendnow').disabled = true; $('sendnow').textContent = 'Sending';
-  try { await saveAnswers(); await savePhotoText(); clearTimeout(timer); await finishAll(); await Promise.race([ATLAS.upload(), new Promise(ok => setTimeout(ok, 20000))]); } finally { pressed = false; await state(); }
+/* A tablet files quietly: the call folder, the folder of record and the officer's link. The station computers print and email the members by themselves. A tablet does it only when somebody picks it here, so nothing comes out twice. Field Notes never print. */
+let presses = {}, extra = new Set();
+function drawPresses() {
+  const r = report, on = (r.crew || []).length, form = wrote(r.form), l = [...(on || form ? ['1', '2'].filter(at => presses[at]).map(at => ['print' + at, 'Print at Station ' + at]) : []), ...(on ? [['copies', 'Email everybody on the attendance']] : [])]; for (const k of [...extra]) if (!l.some(x => x[0] === k)) extra.delete(k); $('printbox').hidden = !l.length;
+  $('printto').replaceChildren(...l.map(([k, words]) => { const b = tile(words, '', extra.has(k)); b.type = 'button'; b.id = k; b.onclick = () => { extra.has(k) ? extra.delete(k) : extra.add(k); drawPresses(); }; return b; }));
+  const what = [r.quick ? '' : 'Field Notes', on ? 'attendance' : '', form ? 'run report' : ''].filter(Boolean), list = what.length > 1 ? what.slice(0, -1).join(', ') + ' and ' + what.slice(-1) : what[0];
+  $('goesto').textContent = `${list ? `The ${list} ${what.length > 1 || !r.quick ? 'go' : 'goes'} to the call folder and the folder of record.` : 'Nothing is filled in yet.'} ${r.by ? r.by + ' gets the link.' : 'Nobody is in charge yet, so the Captain gets the link.'} The station computers print and email the members when their sheets are filed.`;
+  $('sendtitle').textContent = r.quick ? 'Submit this report' : 'Submit these notes'; $('morebox').hidden = $('mailpeople').hidden = !!r.quick; $('gofull').hidden = !r.quick; $('private').hidden = !!r.quick;
+}
+/* ---- the run report: the boxes of Form 14. Saved a moment after each change, and before the screen changes. ---- */
+let runTimer = null, runForm = {};
+async function saveRun() { if (!runTimer) return; clearTimeout(runTimer); runTimer = null; const f = structuredClone(runForm); await change(r => { if (wrote(f)) r.form = f; else delete r.form; }); }
+function drawRun() {
+  if (!report || step !== 'runstep') return; const crews = {}; for (const p of [...(report.crew || [])].filter(p => p.unit).sort((a, b) => byLine(a.who, b.who))) (crews[p.unit] = crews[p.unit] || []).push(p.who);
+  runForm = structuredClone(report.form || {}); drawReport($('runform'), runForm, crews, () => { clearTimeout(runTimer); runTimer = setTimeout(() => saveRun().then(() => drawTabs()).catch(() => {}), 400); });
+}
+setInterval(() => { if (report && !document.hidden) ATLAS.printCheck(report.id).catch(() => {}); }, 10000);
+
+/* Signing never holds anything back: unsigned notes are saved and sent like any others. It needs the internet, because the PIN is checked by the company list and never kept here. */
+function drawSign() {
+  const r = report, on = inked(r), l = roster.filter(m => /^(y|act|capt)/i.test(m[3] || '')).map(whoIs).sort(byLine), had = $('signer').value; $('signbox').hidden = !!r.private; $('signtitle').textContent = r.quick ? 'Sign this report' : 'Sign these notes'; $('signform').hidden = on;
+  $('signstate').textContent = on ? `Signed by ${r.signed.who}, ${r.signed.on}. If anything changes, it has to be signed again.` : r.signed ? 'NOT SIGNED. The notes changed after they were signed.' : 'NOT SIGNED. Unsigned still saves and sends. Sign when you are done and on Wi-Fi.';
+  if ($('signer').options.length !== l.length + 1) { $('signer').replaceChildren(...['', ...l].map(w => { const o = document.createElement('option'); o.value = w; o.textContent = w || 'Pick your name'; return o; })); $('signer').value = l.includes(had) ? had : l.includes(r.writer) ? r.writer : l.includes(r.by) ? r.by : ''; }
+}
+$('signform').onsubmit = async e => {
+  e.preventDefault(); const pin = $('signpin').value, me = $('signer').value, say = t => { $('signstate').textContent = t; }; $('signpin').value = '';
+  if (!me || !pin) return say('Pick your name and type your PIN.'); if (navigator.onLine === false) return say('No internet. Your notes are saved. Sign when you are back on Wi-Fi.');
+  $('signgo').disabled = true; say('Checking');
+  try {
+    await saveAnswers(); await savePhotoText(); await saveOpenNote(); clearTimeout(timer); await finishAll(); const id = report.id, at = report.changed, a = await ATLAS.desk('sign', { report: id, sum: at, me, pin }), signed = { who: a.who, on: a.on, at };
+    /* Written without touching "changed", because the signature is tied to it. */
+    await db('reports', 'readwrite', s => { const q = s.get(id); q.onsuccess = () => { const r = q.result; if (!r) return; r.signed = signed; r.dirty = true; s.put(r); }; }); if (report && report.id === id) { report.signed = signed; report.dirty = true; }
+    await finishAll(); ATLAS.upload(); await state();
+  } catch (err) { say(err.why === 'net' ? 'No answer from the company Drive. Your notes are saved. Try again.' : err.message); } finally { $('signgo').disabled = false; }
 };
 
 /* ---- screens ---- */
@@ -291,7 +333,7 @@ async function state() {
   announce(all, proof, waiting);
   if (report) {
     const n = waiting(report.id);
-    const got = proof.get(report.id), sure = !dirty && !report.dirty && !n && report.sent; drawReceipts(s, got, !!(dirty || report.dirty || n));
+    const got = proof.get(report.id), sure = !dirty && !report.dirty && !n && report.sent; drawReceipts(s, got, !!(dirty || report.dirty || n)); drawSign();
     $('state').dataset.state = report.private || !sure ? '' : 'good';
     $('state').textContent = report.private ? 'Private. Saved on this tablet only.' : !s.tablet ? 'Saved on this tablet. This tablet is not linked to Drive yet.' : dirty || report.dirty || n ? 'Saved on this tablet. Uploads by itself on Wi-Fi.' : report.sent ? `In the company Drive.${got && got.report ? ` Confirmed ${clock(got.report)}.` : ''}` : '';
     return;
@@ -299,7 +341,7 @@ async function state() {
   $('none').hidden = all.length > 0;
   $('list').replaceChildren(...all.map(r => {
     const li = make('li'), a = make('a'), n = r.items.length; a.href = '#' + r.id;
-    a.append(make('b', [r.number ? 'Call ' + r.number : r.cad ? 'CAD ' + r.cad : 'No call number yet', (r.types || []).map(p => QUESTIONS.said(r, p) || QUESTIONS.last(p))[0]].filter(Boolean).join(': ')), make('span', `${r.address ? r.address + '\n' : ''}${day(r.started)}, ${n} item${n === 1 ? '' : 's'}. ${(r.crew || []).length ? '' : 'Nobody listed yet. '}${r.private ? 'Private, only on this tablet' : r.dirty || waiting(r.id) || !s.tablet ? 'Waiting to upload' : `In Drive${(proof.get(r.id) || {}).report ? ', confirmed ' + clock(proof.get(r.id).report) : ''}`}`));
+    a.append(make('b', [r.number ? 'Call ' + r.number : r.cad ? 'CAD ' + r.cad : 'No call number yet', (r.types || []).map(p => QUESTIONS.said(r, p) || QUESTIONS.last(p))[0]].filter(Boolean).join(': ')), make('span', `${r.address ? r.address + '\n' : ''}${day(r.started)}, ${r.quick ? 'attendance and run report only' : `${n} item${n === 1 ? '' : 's'}`}. ${(r.crew || []).length ? '' : 'Nobody listed yet. '}${r.private ? 'Private, only on this tablet' : r.dirty || waiting(r.id) || !s.tablet ? 'Waiting to upload' : `In Drive${(proof.get(r.id) || {}).report ? ', confirmed ' + clock(proof.get(r.id).report) : ''}`}`));
     li.append(a); return li;
   }));
 }
@@ -345,25 +387,27 @@ const panels = ['labels', 'noteform', 'placeform', 'drawpanel'];
 function panel(id) { panels.forEach(p => { $(p).hidden = p !== id; }); if (id !== 'placeform') stopGps(); if (id !== 'labels') savePhotoText().then(saved => saved && drawItems()); if (id) $(id).scrollIntoView({ block: 'nearest' }); }
 
 /* One part of the report on the screen at a time. The tabs jump anywhere, in any order, and a check mark shows what is filled in. */
-const STEPS = [['call', 'Call'], ['media', 'Photos'], ['typestep', 'Type'], ['actstep', 'Actions'], ['crewstep', 'Attendance'], ['finish', 'Finish']];
+const STEPS = [['call', 'Call'], ['media', 'Photos'], ['typestep', 'Type'], ['actstep', 'Actions'], ['crewstep', 'Attendance'], ['runstep', 'Run report'], ['finish', 'Finish']];
+/* The quick way: only the attendance and the run report. Everything typed carries over if the officer goes on to the full Field Notes. */
+const QUICK = [['call', 'Call'], ['crewstep', 'Attendance'], ['runstep', 'Run report'], ['finish', 'Submit']], steps = () => report && report.quick ? QUICK : STEPS;
 let step = 'call';
 const filled = {
   call: r => r.address && r.by && r.writer, media: r => r.items.length, typestep: r => (r.types || []).length, actstep: r => ((r.answers || {}).actions || []).length,
-  crewstep: r => (r.crew || []).length && (onUnit(r, '').length ? 'due' : true), finish: () => false,
+  crewstep: r => (r.crew || []).length && (onUnit(r, '').length ? 'due' : true), runstep: r => Object.keys(r.form || {}).length, finish: () => false,
 };
 function drawTabs() {
   if (!report) return;
-  $('title').textContent = report.number ? 'Call ' + report.number : report.address || (report.cad ? 'CAD ' + report.cad : 'New call');
-  if ($('tabs').children.length !== STEPS.length) $('tabs').replaceChildren(...STEPS.map(([id, name]) => { const b = make('button', name); b.dataset.step = id; b.onclick = () => goStep(id); return b; }));
+  $('title').textContent = report.number ? 'Call ' + report.number : report.address || (report.cad ? 'CAD ' + report.cad : report.quick ? 'Attendance and run report' : 'New call');
+  if ($('tabs').children.length !== steps().length) $('tabs').replaceChildren(...steps().map(([id, name]) => { const b = make('button', name); b.dataset.step = id; b.onclick = () => goStep(id); return b; }));
   for (const b of $('tabs').children) {
-    const f = filled[b.dataset.step](report), name = STEPS.find(x => x[0] === b.dataset.step)[1];
+    const f = filled[b.dataset.step](report), name = steps().find(x => x[0] === b.dataset.step)[1];
     b.className = f === 'due' ? 'due' : f ? 'ok' : ''; b.setAttribute('aria-label', name + (f === 'due' ? ', someone needs a unit' : f ? ', filled in' : ''));
     if (b.dataset.step === step) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
   }
 }
 function showStep() {
   for (const [id] of STEPS) $(id).hidden = id !== step;
-  const n = STEPS[STEPS.findIndex(x => x[0] === step) + 1]; $('next').textContent = n ? 'Next: ' + n[1] : 'Done'; drawTabs();
+  const l = steps(), n = l[l.findIndex(x => x[0] === step) + 1]; document.body.classList.toggle('quick', !!(report && report.quick)); $('next').textContent = n ? 'Next: ' + n[1] : 'Done'; drawTabs();
 }
 /* Screen changes take turns. Two at once could leave a report on the screen that is no longer open. */
 let turn = Promise.resolve(); const inTurn = work => turn = turn.catch(() => {}).then(work);
@@ -371,9 +415,9 @@ const goStep = id => inTurn(() => toStep(id));
 async function toStep(id) {
   if (!report) return; if (id === step) return scrollTo(0, 0);
   await saveOpenNote(); await saveAnswers(); await savePhotoText(); panel(null); await drawItems();
-  step = id; finding = typeCat = actCat = placeCat = ''; everyone = extraType = false; drawTypes(); drawAsks(); showStep(); await state(); scrollTo(0, 0);
+  step = id; finding = typeCat = actCat = placeCat = ''; everyone = extraType = false; drawTypes(); drawAsks(); drawRun(); showStep(); await state(); scrollTo(0, 0);
 }
-$('next').onclick = () => { const n = STEPS[STEPS.findIndex(x => x[0] === step) + 1]; if (n) goStep(n[0]); else location.hash = ''; };
+$('next').onclick = () => { const l = steps(), n = l[l.findIndex(x => x[0] === step) + 1]; if (n) goStep(n[0]); else location.hash = ''; };
 
 const route = () => inTurn(async () => { $('one').inert = $('all').inert = true; try { await showReport(); } finally { $('one').inert = $('all').inert = false; } });
 let refused = false;
@@ -392,7 +436,7 @@ async function leave() {
 async function enter() {
   const id = location.hash.slice(1), found = id && await db('reports', 'readonly', s => s.get(id));
   report = found || null; if (id && !found) history.replaceState(null, '', location.pathname);
-  $('all').hidden = !!report; $('one').hidden = !report; panel(null); $('mailmsg').textContent = '';
+  $('all').hidden = !!report; $('one').hidden = !report; panel(null); $('mailmsg').textContent = ''; extra = new Set(); pullSaid = ''; ATLAS.printers().then(p => { presses = p; if (report) state(); });
   if (report) {
     /* Reports started in an earlier version kept these two somewhere else. */
     const old = report.answers || {}; if (old.address && !report.address) report.address = old.address; if (old.party && !report.poc) report.poc = old.party;
@@ -403,13 +447,16 @@ async function enter() {
     roster = await ATLAS.roster(); $('bylist').hidden = true; sendTo = new Map(); sendAll = wholeRoster = false; $('to').value = '';
     opened = finding = ''; everyone = false; extraType = false; typeCat = actCat = placeCat = ''; members = roster.map(whoIs).sort(byLine); past = (await db('reports', 'readonly', s => s.getAll())).sort((a, b) => b.started - a.started); before = past.flatMap(q => (q.crew || []).map(c => c.who).reverse()); lastCall = past.find(q => q.id !== report.id && (q.crew || []).length); seeAll.clear(); drawPrivate(); drawMail(); drawTypes(); drawAsks(); await drawItems(); }
   else finishAll();
-  if (report) ATLAS.profile().then(me => { $('from').textContent = `This report will be signed: ${me.name || 'Tablet not linked yet'}, ID ${me.id}`; }).catch(() => {});
+  if (report) ATLAS.profile().then(me => { $('from').textContent = `This report comes from: ${me.name || 'Tablet not linked yet'}, ID ${me.id}`; }).catch(() => {});
   showStep(); await state(); scrollTo(0, 0);
 }
 const blank = () => ({ id: crypto.randomUUID(), address: '', cad: '', number: '', by: '', writer: '', poc: '', pocphone: '', started: Date.now(), changed: Date.now(), dirty: false, next: { photo: 1, note: 1, place: 1 }, items: [] });
+$('newquick').onclick = async () => { const r = { ...blank(), quick: true }; await keep(r); location.hash = r.id; };
+$('gofull').onclick = async () => { await change(r => { delete r.quick; }); await finishAll(); drawMail(); showStep(); await toStep('media'); toast('This is now the full Field Notes. The attendance and run report came along.'); };
 $('new').onclick = async () => { const r = blank(); await keep(r); location.hash = r.id; };
 /* Started from an address in Recon. If this tablet already has notes for that address from today, those open instead of a second set. */
 async function fromRecon() {
+  if (location.hash === '#quick') { const r = { ...blank(), quick: true }; await keep(r); history.replaceState(null, '', '#' + r.id); return; }
   const want = new URLSearchParams(location.hash.slice(1)).get('address'); if (!want) return; const address = want.trim().slice(0, 200), same = t => t.trim().toLowerCase() === address.toLowerCase();
   const old = (await db('reports', 'readonly', s => s.getAll())).filter(q => same(q.address || '') && Date.now() - q.started < 12 * 36e5).sort((a, b) => b.started - a.started)[0], r = old || { ...blank(), address, recon: address };
   if (!old) await keep(r); history.replaceState(null, '', '#' + r.id);
@@ -686,6 +733,33 @@ function drawPeople() {
   if (!finding && members.length) { const b = make('button', everyone ? 'Short list' : 'See all', 'soft'); b.onclick = () => { everyone = !everyone; drawPeople(); }; out.push(b); }
   box.replaceChildren(...out);
 }
+/* ---- who the stations and the other tablets listed for this call. The last answer stays on the tablet, so it can be read with no internet. ---- */
+const PULLED = 'atlas46-pulled', pulledAll = () => { try { return JSON.parse(localStorage.getItem(PULLED) || '[]'); } catch { return []; } }, pulledFor = id => pulledAll().find(x => x.id === id), bare = w => w.replace(/^\S*\d\S*\s+/, '').toLowerCase();
+const keepPulled = x => { try { localStorage.setItem(PULLED, JSON.stringify([x, ...pulledAll().filter(y => y.id !== x.id)].slice(0, 5))); } catch {} };
+let pullSaid = '';
+async function pull() {
+  const id = report.id, r = report, done = t => { pullSaid = t; if (report && report.id === id) drawCrew(); };
+  if (!callable(r)) return done('Which call is it? Add the address or a call number on the Call tab first.'); if (navigator.onLine === false) return done('This needs internet. Try again when you have a signal.');
+  $('pull').disabled = true; $('pull').textContent = 'Checking the stations';
+  try {
+    const a = await ATLAS.desk('who', { id, call: { number: r.number || '', cad: r.cad || '', address: r.address || '', date: logOf(r, {}).date } });
+    if (a.found) keepPulled({ id, time: Date.now(), ...a }); done(a.found ? '' : 'Nobody has filed anything for this call yet. Check that the address or the call number matches.');
+  } catch (err) { console.error(err); done('Could not reach the company Drive. Try again in a minute.'); }
+}
+function pullBox() {
+  const d = make('div', '', 'pull'), b = make('button', 'See who the stations listed', 'pick'), a = pulledFor(report.id); b.id = 'pull'; b.onclick = pull; d.append(b); if (pullSaid) d.append(make('p', pullSaid, 'due'));
+  if (!a) return d;
+  const mine = new Set((report.crew || []).map(p => bare(p.who))), more = []; d.append(make('p', `Checked ${clock(a.time)}.${a.number ? ` Run number ${a.number}.` : ''}`, 'hint'));
+  for (const f of a.from) {
+    d.append(make('p', `${f.name}: ${people(f.people.length)}${f.by ? ', by ' + f.by : ''}`, 'unit')); const by = new Map(); for (const p of f.people) by.set(p.unit || 'No unit', [...(by.get(p.unit || 'No unit') || []), p.who]);
+    const l = make('ul', '', 'who'); for (const [u, w] of by) { const li = make('li'); li.append(make('b', u), ' ' + w.sort(byLine).join(', ')); l.append(li); } d.append(l);
+    for (const p of f.people) if (!mine.has(bare(p.who))) { mine.add(bare(p.who)); more.push({ who: p.who, unit: UNITS.includes(p.unit) ? p.unit : /^Station/.test(p.unit) ? 'Station 46' : '' }); }
+  }
+  if (a.missing.length) d.append(make('p', `${a.missing.join(' and ')}: nothing filed yet.`, 'hint'));
+  if (more.length) { const add = make('button', `Add ${people(more.length)} to my attendance`, 'pick'); add.id = 'pulladd'; add.onclick = async () => { await change(r => { const has = new Set((r.crew || []).map(p => bare(p.who))); r.crew = [...(r.crew || []), ...more.filter(p => !has.has(bare(p.who)))]; }); drawCrew(); state(); }; d.append(add); }
+  else if (a.from.length) d.append(make('p', 'Everybody listed there is on your attendance too.', 'hint'));
+  return d;
+}
 function drawCrew() {
   if (!report) return;
   const total = (report.crew || []).length, loose = onUnit(report, '').length;
@@ -693,6 +767,7 @@ function drawCrew() {
   const box = make('div', '', 'q'), f = make('input'), list = make('div', '', 'chips wide'); list.id = 'people'; f.id = 'find'; f.autocomplete = 'off'; f.spellcheck = false; f.maxLength = 60; f.placeholder = 'Name or line number'; f.setAttribute('aria-label', 'Name or line number');
   f.oninput = () => { finding = f.value.trim(); drawPeople(); };
   box.append(head);
+  box.append(pullBox());
   if (!total && lastCall) {
     const n = lastCall.crew.length, b = make('button', 'Same crew as last call', 'lastcrew'); b.append(make('small', `${people(n)}: ${[lastCall.number ? 'Call ' + lastCall.number : lastCall.cad ? 'CAD ' + lastCall.cad : '', lastCall.address, day(lastCall.started)].filter(Boolean).join(', ')}`));
     b.onclick = async () => { await change(r => { r.crew = lastCall.crew.map(c => ({ ...c })); r.crewCopied = true; }); finding = ''; drawCrew(); state(); }; box.append(b);
@@ -713,7 +788,7 @@ function drawCrew() {
   $('crew').replaceChildren(box); drawPeople();
 }
 /* Whatever is half typed is saved before leaving the screen. */
-async function saveAnswers() { if (carTimer) await saveCars(); for (const f of $('one').querySelectorAll('.q input,.q textarea')) { const id = f.closest('.q').dataset.id; if (typingAnswer[id]) { clearTimeout(typingAnswer[id]); delete typingAnswer[id]; await answer(id, f.value.trim()); } } }
+async function saveAnswers() { await saveRun(); if (carTimer) await saveCars(); for (const f of $('one').querySelectorAll('.q input,.q textarea')) { const id = f.closest('.q').dataset.id; if (typingAnswer[id]) { clearTimeout(typingAnswer[id]); delete typingAnswer[id]; await answer(id, f.value.trim()); } } }
 
 let captioning;
 async function savePhotoText() {
@@ -834,7 +909,6 @@ function drawMail() {
   const find = $('to').value.trim(), known = [...roster].sort((a, b) => byLine(whoIs(a), whoIs(b))), hits = find && !find.includes('@') ? new Set(match(known.map(whoIs), find)) : null;
   $('mailfound').replaceChildren(...known.filter(m => hits ? hits.has(whoIs(m)) : wholeRoster).map(m => chip(isMail(m[2] || '') ? m[2] : '', m[1], `${m[0]}  ${isMail(m[2] || '') ? m[2] : 'No company email'}`)));
   $('mailroster').textContent = wholeRoster ? 'Hide the roster' : 'Show the full roster'; $('mailroster').hidden = !known.length;
-  const n = sendTo.size; $('mailgo').textContent = sendAll ? `Send to all ${line.size} officers` + (n ? ` and ${n} more` : '') : n > 1 ? `Send to ${n} people` : n ? `Send to ${[...sendTo.values()][0]}` : 'Send';
 }
 $('to').oninput = drawMail; $('mailroster').onclick = () => { wholeRoster = !wholeRoster; drawMail(); };
 $('mailform').onsubmit = async e => {
@@ -842,11 +916,19 @@ $('mailform').onsubmit = async e => {
   if (typed && !isMail(typed)) return say(typed.includes('@') ? 'Use a company address ending in @ahco1.com.' : 'Tap the name you want, or type the full company email.');
   if (typed && !sendTo.has(typed) && sendTo.size >= MOST) return say(`Up to ${MOST} people. Tap one to take them off first.`);
   if (typed) sendTo.set(typed, typed);
-  if (!sendTo.size && !sendAll) return say('Tap who should get it first.');
-  const list = [...new Map([...(sendAll ? officers() : []), ...sendTo])], names = [...(sendAll ? ['all officers'] : []), ...sendTo.values()].join(', '); sendTo = new Map(); sendAll = false; $('to').value = ''; drawMail();
-  await saveAnswers(); await savePhotoText(); await finishAll(); /* the newest report goes first, then the emails */
+  if (pressed) return; pressed = true; const stop = t => { pressed = false; say(t); };
+  if (r.quick) { try { await saveAnswers(); } catch { return stop('NOT saved. This tablet may be out of space.'); } if (!callable(r)) return stop('Which call was it? Add the address or a call number on the Call tab.'); if (!(r.crew || []).length && !Object.keys(r.form || {}).length) return stop('Add the people on the call, or fill in the run report, first.'); }
+  $('mailgo').disabled = true; $('mailgo').textContent = 'Sending'; const at = ['1', '2'].filter(n => extra.has('print' + n)), copies = extra.has('copies'); extra = new Set();
+  const list = r.quick ? [] : [...new Map([...(sendAll ? officers() : []), ...sendTo])], names = ['the company Drive', ...at.map(n => `the Station ${n} printer`), ...(copies ? ['everybody on the attendance'] : []), ...(r.quick ? [] : [...(sendAll ? ['all officers'] : []), ...sendTo.values()])].join(', '); sendTo = new Map(); sendAll = false; $('to').value = ''; drawMail();
+  try {
+  await saveAnswers(); await savePhotoText(); clearTimeout(timer); await finishAll(); /* the newest report goes first, then the emails */
+  const queued = (await ATLAS.status()).list, sum = String(r.changed);
+  const twin = queued.find(e => e.folder && e.folder.id === r.id && e.mail === 'submit'), want = [...new Set([...at, ...(twin && twin.at || [])])].sort(), mail = copies || !!(twin && twin.copies); /* what was picked on an earlier Submit still waiting is kept */
+  if (!twin || twin.sum !== sum || String(twin.at) !== String(want) || !!twin.copies !== mail) { await ATLAS.dropMail(r.id, 'submit'); await ATLAS.queue({ id: crypto.randomUUID(), app: 'Report', by: r.by, title: `Submit report ${called(r)}`, folder: folderOf(r), mail: 'submit', sum, quick: !!r.quick, at: want, copies: mail }); }
   for (const [to, who] of list) await ATLAS.queue({ id: crypto.randomUUID(), app: 'Report', by: r.by, title: `Email report ${called(r)} to ${who}`, folder: folderOf(r), mail: to });
-  say(`Set to send to ${names}. It goes out by itself on Wi-Fi.`);
+  say(navigator.onLine === false ? `No internet. Saved, and set to send to ${names}. It goes out by itself when there is internet.` : `Set to send to ${names}.`);
+  await Promise.race([ATLAS.upload(), new Promise(ok => setTimeout(ok, 20000))]);
+  } finally { pressed = false; await state(); }
 };
 
 /* Home, from anywhere. The page is about to close, so everything typed is saved and the finished report joins the upload line first. */

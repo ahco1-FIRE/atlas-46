@@ -1,14 +1,22 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.20.9';
+const VERSION = '1.21.0';
 const FILES = [
  [
+  "admin.html",
+  "sha256-myWzYDLdK0aWkaX+VOx0afsGX/kRXfhtX5Oab5BDGLg="
+ ],
+ [
+  "admin.js",
+  "sha256-S9PWKZuJAPPEvsYoEsakPJrAbr5db7OR57xMbujA0tU="
+ ],
+ [
   "app.css",
-  "sha256-HEATtKPLAC+rC7M8ujDvzB1uMI8tlBTzx41Ldl27hZo="
+  "sha256-4wMpEzOoLF/8vtaTigFMo7/l+Hi+nZGC8z8pLGjQ7SQ="
  ],
  [
   "app.js",
-  "sha256-OY9lNJc0r7iAMxAGkSAzHrqSAEjr9uzQfsJyp8NmwFU="
+  "sha256-aABsLVyrJ0ZYrijcxAccDVEuTf3SDR0iM4XCTqsPv/A="
  ],
  [
   "boxes-page.js",
@@ -21,6 +29,22 @@ const FILES = [
  [
   "boxes.js",
   "sha256-8L5oPysibw8Mtkfubz/U3vM8Fnn4a3HKcW3RDBvheW8="
+ ],
+ [
+  "callreport.js",
+  "sha256-sRqsgsGbhIolrXk67fK3LxTOh5kD67OphTNYtX8tcXA="
+ ],
+ [
+  "claim.css",
+  "sha256-gfAgjkBatVRpUpyyemeillqeZYvU4e2Y8zbcYcRjJdE="
+ ],
+ [
+  "claim.html",
+  "sha256-9si8mQomLLsQ21wU9TF86Kx7StWH9vxuay7Ss1RHavw="
+ ],
+ [
+  "claim.js",
+  "sha256-1l3iSRutynnAl9rufE0LX301xInfGHt8L/FYepVuV0s="
  ],
  [
   "conditions.html",
@@ -48,11 +72,23 @@ const FILES = [
  ],
  [
   "gate.js",
-  "sha256-tdoQJWFrBdA82BZyEvfXxsYrRKhHrH9HUVm4cgiF9fc="
+  "sha256-G6wcEoR7YnUSYty2LNqjUW4tVOtXFiHJmIVhWd7njQ4="
  ],
  [
   "gps.js",
   "sha256-+vruq6WyzBz/2ewRKy8Z6zURKcIJWqYQ/WvcNQVUnCc="
+ ],
+ [
+  "homebase.css",
+  "sha256-+ex+sQ2FlOAacXd5sY6LdSPYY2VmJ/zobKxhLwmQpk8="
+ ],
+ [
+  "homebase.html",
+  "sha256-1CSX5xOhx/yxQNeGmoQMkQ850EaHPvBLYqagXz0EM1s="
+ ],
+ [
+  "homebase.js",
+  "sha256-nEuW2t0evudKfzISYArG/HxG+RGNXGlmQ2Fdc9ROBXY="
  ],
  [
   "hose.js",
@@ -61,6 +97,10 @@ const FILES = [
  [
   "icons/apple-touch-icon.png",
   "sha256-YXu6A2SGAqq0L7c39AT4fXXX2isGsIlBkaAuC8mBcEQ="
+ ],
+ [
+  "icons/division-of-fire.png",
+  "sha256-oh6YBvuSMiJLt26XcR1RPoKanbHLj6bHE94eGYztmBM="
  ],
  [
   "icons/icon-192.png",
@@ -76,7 +116,7 @@ const FILES = [
  ],
  [
   "./",
-  "sha256-rsXBr4Dy9y9drMREaU3el1n7F/q3LvhYvB2YEQelcIM="
+  "sha256-EGlL11BGofIv+GrsF9jFGwhbp2hea4abvXnfZYMHiT4="
  ],
  [
   "jspdf.js",
@@ -95,8 +135,24 @@ const FILES = [
   "sha256-hN7bNbHqO9H62vUUeWdX0td7WkG+LViK1us7JixwqTY="
  ],
  [
+  "office.js",
+  "sha256-g1TVZr7rngPmE9K8lyQhaH367ovBK9EWhw4Flji1foA="
+ ],
+ [
+  "pages.js",
+  "sha256-iWdecuw6IHsGxI4JqJhqaMn6SXY+28Sn4Q7bh3SbErs="
+ ],
+ [
   "pdf-lib.js",
   "sha256-J4Yn86Xj76led6tWXxCDHTzbnLthfvg4jW/0v5YtSIc="
+ ],
+ [
+  "pin.html",
+  "sha256-JakbMO5l7FZicFY1b+0mq7Rsd7gquPDLplFvHrVKDHs="
+ ],
+ [
+  "pin.js",
+  "sha256-PmotZEkKnvEBpKoBgAgFpuPflRFN6ZiyELTBiVlAwdo="
  ],
  [
   "plans-box.js",
@@ -156,11 +212,11 @@ const FILES = [
  ],
  [
   "reports.html",
-  "sha256-z0zGHyIAHeEG9wugtF+CpMzLt/cdQ2yFw0tGnB3YQQE="
+  "sha256-/7WhmYC0f7btILfdREBGuloFVHT+wej/uZ1XxnOJWbk="
  ],
  [
   "reports.js",
-  "sha256-kJuvYpC3CZW7SJTx61HTwO5r94Z8UEfU3I7DgY7qpvU="
+  "sha256-FUDCGP2/xfuM+4SyX84pqHP+iKL8wFuWWlSoOMTlQno="
  ],
  [
   "route.js",
@@ -168,7 +224,7 @@ const FILES = [
  ],
  [
   "sync.js",
-  "sha256-9CsTOSmFjXKqiKUVtYHS4wj5YEVl7K4WlFTiSri22pI="
+  "sha256-RtOjzN1owK2opIqxThGlG7c5KQ+GcFakqAeAuU8zQFA="
  ],
  [
   "topo.js",
@@ -200,7 +256,7 @@ const FILES = [
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.20.9-9da5cdf2';
+const CACHE = PREFIX + '1.21.0-c20d88f4';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away
@@ -313,14 +369,14 @@ self.ATLAS = (() => {
   /* Put files in the waiting list. Using the same id again replaces what is still waiting, so only the newest copy is sent.
      folder: { id, name } files them in a folder of their own and keeps its name up to date. replace: true overwrites the file in Drive.
      mail: an address to email that folder's report to. log: facts for this folder's line in the report log. */
-  async function queue({ id, app, by = '', title = '', files = [], folder = null, replace = false, mail = '', reply = '', log = null, pin = null }) {
+  async function queue({ id, app, by = '', title = '', files = [], folder = null, replace = false, mail = '', reply = '', log = null, pin = null, attend = null, sum = '', quick = false, at = [], copies = false }) {
     const rev = crypto.randomUUID(), list = [];
     for (let i = 0; i < files.length; i++) list.push({ key: `${id}/${rev}/${i}`, name: files[i].name, mime: files[i].mime, sha: await sha(files[i].bytes), sent: false });
     await tx(['entries', 'files'], 'readwrite', t => {
       const entries = t.objectStore('entries'), bytes = t.objectStore('files'), old = entries.get(id);
       old.onsuccess = () => {
         if (old.result) old.result.files.forEach(f => bytes.delete(f.key));
-        entries.put({ id, rev, app, by, title, created: Date.now(), folder, replace, mail, reply, log, pin, files: list });
+        entries.put({ id, rev, app, by, title, created: Date.now(), folder, replace, mail, reply, log, pin, attend, sum, quick, at, copies, files: list });
         list.forEach((f, i) => bytes.put({ key: f.key, bytes: files[i].bytes }));
       };
     });
@@ -381,8 +437,8 @@ self.ATLAS = (() => {
     const ends = a.seen + a.days * 24 * HOUR, since = a.no ? a.no.time : now > ends ? ends : 0, left = Math.max(0, Math.ceil((ends - now) / 24 / HOUR));
     if (!since) return { state: 'on', left, person: a.person };
     const state = a.no ? (a.no.gone ? 'new' : 'off') : 'late';
-    /* Never in the middle of a call: wait until nobody has touched it for half an hour, but never longer than 12 hours. A lost device does not wait. */
-    if (!a.shut && !(a.no && a.no.lost) && idle < IDLE && now - since < LONGEST) return { state: 'on', left, person: a.person, soon: state };
+    /* Never in the middle of a call: wait until nobody has touched it for half an hour, but never longer than 12 hours. A lost device does not wait, and neither does a computer in a firehouse. */
+    if (!a.shut && !(a.no && (a.no.lost || /^STATION-[12]$/i.test(link.tablet || ''))) && idle < IDLE && now - since < LONGEST) return { state: 'on', left, person: a.person, soon: state };
     if (!a.shut) await shut(state !== 'late');
     if (state === 'late' && a.pass && now - a.pass < LONGEST) return { state: 'on', left: 0, person: a.person };
     return { state, pass: state === 'late' && !a.pass };
@@ -391,7 +447,7 @@ self.ATLAS = (() => {
   const onCall = async () => { await setConfig('access', { ...(await getConfig('access')), pass: Date.now() }); tell(); };
   /* Lock. If the list said no, the company's names, map and preplans are erased. Notes and photos made here are kept, locked, and go out if it is turned back on. */
   async function shut(erase) {
-    if (erase) { await planTx('readwrite', s => { s.clear(); }); for (const [k, v] of [['roster', []], ['plans', null], ['pins', []], ['myPins', []], ['plansTried', null], ['rosterTried', null]]) await setConfig(k, v); }
+    if (erase) { await planTx('readwrite', s => { s.clear(); }); for (const [k, v] of [['roster', []], ['calls', null], ['plans', null], ['pins', []], ['myPins', []], ['plansTried', null], ['rosterTried', null]]) await setConfig(k, v); }
     await setConfig('access', { ...(await getConfig('access')), shut: true }); tell();
   }
   const refusal = async err => { const a = (await getConfig('access')) || { seen: Date.now(), days: 30 }; await setConfig('access', { ...a, no: { time: a.no ? a.no.time : Date.now(), lost: err.lost, gone: err.gone } }); tell(); };
@@ -401,7 +457,7 @@ self.ATLAS = (() => {
     checked = Date.now();
     try {
       const me = await profile(), a = await call({ do: 'hello', key: link.key, id: me.id, device: me.device || '', version: me.version || '' }), old = (await getConfig('access')) || {};
-      await setConfig('access', { seen: Date.now(), days: a.days, person: a.person }); if (old.no || old.shut) { await setConfig('problem', null); upload(); } tell();
+      await setConfig('access', { seen: Date.now(), days: a.days, person: a.person }); if (a.printers) await setConfig('printers', a.printers); if (a.tablet && a.tablet !== link.tablet) await setConfig('link', { ...link, tablet: a.tablet }); /* a station computer can be moved from Master Control */ if (old.no || old.shut) { await setConfig('problem', null); upload(); } tell();
     } catch (err) { if (err.why === 'key') await refusal(err); else checked = 0; } /* no signal or a Google problem never locks anything */
   }
 
@@ -417,6 +473,17 @@ self.ATLAS = (() => {
     const range = IDBKeyRange.bound('sent ', 'sent!'), [keys, all] = await Promise.all([tx('config', 'readonly', t => t.objectStore('config').getAllKeys(range)), tx('config', 'readonly', t => t.objectStore('config').getAll(range))]);
     return new Map(keys.map((k, n) => [k.slice(5), all[n]]));
   }
+
+  /* A newer Submit takes the place of one still waiting here, so the same notes never go out twice. */
+  const dropMail = (place, mail) => tx('entries', 'readwrite', t => { const s = t.objectStore('entries'), q = s.openCursor(); q.onsuccess = () => { const c = q.result; if (!c) return; if (c.value.mail === mail && c.value.folder && c.value.folder.id === place) c.delete(); c.continue(); }; return q; });
+  /* Papers sent to a station are asked about until they came out of the printer. True when something changed. */
+  async function printCheck(place) {
+    const link = await getConfig('link'), v = await getConfig('sent ' + place), hangs = m => Object.keys(m.paper || {}).filter(at => /^(waiting|asleep)$/.test(m.paper[at])), open = (v && v.mails || []).filter(m => m.id && Date.now() - m.time < 6 * 36e5).flatMap(m => hangs(m).map(at => m.id + ':' + at)); if (!link || !open.length || self.navigator.onLine === false) return false;
+    let said; try { said = (await call({ do: 'printcheck', key: link.key, ids: open.slice(-10) })).said || {}; } catch { return false; }
+    const now = await getConfig('sent ' + place); let turned = false; for (const m of now && now.mails || []) for (const at of hangs(m)) { const w = said[m.id + ':' + at]; if (w && w !== m.paper[at]) { m.paper[at] = w; turned = true; } }
+    if (turned) { await setConfig('sent ' + place, now); tell(); } return turned;
+  }
+  const printers = async () => (await getConfig('printers')) || {};
 
   async function sendAll() {
     const link = await getConfig('link');
@@ -434,7 +501,7 @@ self.ATLAS = (() => {
       try {
         if (entry.mail) {
           if (stuck.has(place)) continue;
-          await call({ do: 'mail', key: link.key, id: entry.id, folder: entry.folder, to: entry.mail, by: entry.by, reply: entry.reply });
+          const a = await call({ do: 'mail', key: link.key, id: entry.id, folder: entry.folder, to: entry.mail, by: entry.by, reply: entry.reply, sum: entry.sum, quick: !!entry.quick, at: entry.at || [], copies: !!entry.copies }); entry.how = a.how || ''; entry.paper = a.paper || {}; entry.told = a.told || null;
         }
         let old = false;
         for (const f of entry.files) {
@@ -449,12 +516,13 @@ self.ATLAS = (() => {
         if (old) continue;
         if (entry.log) await call({ do: 'log', key: link.key, folder: entry.folder, report: entry.log }); /* a line in the company's report log, after the report itself is safe */
         if (entry.pin) await call({ do: 'pin', key: link.key, id: entry.id, pin: entry.pin }); /* a new pin for everyone's map, after its photo is safe */
+        if (entry.attend) await call({ do: 'attend', key: link.key, id: entry.id, attend: entry.attend }); /* a station's attendance for one call */
         await ifSame(entry, t => {
           t.objectStore('entries').delete(entry.id);
           entry.files.forEach(f => t.objectStore('files').delete(f.key));
           const c = t.objectStore('config'), now = Date.now(); c.put({ time: now, name: entry.title }, 'last');
           /* The receipt: written only here, after Drive read its copy back and it matched, or after Google took the email. */
-          if (place) { const q = c.get('sent ' + place); q.onsuccess = () => { const v = q.result || { mails: [] }; if (entry.mail) v.mails = [...v.mails, { to: entry.mail, time: now }].slice(-20); else if (entry.log) v.report = now; c.put(v, 'sent ' + place); }; }
+          if (place) { const q = c.get('sent ' + place); q.onsuccess = () => { const v = q.result || { mails: [] }; if (entry.mail) v.mails = [...v.mails, { id: entry.id, sum: entry.sum || '', to: entry.mail, time: now, how: entry.how || '', paper: entry.paper || {}, told: entry.told || null }].slice(-20); else if (entry.log) v.report = now; c.put(v, 'sent ' + place); }; }
         });
         tell();
       } catch (err) {
@@ -481,7 +549,7 @@ self.ATLAS = (() => {
           let why, more;
           /* Go round again for anything saved while the last batch was going out. */
           do { const before = (await status()).list.map(x => x.rev); why = await sendAll(); more = (await status()).list.some(x => !before.includes(x.rev)); } while (!why && more);
-          if (!why) { await getRoster(); await sendProfile(); getPlans().catch(() => {}); }
+          if (!why) { await getRoster(); if (!await station()) { await sendProfile(); getPlans().catch(() => {}); } }
           return why;
         } finally { sending = false; tell(); }
       });
@@ -503,6 +571,15 @@ self.ATLAS = (() => {
     await setConfig('rosterTried', { key: link.key, time: Date.now(), v: 2 });
     tell();
   }
+  /* ---- a shared computer in a firehouse is named STATION-1 or STATION-2. The name on its one-time code is all that makes it one. It gets no maps, preplans or email addresses. ---- */
+  const station = async () => { const link = await getConfig('link'), m = link && /^STATION-([12])$/i.exec(link.tablet || ''); return m ? m[1] : ''; };
+  /* The last two weeks of calls. With no internet, the last list that arrived. */
+  async function calls() {
+    const link = await getConfig('link'); let fresh = false, jobs = [], prints = [];
+    if (link && self.navigator.onLine !== false) try { const last = await getConfig('calls'), a = await call({ do: 'calls', key: link.key, rev: last && last.rev || '' }); if (!a.same) await setConfig('calls', { rev: (a.jobs || []).length || (a.prints || []).length ? '' : a.rev || '', /* asked again in full until everything has printed */ list: a.calls, last: a.last, board: a.board || [], printers: a.printers, time: Date.now() }); jobs = a.jobs || []; prints = a.prints || []; fresh = true; } catch (err) { if (err.why === 'key') await refusal(err); }
+    return { list: [], ...(await getConfig('calls')), fresh, jobs, prints };
+  }
+  const desk = async (what, q) => { const link = await getConfig('link'); return call({ ...q, do: what, key: link && link.key }); }; /* officer, finish, printed, sign, pincode, pinset */
   const roster = async () => (await getConfig('roster')) || [];
 
   /* ---- the preplan directory: maps, hydrants, Knox boxes, box cards. It comes only from the locked company Drive, only to a linked tablet, and is kept here for use with no internet.
@@ -600,6 +677,6 @@ self.ATLAS = (() => {
     setInterval(async () => { if ((await status()).waiting) go(); }, 30000);
     setInterval(() => { if (!document.hidden) checkIn(); }, 5 * 60000);
   }
-  return { save, queue, upload, setup, access, checkIn, onCall, status, start, roster, profile, forget, rename, receipts, plans: { file: planFile, status: planStatus, refresh: () => getPlans(true), /* a file that will not open is thrown out, so the next check brings a fresh copy */ again: names => planTx('readwrite', s => { names.forEach(n => s.delete(n)); }) }, pins: { list: pins, add: addPin, drop: dropPin } };
+  return { save, queue, upload, setup, access, checkIn, onCall, status, start, roster, station, calls, desk, profile, forget, rename, receipts, dropMail, printCheck, printers, plans: { file: planFile, status: planStatus, refresh: () => getPlans(true), /* a file that will not open is thrown out, so the next check brings a fresh copy */ again: names => planTx('readwrite', s => { names.forEach(n => s.delete(n)); }) }, pins: { list: pins, add: addPin, drop: dropPin } };
 })();
 

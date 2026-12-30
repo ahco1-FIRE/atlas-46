@@ -30,6 +30,8 @@
     if (!LOCK) return open();
     let a; try { a = await ATLAS.access(Date.now() - last); } catch { return open(); } /* a storage fault must never keep an officer out */
     if (a.state !== 'on') return lock(a.state, a.pass);
+    /* A station computer has one screen. Everything else in ATLAS belongs to the officers' tablets. */
+    if (await ATLAS.station() && !document.querySelector('#homebase,#pinpage,#adminpage,#claimpage')) return location.replace('homebase.html');
     open();
     const due = document.getElementById('due'); if (due) { due.hidden = a.left > 7; due.textContent = a.left > 1 ? `Connect to Wi-Fi within ${a.left} days` : 'Connect to Wi-Fi today'; }
   }

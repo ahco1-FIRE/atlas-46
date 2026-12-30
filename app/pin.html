@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en" class="shut">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Officer PIN - ATLAS 46</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0f12">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body id="pinpage">
+<main>
+  <header class="bar"><button class="back" id="back" type="button">Back</button><h2>Officer PIN</h2></header>
+  <form id="ask">
+    <p>For officers and acting officers. We email a code to your company address, then you pick your own PIN. Nobody else can see it.</p>
+    <label>Your name<select id="me" required></select></label>
+    <button id="askgo">Email me a code</button>
+  </form>
+  <form id="set" hidden>
+    <label>Code from the email<input id="code" inputmode="numeric" maxlength="6" autocomplete="off" required></label>
+    <label>New PIN, 4 to 6 numbers or letters<input id="one" type="password" autocapitalize="characters" maxlength="6" autocomplete="off" required></label>
+    <label>New PIN again<input id="two" type="password" autocapitalize="characters" maxlength="6" autocomplete="off" required></label>
+    <button id="setgo">Save my PIN</button>
+  </form>
+  <p class="msg" id="msg" role="status"></p>
+</main>
+<script src="sync.js"></script>
+<script src="gate.js"></script>
+<script src="pin.js"></script>
+</body>
+</html>

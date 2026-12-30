@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en" class="shut">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Officer in charge - ATLAS 46</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0f12">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="claim.css">
+</head>
+<body id="claimpage">
+<main id="pick">
+  <header class="bar"><button class="back" id="back" type="button">Back</button><h2>Officer in charge</h2></header>
+  <p class="msg" id="msg" role="status">Looking</p>
+  <section id="lonebox" hidden><h3>Needs an officer</h3><ul id="lone"></ul></section>
+  <section id="restbox" hidden><h3>Has an officer</h3><ul id="rest"></ul></section>
+</main>
+<main id="claimone" hidden>
+  <header class="bar"><button class="back" id="claimback" type="button">Back</button><h2 id="title"></h2></header>
+  <p id="about"></p>
+  <form id="form">
+    <label>Your name<select id="me" required></select></label>
+    <label>Who was in charge?<select id="to" required></select></label>
+    <label>Your PIN<input id="pin" type="password" autocapitalize="characters" maxlength="6" autocomplete="off" required></label>
+    <button class="big" id="go">Save</button>
+    <p class="msg" id="said" role="status"></p>
+    <a id="nopin" href="pin.html">Set or forgot my PIN</a>
+  </form>
+</main>
+<script src="sync.js"></script>
+<script src="gate.js"></script>
+<script src="claim.js"></script>
+</body>
+</html>

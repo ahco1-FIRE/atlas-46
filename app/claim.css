@@ -1,0 +1,5 @@
+/* Officer in charge: the same screen on a tablet and on a station computer. */
+#claimpage main{gap:1.25rem;justify-content:flex-start}#claimpage section{display:grid;gap:.6rem}#claimpage h3{font-size:1.7rem}
+#claimpage ul{list-style:none;padding:0;display:grid;gap:.6rem}#claimpage li button{width:100%;text-align:left;display:grid;gap:.2rem;padding:.9rem 1.1rem;min-height:4.5rem;color:var(--text);background:#141b20;border:2px solid #60717d}
+#lone button{border-color:#ffb84d!important}#claimpage li b{font:700 1.6rem/1.1 "Barlow Condensed",sans-serif}#claimpage li span{overflow-wrap:anywhere}#claimpage li .soft{color:var(--soft)}
+#about{white-space:pre-line;font-weight:600;font-size:1.3rem;overflow-wrap:anywhere}#form{display:grid;gap:1.1rem}#pin{max-width:14rem}#nopin{color:var(--text);justify-self:start;padding:.8rem 0}#claimpage select{color-scheme:dark}

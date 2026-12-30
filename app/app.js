@@ -40,10 +40,17 @@ async function conditions(yes) {
   const w = await LIVE.warnings(), hot = !!(w && w.length); b.classList.toggle('hot', hot); b.querySelector('small').textContent = hot ? [...new Set(w.map(q => q.event))].slice(0, 3).join(', ') : 'Weather, rivers, traffic cameras';
 }
 
+/* Claiming a call or passing it on needs the company list, so this button is only there with internet. Asked at most once every ten minutes. */
+let askedCalls = 0;
+async function officers(yes) {
+  const b = $('officers'), now = Date.now(); if (!yes || !(await ATLAS.status()).tablet) { b.hidden = true; return; } b.hidden = false; if (now - askedCalls < 600000) return; askedCalls = now;
+  const c = await ATLAS.calls(); if (!c.fresh) { askedCalls = 0; return; } const n = c.list.filter(x => x.waits).length; b.classList.toggle('wait', !!n); b.querySelector('small').textContent = n ? (n === 1 ? '1 call needs an officer' : n + ' calls need an officer') : 'Pass a call to another officer';
+}
+
 /* A Wi-Fi symbol does not mean internet, so fetch a tiny file to find out. */
 let probing = false;
 async function checkNet() {
-  if (!navigator.onLine) { conditions(false); return set('net', 'off', 'Off. ATLAS 46 still works.'); }
+  if (!navigator.onLine) { conditions(false); officers(false); return set('net', 'off', 'Off. ATLAS 46 still works.'); }
   if (probing) return;
   probing = true;
   const stop = new AbortController();
@@ -51,14 +58,14 @@ async function checkNet() {
   try {
     const r = await fetch('ping.txt?t=' + Date.now(), { cache: 'no-store', signal: stop.signal });
     if (!r.ok || (await r.text()).trim() !== 'atlas46') throw 0;
-    set('net', 'good', 'Connected'); conditions(true);
-  } catch { conditions(false); set('net', 'off', 'Off. ATLAS 46 still works.'); }
+    set('net', 'good', 'Connected'); conditions(true); officers(true).catch(() => {});
+  } catch { conditions(false); officers(false); set('net', 'off', 'Off. ATLAS 46 still works.'); }
   finally { clearTimeout(t); probing = false; }
 }
 
 /* Moving to another ATLAS screen also hides this one. Do not swap versions in the middle of that. */
 let leaving = false;
-for (const id of ['uploads', 'reports', 'plans', 'conditions']) $(id).addEventListener('click', () => { leaving = true; });
+for (const id of ['uploads', 'reports', 'quick', 'plans', 'conditions', 'officers', 'admin']) $(id).addEventListener('click', () => { leaving = true; });
 addEventListener('pageshow', () => { leaving = false; });
 
 if ('serviceWorker' in navigator) {

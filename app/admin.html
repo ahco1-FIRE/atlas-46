@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en" class="shut">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Admin - ATLAS 46</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0f12">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body id="adminpage">
+<main>
+  <header class="bar"><button class="back" id="back" type="button">Home</button><h2>Admin</h2></header>
+  <form id="enter"><label>Your name<select id="me" required></select></label><label>Admin password<input id="pin" type="password" autocapitalize="characters" maxlength="12" autocomplete="off" required></label><button id="go">Open</button></form>
+  <div id="inside" hidden>
+    <section id="stationbox"><h3>This computer is at</h3>
+    <div class="chips" id="stations"></div>
+    <p class="hint" id="where"></p></section>
+    <div id="office"></div>
+    <p class="hint">To make administrators, or to turn a device off or on, use Master Control on your own computer.</p>
+  </div>
+  <p class="msg" id="msg" role="status"></p>
+</main>
+<script src="sync.js"></script>
+<script src="gate.js"></script>
+<script src="office.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>

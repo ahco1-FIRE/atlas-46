@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en" class="shut">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Home Base - ATLAS 46</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0f12">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="homebase.css">
+</head>
+<body id="homebase">
+<main id="home">
+  <header id="brand"><img src="icons/division-of-fire.png" alt="Township of Clinton Division of Fire" width="96" height="96"><h1>ATLAS <span>46</span></h1><h2 id="where"></h2></header>
+  <p id="due" role="status" hidden></p>
+  <section id="calls">
+    <div class="line"><h3>Call attendance</h3><p class="hint" id="fresh" role="status"></p></div>
+    <button class="big" id="unfinished" hidden></button>
+    <a class="big" id="claim" href="claim.html" hidden></a>
+    <button class="big" id="other">Start attendance for a new call</button>
+    <ul id="calllist"></ul>
+    <button id="earlier" type="button" hidden></button>
+  </section>
+  <section id="site">
+    <div id="board" hidden><h3>Message board</h3><div id="notes"></div></div>
+    <div class="line"><h3>Members</h3><p class="hint" id="siteoff" hidden>These need the internet</p></div>
+    <nav id="links"></nav>
+  </section>
+</main>
+<main id="more" hidden>
+  <header class="bar"><button class="back" id="moreback" type="button">Home</button><h2>More for members</h2></header>
+  <nav id="morelinks"></nav>
+</main>
+<main id="form" hidden>
+  <header class="bar"><button class="back" id="formback" type="button">Home</button><h2 id="formtitle"></h2><button class="back" id="formprint" type="button">Print</button></header>
+  <nav id="steps" hidden><button type="button" id="step1">1. Attendance</button><button type="button" id="step2">2. Call report</button></nav>
+  <div id="report" class="form14" hidden></div>
+  <div class="cols" id="formcols">
+    <section id="left">
+      <label>Which call?<select id="which"></select></label>
+      <div id="newcall">
+        <label>Address or what happened<input id="address" maxlength="120" autocomplete="off" placeholder="Like 12 Main St, alarm"></label>
+        <div class="pair"><label>Date of call<input id="date" type="date"></label><label>Run number<input id="number" maxlength="30" autocomplete="off" spellcheck="false" placeholder="Only if you know it"></label></div>
+      </div>
+      <div class="warn" id="same" hidden><p id="sameask"></p><div class="chips"><button type="button" id="sameyes">Yes, same call</button><button type="button" id="sameno">No, a different call</button></div></div>
+      <div id="bybox"><label for="by">Your line number</label><input id="by" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Like 184"><div class="chips" id="bylist"></div></div>
+      <h3 class="count" id="count"></h3>
+      <div id="placed"></div>
+    </section>
+    <section id="right">
+      <p class="step1">1. Tap everybody who was in the same place</p>
+      <input id="find" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Find a name or line number" aria-label="Find a name or line number">
+      <div id="bring" hidden><button type="button" id="pull">Get attendance from the tablets</button><p class="hint" id="pullmsg" role="status"></p></div>
+      <div class="chips" id="people"></div>
+    </section>
+  </div>
+  <footer id="dock"><div id="place" hidden><div class="line"><p id="placeask"></p><button type="button" id="guest" hidden>Station 1 member riding with us</button></div><div class="chips" id="units"></div></div><div id="send"><div class="printers" id="sheetprinters"></div><p id="formmsg" role="status"></p><button class="big" id="submit"></button></div></footer>
+</main>
+<main id="call" hidden>
+  <header class="bar"><button class="back" id="callback" type="button">Home</button><h2 id="calltitle"></h2><button class="back" id="callprint" type="button">Print this list</button></header>
+  <p id="callwhere"></p>
+  <div class="cols">
+    <section id="desk">
+      <ul id="sources"></ul>
+      <form id="finish">
+        <h3>For the officer</h3>
+        <label id="pickbox">Officer in charge<select id="pick"></select></label>
+        <label>Run number from the paper log<input id="run" maxlength="30" autocomplete="off" spellcheck="false"></label>
+        <p class="hint" id="lasthint"></p>
+        <div class="warn" id="join" hidden><p id="joinask"></p><button type="button" class="small" id="joinyes">Yes, it is the same call</button></div>
+        <div class="printers" id="callprinters"></div>
+        <button id="finishgo"></button><p class="msg" id="finishmsg" role="status"></p>
+      </form>
+    </section>
+    <section id="everyone"><h3 id="everycount"></h3><ul id="everylist"></ul></section>
+  </div>
+</main>
+<main id="boss" hidden>
+  <header class="bar"><button class="back" id="bossback" type="button">Back</button><h2>Change officer in charge</h2></header>
+  <p id="bosscall"></p>
+  <form id="bossform">
+    <div class="pair"><label>New officer in charge<select id="to" required></select></label><label>Who is making this change?<select id="me" required></select></label></div>
+    <label class="pin">Your officer PIN<input id="pin" type="password" autocapitalize="characters" maxlength="6" autocomplete="off" required></label>
+    <a href="pin.html">Set or forgot my PIN</a>
+    <p class="hint">The whole call moves to the new officer's folder. The change is logged with your name.</p>
+    <button id="bossgo">Change officer in charge</button><p class="msg" id="bossmsg" role="status"></p>
+  </form>
+</main>
+<p id="toast" role="status" hidden></p>
+<footer id="foot"><span>Annandale Hose Company No. 1</span><span id="net" role="status"></span></footer>
+<script src="sync.js"></script>
+<script src="gate.js"></script>
+<script src="pages.js"></script>
+<script src="callreport.js"></script>
+<script src="homebase.js"></script>
+</body>
+</html>

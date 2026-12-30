@@ -83,7 +83,7 @@ select{font:600 1.375rem/1.3 Barlow,sans-serif;color:var(--text);background:#141
 .cats{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:600px){.cats{grid-template-columns:repeat(2,minmax(0,1fr))}}.cats button{padding-inline:.4rem}
 #one{gap:1.1rem}#title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.15;min-width:0}#state{font-size:1.05rem;color:var(--soft);min-height:1.5rem}
 /* the tabs stay at the top while the screen scrolls */
-#top{position:sticky;top:0;z-index:2;background:var(--ground);padding-top:.5rem;margin-top:-.5rem;display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem}#tabs{display:grid;grid-template-columns:repeat(6,1fr);background:var(--ground);border-bottom:2px solid var(--line);margin-bottom:.4rem}
+#top{position:sticky;top:0;z-index:2;background:var(--ground);padding-top:.5rem;margin-top:-.5rem;display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem}#tabs{display:grid;grid-template-columns:repeat(7,auto);background:var(--ground);border-bottom:2px solid var(--line);margin-bottom:.4rem}
 #tabs button{font:600 1.35rem/1.1 "Barlow Condensed",sans-serif;color:var(--soft);background:none;padding:.5rem .1rem .6rem;min-height:4.25rem;border-bottom:5px solid transparent;display:grid;grid-template-rows:1.25rem auto;justify-items:center;align-content:center;gap:.1rem}
 #tabs button::before{content:"";font:700 1.15rem/1 Barlow,sans-serif}#tabs .ok::before{content:"\2713";color:var(--go)}#tabs .due::before{content:"!";color:#ffb84d}
 #tabs button[aria-current]{color:var(--text);border-bottom-color:var(--red)}
@@ -117,3 +117,25 @@ a.quiet{grid-column:1/-1;display:flex;justify-content:center;align-items:baselin
 #live{display:grid;gap:1.8rem}
 .walk #tabs{grid-template-columns:repeat(7,1fr)}.walk #tabs button{font-size:1.15rem}@media(max-width:600px){.walk #tabs{grid-template-columns:repeat(4,1fr)}}.walk .q .chips{grid-template-columns:repeat(auto-fill,minmax(7rem,1fr))}.walk .q .chips button{min-height:3.25rem;font-size:1.1rem}.walk label{color:var(--text);font-weight:600}
 .check{display:flex;align-items:center;gap:1rem}.check .hint{flex:1}
+a.quiet.wait{border-color:#ffb84d}a.quiet.wait small{color:#ffb84d}
+footer a{color:var(--soft);padding:.6rem 1rem;margin:-.6rem 0}
+#office,#inside,#stationbox{display:grid;gap:1rem}#inside[hidden],#stationbox[hidden]{display:none}#office form{display:grid;gap:.8rem;border-top:2px solid var(--line);padding-top:1rem}#office .tick{display:flex;align-items:center;gap:.8rem;color:var(--text)}#office input[type=checkbox]{width:2rem;height:2rem;accent-color:var(--go);flex:none}#office select,#inside select{color-scheme:dark}
+.offs{display:grid;gap:.6rem;grid-template-columns:repeat(auto-fill,minmax(17rem,1fr))}.offs button,.flick,#office>button{color:var(--text);background:#141b20;border:2px solid #60717d;padding:.8rem 1rem;min-height:4.5rem}.offs button{display:grid;gap:.15rem;text-align:left}.offs small{color:var(--go);font-size:1.05rem}.offs .weak small{color:#ffb84d}
+.flick{display:flex;justify-content:space-between;align-items:center;gap:1rem;text-align:left;width:100%}.flick b{color:#ffb84d}.flick.on{border-color:var(--go)}.flick.on b{color:var(--go)}.facts{list-style:none;padding:0;display:grid;gap:.4rem;overflow-wrap:anywhere}
+#adminpage #msg:not(:empty){position:sticky;bottom:0;background:var(--ground);border-top:2px solid #ffb84d;padding:.9rem 0;z-index:2}
+.note{border-left:6px solid #60717d;background:#141b20;padding:.7rem 1rem;display:grid;gap:.3rem}.note.hot{border-color:#ffb84d}.note p{white-space:pre-line;overflow-wrap:anywhere;font-weight:600}.note small{color:var(--soft);font-size:1.05rem}.note .acts{display:flex;gap:.6rem}#office input[type=date]{color-scheme:dark}
+#mailform h4{font-size:1.3rem;margin:.4rem 0 -.3rem}#printbox{display:grid;gap:.8rem}#printbox[hidden]{display:none}#printto button[aria-pressed=true]{background:var(--go);border-color:var(--go);color:#0b0f12}
+#printto button:disabled{opacity:1}
+/* the boxes of Form 14, on the station screen and on a tablet */
+.form14{display:grid;gap:1.6rem;padding-bottom:1rem}.form14 section{display:grid;gap:.7rem}.form14 .grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:.8rem 1rem;align-items:start}.form14 label{color:var(--soft);font-size:1.05rem}.form14 input,.form14 select,.form14 textarea{font-size:1.2rem;min-height:3.2rem;color-scheme:dark}.form14 textarea{resize:vertical}.form14 b{align-self:center;font-size:1.3rem;padding-top:1.4rem}.form14 .chips{margin-top:.5rem!important}
+.form14 .w1{grid-column:span 1}.form14 .w2{grid-column:span 2}.form14 .w3{grid-column:span 3}.form14 .w4{grid-column:span 4}.form14 .w5{grid-column:span 5}.form14 .w6{grid-column:span 6}.form14 .w7{grid-column:span 7}.form14 .w9{grid-column:span 9}.form14 .w12{grid-column:span 12}@media(max-width:900px){.form14 .grid>*{grid-column:span 6!important}.form14 .grid>.w12,.form14 .grid>.w9,.form14 .grid>.w7,.form14 .grid>b{grid-column:1/-1!important}.form14 b{padding-top:.4rem!important}}@media(max-width:560px){.form14 .grid>*{grid-column:1/-1!important}}
+.form14 .already{border-left:5px solid #ffb84d;padding:.6rem 1rem;font-size:1.2rem}
+#one #tabs button{font-size:1.25rem}.quick #one #tabs{grid-template-columns:repeat(4,1fr)}.quick #one #tabs button{font-size:1.4rem}@media(max-width:600px){#one #tabs{grid-template-columns:repeat(4,1fr)}#one #tabs button{font-size:1.1rem;min-height:3.4rem}}
+#mailpeople{display:grid;gap:inherit}#mailpeople[hidden]{display:none}#mailpeople h4{margin:0}#newquick{width:100%}
+/* the quick button sits beside the others when the screen is wide and short, or a phone */
+@media(min-width:900px),(max-height:620px) and (min-width:700px){.apps{grid-template-columns:repeat(4,1fr)}.apps a.quiet{grid-column:span 2}.apps #quick{grid-column:auto}}
+@media(min-width:900px),(max-height:620px) and (min-width:700px),(max-width:480px){.apps #quick{padding:.3rem;font-size:1.3rem;line-height:1.05;align-content:center;align-items:center;text-align:center}#quick small{display:none}}
+@media(max-width:480px){.apps .main:nth-child(3):not(.quiet),.apps #quick{grid-column:auto}}
+.pull{display:grid;gap:.7rem}.pull p{margin:0}.pull .who{margin:0;padding:0;list-style:none;display:grid;gap:.4rem;font-size:1.2rem}.pull .who b{color:var(--soft);margin-right:.4rem}
+.pull{margin-bottom:.8rem}
+.pull #pull{width:100%}
