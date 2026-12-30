@@ -68,9 +68,9 @@ with sync_playwright() as p:
             pg.click(f'#tabs [data-step={s}]');pg.wait_for_timeout(150);wide.append(pg.evaluate('document.documentElement.scrollWidth-innerWidth'))
             if shots: pg.screenshot(path=f'{shots}/ipad-{w}-{s}.png')
         check(name+': every tab fits the screen',max(wide)<=0,wide)
-        pg.click('#sendnow');pg.wait_for_function('document.querySelector("#sendnow").textContent=="Send to Drive now"');v=pg.inner_text('#receipts');check(name+': with no connection it says it has not been sent','Confirmed' not in v and v!='',v)
+        pg.click('#mailgo');pg.wait_for_function('document.querySelector("#mailgo").textContent=="Submit"');v=pg.inner_text('#receipts');check(name+': with no connection it says it has not been sent','Confirmed' not in v and v!='',v)
         pg.reload();pg.wait_for_selector('#one:not([hidden])');v=pg.input_value('#address');check(name+': nothing lost when the app is closed and opened',v==ad,v)
-        mode('ok');pg.click('#tabs [data-step=finish]');pg.click('#sendnow');ok=until(lambda:'Confirmed' in pg.inner_text('#receipts'));f={x['name']:x for x in peek()['files'] if ad in x['folder']};x=pdf(f['Field notes.pdf']['b64']) if 'Field notes.pdf' in f else '';no='26-00105' if w<h else '26-00106'
+        mode('ok');pg.click('#tabs [data-step=finish]');pg.click('#mailgo');ok=until(lambda:'Confirmed' in pg.inner_text('#receipts'));f={x['name']:x for x in peek()['files'] if ad in x['folder']};x=pdf(f['Field notes.pdf']['b64']) if 'Field notes.pdf' in f else '';no='26-00105' if w<h else '26-00106'
         check(name+': CONFIRMED in Drive: notes, photo and drawing, with the RMS number',ok and set(f)=={'Field notes.pdf','Photo 1.png','Photo 1 marked.jpg'} and no in x and 'Smoke from the oven' in x and 'Side A' in x and 'Pat Example' in x,[pg.inner_text('#receipts'),sorted(f)])
         n=len(peek()['mails']);pg.click('#mailto >> text="Sam Sample"');pg.click('#mailgo');ok=until(lambda:'Email to Sam Sample: sent' in pg.inner_text('#receipts'));check(name+': one email to the one person picked',ok and [m['to'] for m in peek()['mails'][n:]]==['ssample@ahco1.com'],[m['to'] for m in peek()['mails'][n:]])
         pg.click('#one .home');pg.wait_for_selector('#reports');check(name+': Home works',pg.inner_text('#uploads .value').startswith('0'),pg.inner_text('#uploads'))

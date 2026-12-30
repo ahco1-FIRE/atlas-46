@@ -1,26 +1,28 @@
 // Runs the real receiver/Code.gs with a stand-in for Google Drive. Used by tests/sync.py only.
 import { readFileSync } from 'node:fs'; import vm from 'node:vm'; import http from 'node:http'; import { createHash, randomUUID } from 'node:crypto';
-const items = new Map(), props = new Map(); const cache = new Map(), mails = []; let mode = 'ok', posts = 0, contributor = true, skip = 0;
+const items = new Map(), props = new Map(); const cache = new Map(), mails = []; let reads = 0; let mode = 'ok', posts = 0, contributor = true, skip = 0;
 const signed = b => [...b].map(x => x > 127 ? x - 256 : x);
 const iter = a => ({ hasNext: () => a.length > 0, next: () => a.shift() });
 class Item {
   constructor(name, parent, bytes, mime) { Object.assign(this, { id: randomUUID(), name, parent, bytes, mime, desc: null, trash: false }); items.set(this.id, this); }
   getId() { return this.id } getMimeType() { return this.mime } getSize() { return this.bytes.length }  getName() { return this.name } isTrashed() { return this.trash } getDescription() { return this.desc } setDescription(d) { this.desc = d } setName(n) { this.name = n } setTrashed(t) { if (contributor) throw new Error('not allowed'); this.trash = t } getUrl() { return this.bytes ? 'https://drive.google.com/file/d/' + this.id + '/view?usp=drivesdk' : 'https://drive.google.com/drive/folders/' + this.id }
-  getBlob() { return { mimeName: this.name, setName(n) { this.mimeName = n; return this }, getBytes: () => signed(this.bytes), getDataAsString: () => this.bytes.toString() } }
+  getBlob() { const f = this, mk = n => ({ name: n, mimeName: n, mime: f.mime, bytes: signed(f.bytes), setName(x) { this.name = this.mimeName = x; return this }, copyBlob() { return mk(this.name) }, getBytes: () => signed(f.bytes), getDataAsString: () => f.bytes.toString() }); return mk(this.name) }
   kids(folder, n) { return iter([...items.values()].filter(x => x.parent === this && x.name === n && !x.bytes === folder)) }
   getFoldersByName(n) { return this.kids(true, n) } getFilesByName(n) { return this.kids(false, n) }
   getFolders() { return iter([...items.values()].filter(x => x.parent === this && !x.bytes)) }
+  top() { let t = this; while (t.parent) t = t.parent; return t } getFiles() { return iter([...items.values()].filter(x => x.parent === this && x.bytes && !x.sheet)) } makeCopy(n, to) { return new Item(n, to, Buffer.from(this.bytes), this.mime) }
+  moveTo(to) { if (contributor) throw new Error('not allowed'); if (this.top() !== to.top()) throw new Error('Google does not let this account move a folder to another shared drive'); this.parent = to } getParents() { return iter(this.parent ? [this.parent] : []) }
   createFolder(n) { return new Item(n, this) } createFile(b) { return new Item(b.name, this, Buffer.from(b.bytes.map(x => x & 255)), b.mime) }
 }
 const src = readFileSync(new URL('../receiver/Code.gs', import.meta.url), 'utf8');
 const root = new Item('ATLAS 46 uploads'); items.delete(root.id); root.id = /UPLOADS = '(.+?)'/.exec(src)[1]; items.set(root.id, root);
 const byId = id => { if (!items.has(id)) throw new Error('not found'); return items.get(id) };
-const ctx = vm.createContext({ console: { log() {}, error: e => console.error(e) }, DriveApp: { getFolderById: byId, getFileById: byId },
+const ctx = vm.createContext({ console: { log() {}, error: e => console.error(e) }, DriveApp: { getFolderById: byId, getFileById: byId, createFolder: n => { const x = new Item(n, null); x.own = true; return x; } },
   PropertiesService: { getScriptProperties: () => ({ getProperty: k => props.get(k) ?? null, setProperty: (k, v) => props.set(k, v), deleteProperty: k => props.delete(k), getProperties: () => Object.fromEntries(props) }) },
-  Drive: { Files: { create: m => { const x = new Item(m.name, byId(m.parents[0]), Buffer.from('x')); x.sheet = true; x.grid = []; return { id: x.id } }, update: (_, id, b) => { byId(id).bytes = Buffer.from(b.bytes.map(x => x & 255)); } } }, CacheService: { getScriptCache: () => ({ get: k => cache.get(k), put: (k, v) => cache.set(k, v) }) }, MailApp: { getRemainingDailyQuota: () => 100, sendEmail: m => mails.push({ to: m.to, subject: m.subject, body: m.body, reply: m.replyTo || '', attached: m.attachments.map(a => a.mimeName) }) },
+  Drive: { Files: { create: m => { const x = new Item(m.name, byId(m.parents[0]), Buffer.from('x')); x.sheet = true; x.grid = []; return { id: x.id } }, update: (_, id, b) => { byId(id).bytes = Buffer.from(b.bytes.map(x => x & 255)); } }, Permissions: { create: (b, id) => { const x = byId(id); (x.shared = x.shared || []).push({ id: randomUUID(), mail: b.emailAddress, role: b.role }); return x.shared.at(-1); }, remove: (id, pid) => { byId(id).shared = byId(id).shared.filter(p => p.id !== pid); } } }, CacheService: { getScriptCache: () => ({ get: k => cache.get(k), put: (k, v) => cache.set(k, v) }) }, MailApp: { getRemainingDailyQuota: () => 100, sendEmail: m => mails.push({ to: m.to, bcc: m.bcc || '', subject: m.subject, body: m.body, html: m.htmlBody || '', reply: m.replyTo || '', attached: m.attachments.map(a => a.mimeName) }) },
   LockService: { getScriptLock: () => ({ waitLock() {}, tryLock: () => true, releaseLock() {} }) },
   ContentService: { MimeType: { JSON: 1 }, createTextOutput: t => ({ t, setMimeType() { return this } }) },
-  Utilities: { DigestAlgorithm: { SHA_256: 1 }, formatDate: d => new Date(+d + skip * 864e5).toISOString().slice(0, 10), sleep() {}, getUuid: randomUUID, base64Encode: b => Buffer.from(b.map(x => x & 255)).toString('base64'), base64Decode: s => signed(Buffer.from(s, 'base64')), newBlob: (b, mime, name) => ({ bytes: typeof b === 'string' ? signed(Buffer.from(b)) : b, mime, name }),
+  Utilities: { DigestAlgorithm: { SHA_256: 1 }, formatDate: d => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(+d + skip * 864e5)), sleep() {}, getUuid: randomUUID, base64Encode: b => Buffer.from(b.map(x => x & 255)).toString('base64'), base64Decode: s => signed(Buffer.from(s, 'base64')), newBlob: (b, mime, name) => ({ bytes: typeof b === 'string' ? signed(Buffer.from(b)) : b, mime, name, getAs(m) { return ctx.Utilities.newBlob('%PDF' + b, m, name) }, setName(n) { this.name = this.mimeName = n; return this }, copyBlob() { return ctx.Utilities.newBlob(b, mime, name) } }),
     computeDigest: (_, v) => signed(createHash('sha256').update(typeof v === 'string' ? v : Buffer.from(v.map(x => x & 255))).digest()) } });
 let people = [];
 // A small stand-in for Google Sheets: values only, by A1 range. The member list and the report log are separate sheets.
@@ -30,8 +32,8 @@ const raw = (o, b) => { if (o.valueInputOption !== 'RAW' && !b.values.every(r =>
 const putAll = (b, id, a) => { const g = gridOf(id), p = spot(a); b.values.forEach((row, n) => { while (g.length <= p.r + n) g.push([]); const line = g[p.r + n]; row.forEach((v, k) => { while (line.length <= p.c + k) line.push(''); line[p.c + k] = v; }); }); };
 ctx.Sheets = { Spreadsheets: { get: id => ({ sheets: [{ properties: { sheetId: 0, title: title.get(id) || 'Sheet1', gridProperties: { rowCount: 1000, columnCount: 26 } } }] }), batchUpdate: (b, id) => { b.requests.forEach(q => { asked.push(Object.keys(q)[0]); if (q.updateSheetProperties && q.updateSheetProperties.properties.title) title.set(id, q.updateSheetProperties.properties.title); }); }, Values: {
   clear: (_, id) => { gridOf(id).length = 0 }, batchUpdate: (b, id) => { raw(b, { values: [] }); if (b.valueInputOption !== 'RAW') throw new Error('must be RAW'); b.data.forEach(d => putAll(d, id, d.range)); },
-  get: (id, a) => { const g = byId(id).grid; if (!g) return { values: people }; const p = spot(a); return { values: g.slice(p.r, p.r2 + 1).map(x => x.slice(p.c, p.c2 + 1)) } },
-  update: (b, id, a, o) => { raw(o, b); putAll(b, id, a); } } } };
+  get: (id, a) => { if (/A1:AZ6000/.test(a)) reads++; const g = byId(id).grid; if (!g) return { values: people }; const p = spot(a); return { values: g.slice(p.r, p.r2 + 1).map(x => x.slice(p.c, p.c2 + 1)) } },
+  update: (b, id, a, o) => { raw(o, b); if (!byId(id).grid) { const m = /^D(\d+)$/.exec(a); people[m[1] - 2][3] = b.values[0][0]; return; } putAll(b, id, a); } } } };
 vm.runInContext(src, ctx); const MASTER = 'm'.repeat(64); props.set('master Test', createHash('sha256').update(MASTER).digest('hex'));
 const ask = o => { ctx.E = { postData: { contents: JSON.stringify(o) } }; return JSON.parse(vm.runInContext('doPost(E)', ctx).t); };
 const answers = new Map();
@@ -41,8 +43,12 @@ http.createServer((q, r) => {
   let b = ''; q.on('data', d => b += d); q.on('end', () => {
     if (q.url === '/peek') return r.end(JSON.stringify({ mails, posts, files: [...items.values()].filter(x => x.bytes && !x.trash && !x.parent.trash && !x.sheet).map(x => ({ folder: x.parent.name, name: x.name, b64: x.bytes.toString('base64') })) }));
     if (q.url.startsWith('/code/')) { const name = decodeURIComponent(q.url.slice(6)); const old = ask({ do: 'admin', master: MASTER, act: 'list' }); [...old.devices, ...old.codes].filter(d => d.name === name).forEach(d => ask({ do: 'admin', master: MASTER, act: 'remove', slot: d.slot })); return r.end(ask({ do: 'admin', master: MASTER, act: 'code', name, person: 'Lt. Test' }).code); }
+    if (q.url === '/runreports') { const x = new Item('Run Reports', null); props.set('RUN_REPORTS', x.id); return r.end(x.id); }
     if (q.url === '/props') return r.end(JSON.stringify(Object.fromEntries(props)));
     if (q.url.startsWith('/mode/')) { mode = q.url.slice(6); return r.end(); }
+    if (q.url.startsWith('/uncache/')) { cache.delete(decodeURIComponent(q.url.slice(9))); return r.end(); }
+    if (q.url === '/reads') return r.end(String(reads));
+    if (q.url === '/roles') return r.end(JSON.stringify(people));
     if (q.url === '/people') { people = JSON.parse(b); if (![...items.values()].some(x => x.name === 'ATLAS 46 active members')) new Item('ATLAS 46 active members', root, Buffer.from('x')).sheet = true; return r.end(); }
     if (q.url === '/pins') { const x = [...items.values()].find(x => x.name === 'ATLAS 46 map additions' && !x.trash); return r.end(JSON.stringify(x ? x.grid : [])); }
     if (q.url.startsWith('/pinstatus/')) { const [, , row, v] = q.url.split('/'); [...items.values()].find(x => x.name === 'ATLAS 46 map additions').grid[+row][0] = v; return r.end(); }
@@ -54,6 +60,9 @@ http.createServer((q, r) => {
     if (q.url.startsWith('/prop/')) { const [, , k, v] = q.url.split('/'); props.set(k, v); return r.end(); }
     if (q.url.startsWith('/role/')) { contributor = q.url.endsWith('contributor'); return r.end(); }
     if (q.url === '/sweep') { try { props.delete('SWEPT'); vm.runInContext('sweep()', ctx); return r.end('ok'); } catch (e) { return r.end('ERR ' + e.stack); } }
+    if (q.url === '/calls') { const x = [...items.values()].find(x => x.name === 'ATLAS 46 calls' && !x.trash); return r.end(JSON.stringify(x ? x.grid : [])); }
+    if (q.url === '/tree') { const path = x => x.parent && x.parent !== root ? path(x.parent) + '/' + x.name : x.name, dead = x => x && (x.trash || dead(x.parent)); return r.end(JSON.stringify([...items.values()].filter(x => (x.parent || x.own) && !dead(x)).map(x => ({ path: path(x), shared: (x.shared || []).map(p => p.mail + ' ' + p.role), text: x.bytes && /attendance|Officer report|Call report/.test(x.name) ? x.bytes.toString().slice(4) : '' })))); }
+    if (q.url.startsWith('/run/')) { const said = []; ctx.console.log = t => said.push(t); vm.runInContext(q.url.slice(5) + '()', ctx); ctx.console.log = () => {}; return r.end(said.join()); }
     if (q.url === '/files') return r.end(JSON.stringify([...items.values()].filter(x => !x.trash && x.parent).map(x => [x.parent.name, x.name])));
     if (q.url === '/check') { const said = []; ctx.console.log = t => said.push(t); vm.runInContext('check()', ctx); ctx.console.log = () => {}; return r.end(JSON.stringify(said)); }
     if (q.url.startsWith('/drop/')) { const f = root.getFoldersByName('ATLAS 46 preplans'), at = f.hasNext() ? f.next() : root.createFolder('ATLAS 46 preplans'), n = decodeURIComponent(q.url.slice(6)), o = at.getFilesByName(n); while (o.hasNext()) o.next().trash = true; new Item(n, at, Buffer.from(b, 'base64')); return r.end(); }
