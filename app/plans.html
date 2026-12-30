@@ -21,7 +21,7 @@
   <canvas id="map" aria-label="Map"></canvas>
   <div id="tools">
     <button id="sun">Sun</button>
-    <button id="photo" hidden>Photo</button>
+    <button id="view" hidden>View</button>
     <button id="in" aria-label="Zoom in">+</button>
     <button id="out" aria-label="Zoom out">&minus;</button>
   </div>
@@ -34,8 +34,10 @@
   <div id="ruler" hidden><p id="rulerline" role="status"></p><p class="src" id="rulerhelp"></p><button class="back" id="ruleundo">Undo</button><button class="back" id="ruleclear">Start over</button><button class="pick" id="ruledone">Done</button></div>
   <div id="cross" hidden aria-hidden="true"></div>
   <div id="adder" hidden><p>Move the map until the cross is on it.</p><button class="back" id="addme">Use My Location</button><button class="pick" id="addhere">It is here</button><button class="back" id="addno">Cancel</button></div>
+  <button id="inbox" hidden></button>
   <div id="quick" role="group" aria-label="Show on the map"></div>
   <div id="layerbox" hidden><h3>Show on the map</h3><div class="chips" id="layerlist"></div><button class="pick" id="layersdone">Done</button></div>
+  <div id="viewpick" hidden><h3>Map View</h3><div id="viewlist"></div><button class="back" id="viewdone">Close</button></div>
   <div id="finding" hidden><p id="findtext" role="status"></p><button id="findshow" hidden>Show it anyway</button><button id="findstop">Stop</button></div>
   <p id="note" role="status" hidden></p>
   <ul id="found" hidden></ul>
@@ -47,6 +49,7 @@
 <script src="gate.js"></script>
 <script src="plans-core.js"></script>
 <script src="plans-map.js"></script>
+<script src="topo.js"></script>
 <script src="live.js"></script>
 <script src="hose.js"></script>
 <script src="plans-hose.js"></script>
@@ -55,6 +58,7 @@
 <script src="plans-gps.js"></script>
 <script src="plans-near.js"></script>
 <script src="plans-road.js"></script>
+<script src="plans-lines.js"></script>
 <script src="boxes.js"></script>
 <script src="plans-box.js"></script>
 <script src="plans-hazmat.js"></script>

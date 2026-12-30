@@ -52,6 +52,8 @@ self.PLANS = (() => {
     (D.stations || []).forEach(s => D.items.push({ k: kindNo('Fire house'), t: s.name, n: '', a: `${s.addr}, ${s.town}`, x: s.x, y: s.y, d: [], st: s.no, src: 'Hunterdon County directory, December 2026' }));
     /* Landing zones and fill sites, one entry each. The company's list has some of them twice, under two numbers. sites is the list after every one was checked against its coordinates and the 2025 aerial photo. */
     { const drop = new Set(); for (const s of D.sites || []) { const l = s.ids.map(i => D.items.find(m => String(m.i) === i)).filter(Boolean); if (!l.length) continue; const m = l[0]; Object.assign(m, { site: s, x: s.x, y: s.y, k: s.t === 'F' ? kindNo('Fill site') : m.k, t: s.name, n: [s.gal && `${s.gal.toLocaleString()} gallons`, s.note.replace(/\.$/, ''), s.tags && `On the list as ${s.tags}`].filter(Boolean).join('. ') }); l.slice(1).forEach(q => drop.add(q)); if (s.t === 'L') D.items.forEach(q => { if (D.kinds[q.k] === 'Airport or heliport' && Math.hypot(q.x - s.x, q.y - s.y) < 40) drop.add(q); }); } if (drop.size) D.items = D.items.filter(m => !drop.has(m)); }
+    /* A company crossing pin on top of the same federal crossing is one crossing. The federal one has the ID, the milepost and the number to call. */
+    { const no = n => D.kinds.indexOf(n), a = no('Railroad crossing ID'), b = no('Railroad Crossing'), ids = D.items.filter(m => m.k === a); if (ids.length) D.items = D.items.filter(m => m.k !== b || !ids.some(q => meters(m.x, m.y, q.x, q.y) < 40)); }
     D.items.forEach((m, k) => {
       m.kind = D.kinds[m.k]; m.no = k; m.t = (m.t || '').replace(/_+/g, ' ').replace(/\s+/g, ' ').trim(); m.n = (m.n || '').replace(/_+/g, ' ').replace(/\s+/g, ' ').trim();
       /* On a house number marker, the number a member typed beats the address the map guessed. */
@@ -232,7 +234,7 @@ self.PLANS = (() => {
     /* What the two Closest buttons choose from. Not airports, not anything marked out of service, not anything the list disagrees with itself about. */
     const spots = t => D.items.filter(m => m.kind === (t === 'L' ? 'Helicopter Landing Zone' : 'Fill site') || t === 'F' && m.kind === 'Non-Hydrant Water Source').filter(m => !(m.site && m.site.ask) && !(m.co && !m.site) && !/OUT OF SERVICE|\bOOS\b/i.test(m.t + m.n));
     const reach = (x, y) => { const f = D.far || [0, 0, ...D.size]; return x >= f[0] && y >= f[1] && x <= f[2] && y <= f[3]; };
-    return { milesIn, mileAt, mileSpot, mileName, ways, pins, badPin, badNow, WHY, spots, reach, stations, home46, inside, trails, trailsNear, place, unplace, pinned, streets, cross, ponds, lines, flood, chain, D, N, squeeze, meters, compass, door, search, about, closest, address, townOf: j => spoken(townOf(j)), known, zonesAt, nearest, rows, names, at };
+    return { milesIn, mileAt, mileSpot, mileName, ways, pins, badPin, badNow, WHY, spots, reach, stations, home46, inside, trails, trailsNear, edge, place, unplace, pinned, streets, cross, ponds, lines, flood, chain, D, N, squeeze, meters, compass, door, search, about, closest, address, townOf: j => spoken(townOf(j)), known, zonesAt, nearest, rows, names, at };
   }
 
   /* A document is stored as one file: how many pages, how long each one is, then the pages as pictures. */
