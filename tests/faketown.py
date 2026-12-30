@@ -97,7 +97,8 @@ def lines(t,out,root):
     json.dump({'elements':osm},open(t+'/osm-lines.json','w'))
     f=lambda i,a,b,**k:{'attributes':{'CrossingID':i,'RailroadCode':'NS','CrossingPosition':'At Grade','CrossingType':'Public','STREET':'OLD NAME','RailroadMilepostNumber':'0055.080','EmergencyTelephoneNumber':'8001112222','MaximumTimetableSpeed':'50',**k,'Longitude':ll(a,b)['lon'],'LATITUDE':ll(a,b)['lat']}}
     json.dump([f('123456A',x,y),f('123457B',x,y-600,RailroadCode='NJTR'),f('123458C',x,y,CrossingPosition='RR Over')],open(t+'/rrx-lines.json','w'))
-    run(root+'/tools/lines.py','--osm',t+'/osm-lines.json','--crossings',t+'/rrx-lines.json','--index',out+'/index.json','--map',out+'/map.json','--out',t+'/lines.json')
+    json.dump({'feet':150,'else':500,'ways':{'1':[[[ll(x-250,py)['lon'],ll(x,py)['lat']],[ll(x+500,py)['lon'],ll(x,py)['lat']]]]}},open(t+'/gas-seen.json','w'))
+    run(root+'/tools/lines.py','--osm',t+'/osm-lines.json','--crossings',t+'/rrx-lines.json','--index',out+'/index.json','--map',out+'/map.json','--seen',t+'/gas-seen.json','--out',t+'/lines.json')
     # a company pin on the same crossing: the two become one
     r=json.load(open(t+'/iar.json'))
     # ground that rises to the east and rolls to the north, so every height can be worked out on paper
