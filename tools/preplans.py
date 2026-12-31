@@ -12,7 +12,7 @@ Out: index.json (what is where), map.json (the map drawing), docs-0 to docs-f (t
 import argparse,collections,datetime,glob,hashlib,html,html.parser,json,math,os,re,struct,subprocess,sys,tempfile,time,zoneinfo
 import shapefile
 from shapely.geometry import shape,box,LineString,Polygon
-A=argparse.ArgumentParser();A.add_argument('--around',default='');A.add_argument('--miles',type=float,default=5);[A.add_argument('--'+k) for k in ['iar','docs','archive','open','out','county','photos','ground','erg','form23','streets','oneway','sites','boxes','packed','near','neardocs','mileposts','lines','heights']];A=A.parse_args()
+A=argparse.ArgumentParser();A.add_argument('--around',default='');A.add_argument('--miles',type=float,default=5);[A.add_argument('--'+k) for k in ['iar','docs','archive','open','out','county','photos','ground','erg','form23','streets','oneway','sites','boxes','packed','near','neardocs','mileposts','lines','heights','legs','fixes']];A=A.parse_args()
 os.makedirs(A.out,exist_ok=True);read=lambda p:json.load(open(p)) if p and os.path.exists(p) else None
 said=[];say=lambda *a:(said.append(' '.join(map(str,a))),print(*a))
 
@@ -141,12 +141,15 @@ rows={};wrong=0;twice=0
 for r in O('addr'):
     a,g=r['attributes'],r['geometry']
     if not inside(g['x'],g['y']) or not a['ADD_NUMBER'] or not a['PRIMENAME']: continue
-    n=f"{a['ADDNUM_PRE'] or ''}{a['ADD_NUMBER']}{(' ' if '/' in (a['ADDNUM_SUF'] or '') else '')+(a['ADDNUM_SUF'] or '').strip()}";t=town.get(str(a['INC_MUNI']).lstrip('0'),a['POST_COMM'] or '')
+    n=f"{a['ADDNUM_PRE'] or ''}{a['ADD_NUMBER']}{(' ' if '/' in (a['ADDNUM_SUF'] or '') else '')+(a['ADDNUM_SUF'] or '').strip()}".replace(chr(0xfeff),"");t=town.get(str(a['INC_MUNI']).lstrip('0'),a['POST_COMM'] or '')
     k=(n,a['PRIMENAME'].strip(),t);w=rows.get(k);sure=match(a['PCL_GUID'],a['ADD_NUMBER'],k[1]);wrong+=not sure;unit=a['UNIT'] or a['BUILDING'] or a['FULLSUBADD']
     better=(sure,a['PRIMARYPT']=='Y')
     if w and math.hypot(w[0]-X(g['x']),w[1]-Y(g['y']))>150: twice+=1
     if w is None or better>w[4]: w=rows[k]=[X(g['x']),Y(g['y']),parcel.get(a['PCL_GUID'],-1) if sure else -1,w[3] if w else 0,better,(a['LANDMKNAME'] or '').strip()]
     if unit: w[3]+=1
+# --fixes: real buildings the state's address list leaves out, found by checking every tax lot. [number, street, town, lng, lat, tax lot id]
+for n,s,t,x,y,g in read(A.fixes) or []:
+    if (n,s,t) not in rows: rows[(n,s,t)]=[X(x),Y(y),parcel.get(g,-1),0,(2,True),'']
 P={'n':[],'s':[],'t':[],'x':[],'y':[],'f':[],'u':{},'l':{}}
 for (n,s,t),w in sorted(rows.items(),key=lambda r:(r[0][1],r[0][2],int(re.sub(r'\D','',r[0][0]) or 0),r[0][0])):
     j=len(P['n']);P['n'].append(n);P['s'].append(up(si,streets,s));P['t'].append(up(ti,towns,t));P['x'].append(w[0]);P['y'].append(w[1]);P['f'].append(w[2])
@@ -172,6 +175,12 @@ for r in O('roads'):
     c={'S1100':0,'S1630':1,'S1200':2,'S1400':3}.get(a['ROADCLASS'],4)
     for q in r['geometry']['paths']:
         for s in lay(LineString(q),.00002): roads.append([c,up(ri,rn,(a['PRIMENAME'] or '').strip()),s,*ones.get((tuple(q[0]),tuple(q[-1]),len(q)),[])])
+# Other names for a road: the route number on its signs, by town. Route 173 is Old Highway 22 in Clinton.
+also=set()
+for r in O('roads'):
+    a=r['attributes'];no=str(a.get('SHLD_NUM') or '').strip();nm=(a['PRIMENAME'] or '').strip();tn=town.get(str(a.get('INCMUNI_L')).lstrip('0'))
+    if no.isdigit() and tn and nm in si and not re.search(r'(?<!\d)'+no+r'(?!\d)',nm): also.add(('Route '+no,nm,tn))
+also=sorted(also)+[['Kinter Street','Lakeview Avenue','Clinton Town']]
 # Past the edge of the detailed map: just the roads and town lines, out to every fire house in the county.
 C=lambda n:read(f'{A.county}/{n}.json') if A.county else None
 stations=[{'no':t['no'],'name':t['name'],'addr':t['addr'],'town':t['town'],'x':X(t['lng']),'y':Y(t['lat'])} for t in C('stations') or []];edge_=None
@@ -340,7 +349,7 @@ def mileposts(q):
     # the same points, counted from this map's own corner
     dx,dy=round((q['from'][0]-W)*1e5),round((q['from'][1]-S)*1e5);move=lambda l:[z and [z[0]+dx,z[1]+dy] for z in l]
     return [{**r,'r':[{**u,'p':move(u['p']),**({'q':move(u['q'])} if 'q' in u else {})} for u in r['r']]} for r in q['roads']]
-put('index.json',{'v':1,'made':today,**({'miles':mileposts(read(A.mileposts))} if A.mileposts else {}),**({'sites':read(A.sites)} if A.sites else {}),**({'boxes':read(A.boxes)} if A.boxes else {}),'from':[W,S],'size':[X(E),Y(N)],**({'far':edge_,'stations':stations} if stations else {}),'iar':datetime.datetime.fromisoformat(iar['readAt'].replace('Z','+00:00')).astimezone(zoneinfo.ZoneInfo('America/New_York')).date().isoformat() if iar.get('readAt') else '',**({'near':near['readAt'][:10]} if near.get('readAt') else {}),'tax':newest,'kinds':kinds,'towns':towns,'streets':streets,'facts':facts,'places':P,'items':items,'hydrants':hyd,'zones':zones,'plans':plans,'docs':docs,'ponds':ponds,'flood':flood,'hv':hv,'trails':trails})
+put('index.json',{'v':1,'made':today,'also':also,**({'legs':read(A.legs)} if A.legs else {}),**({'miles':mileposts(read(A.mileposts))} if A.mileposts else {}),**({'sites':read(A.sites)} if A.sites else {}),**({'boxes':read(A.boxes)} if A.boxes else {}),'from':[W,S],'size':[X(E),Y(N)],**({'far':edge_,'stations':stations} if stations else {}),'iar':datetime.datetime.fromisoformat(iar['readAt'].replace('Z','+00:00')).astimezone(zoneinfo.ZoneInfo('America/New_York')).date().isoformat() if iar.get('readAt') else '',**({'near':near['readAt'][:10]} if near.get('readAt') else {}),'tax':newest,'kinds':kinds,'towns':towns,'streets':streets,'facts':facts,'places':P,'items':items,'hydrants':hyd,'zones':zones,'plans':plans,'docs':docs,'ponds':ponds,'flood':flood,'hv':hv,'trails':trails})
 # Business names go on the addresses they match. The app's own address reader does the matching, so both always agree.
 b=f'{A.open}/ov_place.json'
 if os.path.exists(b): say(subprocess.run(['node',os.path.dirname(os.path.abspath(__file__))+'/names.mjs',f'{A.out}/index.json',b],check=True,capture_output=True,text=True).stdout.strip())
