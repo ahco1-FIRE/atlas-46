@@ -109,12 +109,13 @@ self.HOSE = (() => {
     function front(j, x, y) {
       if (j >= 0) { x = D.places.x[j]; y = D.places.y[j]; } const [X, Y] = to(x, y), k = building(X, Y), shape = k >= 0 ? shapes[k] : null, street = j >= 0 ? book.names[D.places.s[j]] : '';
       const own = shape && j >= 0 ? slice(k) : null, c = own ? inside(shape, X, Y) ? [X, Y] : (e => [e.x + (e.x - X) * .5, e.y + (e.y - Y) * .5])(edge(shape, X, Y)) : shape ? shape.reduce((a, q) => [a[0] + q[0] / shape.length, a[1] + q[1] / shape.length], [0, 0]) : [X, Y];
-      let q = street && curbs(...c, { key: street, spread: 0, far: 500 })[0]; const any = curbs(...c, { spread: 0, far: 500 })[0]; if (!q || any && q.d > any.d * 3 + 60) q = any; if (!q) return null; /* on a corner, the front faces the street in the address */
+      let q = street && curbs(...c, { key: street, spread: 0, far: 500 })[0]; const any = curbs(...c, { spread: 0, far: 500 })[0]; if (!q || any && q.d > any.d * 3 + 60) q = any; /* D.drives: where the driveway meets the road and how long it is, for buildings set far back. A straight line there comes up short. */ const lane5 = j >= 0 && (D.drives || {})[j], mouth = lane5 && curbs(...to(lane5[0], lane5[1]), { spread: 0, far: 60 })[0]; if (mouth) q = mouth;
+      if (!q) return null; /* on a corner, the front faces the street in the address */
       let door = [X, Y]; if (shape) { let b = 1e9; for (let i = 0; i < shape.length; i++) { const u = shape[i], v = shape[(i + 1) % shape.length], den = (q.x - c[0]) * (v[1] - u[1]) - (q.y - c[1]) * (v[0] - u[0]); if (!den) continue; const t = ((u[0] - c[0]) * (v[1] - u[1]) - (u[1] - c[1]) * (v[0] - u[0])) / den, w = ((u[0] - c[0]) * (q.y - c[1]) - (u[1] - c[1]) * (q.x - c[0])) / den; if (t > 0 && w >= 0 && w <= 1) { const d = [c[0] + t * (q.x - c[0]), c[1] + t * (q.y - c[1])], far = Math.hypot(d[0] - q.x, d[1] - q.y); if (far < b) { b = far; door = d; } } } }
       const s = segs[q.k], engine = curb(q.k, q.at, q.at, q.side)[0]; /* What this estimate cannot be sure of. The screens say so instead of giving a number that looks certain. */
       const gap = !shape ? 0 : inside(shape, X, Y) ? 0 : edge(shape, X, Y).d, area = shape ? Math.abs(shape.reduce((a, u, i) => { const v = shape[(i + 1) % shape.length]; return a + u[0] * v[1] - v[0] * u[1]; }, 0)) / 2 : 0, off = Math.hypot(engine[0] - door[0], engine[1] - door[1]);
-      const doubt = !shape ? 'none' : gap > 9.2 || area < 65 && !own ? 'building' : '', lost = !!street && s.key !== street && (off > 90 || !shape);
-      return { engine: back(engine), door: back(door), road: s.n, roof: k, own, doubt, lost, on: { k: q.k, at: q.at, side: q.side } };
+      const doubt = !shape ? 'none' : gap > 9.2 || area < 65 && !own ? 'building' : '', lost = !mouth && !!street && s.key !== street && (off > 90 || !shape), drive = mouth ? Math.max(off, lane5[2] / FEET) : 0;
+      return { engine: back(engine), door: back(door), road: s.n, roof: k, own, doubt, lost, drive, on: { k: q.k, at: q.at, side: q.side } };
     }
     /* Handline: from the engine to the door, then everywhere inside. Two answers for each spot.
        feet: walking the walls from the front door to the farthest corner. safe: the published rule, length plus width of the building, which also covers a door at the far end.
@@ -123,7 +124,7 @@ self.HOSE = (() => {
       roofsReady();
       const e = to(f.engine.x, f.engine.y), d = to(f.door.x, f.door.y), shape = f.roof >= 0 ? shapes[f.roof] : null, b = f.own ? { w: f.own.wide, h: f.own.deep } : shape && box(shape), size = b ? [b.w * FEET, b.h * FEET].map(Math.round).sort((x, y) => y - x) : null;
       let far = 0; if (f.own) far = f.own.wide / 2 + f.own.deep; else if (b) { const c = Math.cos(b.a), s = Math.sin(b.a); for (const q of shape) { const x = q[0] - d[0], y = q[1] - d[1]; far = Math.max(far, Math.abs(x * c + y * s) + Math.abs(y * c - x * s)); } }
-      const set = Math.hypot(e[0] - d[0], e[1] - d[1]) * FEET, out = set * SLACK, most = size ? size[0] + size[1] : 100, walkIn = size ? Math.min(most, far * FEET * SLACK) : 80, n = Math.max(1, Math.min(12, Math.ceil(stories || 2))), up1 = f.house ? FLOOR.house : FLOOR.other, rows = [];
+      const set = Math.max(Math.hypot(e[0] - d[0], e[1] - d[1]), f.inside || f.moved ? 0 : f.drive || 0) * FEET, out = set * SLACK, most = size ? size[0] + size[1] : 100, walkIn = size ? Math.min(most, far * FEET * SLACK) : 80, n = Math.max(1, Math.min(12, Math.ceil(stories || 2))), up1 = f.house ? FLOOR.house : FLOOR.other, rows = [];
       const add = (name, up2, levels, kind) => { const feet = Math.ceil(out + (kind === 'door' ? 0 : walkIn) + up2), safe = Math.ceil(out + (kind === 'door' ? 0 : most) + up2); rows.push({ name, feet, safe, hose: up(safe, 50), levels, kind }); };
       add('To the front door', 0, 0, 'door'); add('First floor, farthest room', 0, 0, 'room'); if (n === 2) add('Second floor', up1, 1, 'room'); if (n > 2) add(`Top floor (${n})`, up1 * (n - 1), n - 1, 'room'); add('Basement', up1, -1, 'room'); add('Attic', up1 * n, n, 'attic');
       const line = CARRY.lines[CARRY.lines.length - 1].feet, more = r => Math.ceil((r.safe - line) / 50 - 1e-9), worst = l => l.reduce((a, r) => r.safe > a.safe ? r : a), room = worst(rows.filter(r => r.kind === 'room')), attic = rows.find(r => r.kind === 'attic'), short = r => r.feet > line, near = r => !short(r) && r.safe > line;
@@ -258,7 +259,9 @@ self.HOSE = (() => {
     }
     /* A working hydrant close to the door that no road or driveway on our map leads to. Better to name it than to say there is no water. */
     const nearby = (f, hydrants) => hydrants.filter(h => h.ok && !reach(h).length).map(h => { const d = to(f.door.x, f.door.y), p = to(h.x, h.y); return { h, feet: Math.round(Math.hypot(p[0] - d[0], p[1] - d[1]) * FEET / 10) * 10 }; }).filter(r => r.feet <= 600).sort((a, b) => a.feet - b.feet)[0] || null;
-    return { front, plan, nearby, crews, room, pocket, dead, drivein, feet: (p, q) => Math.hypot((p.x - q.x) * KX, (p.y - q.y) * KY) * FEET, inner, supply, reach, beside, streets, place: n => back(place(n)), curbs: (x, y, o) => curbs(...to(x, y), o), segs, shapes: () => { roofsReady(); return shapes; }, box };
+    /* How far the building sits from the road: along its driveway if that is on the map, or straight if it is not. */
+    const setback = f => Math.max(f.drive || 0, Math.hypot((f.tower.x - f.door.x) * KX, (f.tower.y - f.door.y) * KY)) * FEET;
+    return { front, plan, nearby, setback, crews, room, pocket, dead, drivein, feet: (p, q) => Math.hypot((p.x - q.x) * KX, (p.y - q.y) * KY) * FEET, inner, supply, reach, beside, streets, place: n => back(place(n)), curbs: (x, y, o) => curbs(...to(x, y), o), segs, shapes: () => { roofsReady(); return shapes; }, box };
   }
 
   /* ---- ground height: small squares of 10 meter steps, only near hydrants ---- */
