@@ -17,9 +17,11 @@ function routed(a) {
   a.close = a.hydrants; const row = (r, road) => ({ h: r.h, m: r.flat / PLANS.FEET, feet: Math.ceil(r.flat / 10) * 10, way: book.compass(a.x, a.y, r.h.x, r.h.y), road }); a.hydrants = [...near.map(r => row(r, false)), ...l.filter(r => !near.some(q => q.h === r.h)).map(r => row(r, true))].sort((p, q) => p.m - q.m).slice(0, 3); return a;
 }
 const comma = n => n.toLocaleString(), lengths = n => n === 1 ? '1 length' : `${n} lengths`;
+/* More than 6 extra lengths is not a stretch anyone makes from the street. Say so, and do not count lengths. */
+const tooFar = r => r.add > 6;
 /* The button on an address card. It says more only when a line will not reach. */
 function hoseButton(a, title) {
-  const b = el('button', 'hosego', 'Hose & Staging'), f = a.j >= 0 && setup(a.j), r = f && hoses().inner(f, floorsOf(a.j) || 2); b.id = 'hosehere'; if (r && r.add) b.append(el('small', '', `Handline is short from the street: add ${lengths(r.add)}`)); b.onclick = () => hose(a.j, a.x, a.y, a.town ? `${title}, ${a.town}` : title); return b;
+  const b = el('button', 'hosego', 'Hose & Staging'), f = a.j >= 0 && setup(a.j), r = f && hoses().inner(f, floorsOf(a.j) || 2); b.id = 'hosehere'; if (r && r.add && !f.doubt && !f.lost) b.append(el('small', '', tooFar(r) ? 'Too far for a handline from the street' : `Handline is short from the street: add ${lengths(r.add)}`)); b.onclick = () => hose(a.j, a.x, a.y, a.town ? `${title}, ${a.town}` : title); return b;
 }
 function hose(j, x, y, name) {
   const f = setup(j, x, y); if (!f) return say('No road close enough to lay hose from.'); const known = floorsOf(j);
@@ -30,17 +32,27 @@ function hoseCard(fit) {
   out.push(el('p', 'advice', 'Recommended only. The officer decides.'));
   const flow = h => /\d/.test(h.flow || '') ? h.flow : '', named = h => h.t ? `hydrant ${h.t}` : 'the hydrant', cap = t => t[0].toUpperCase() + t.slice(1), roads = c => { const n = new Map(); c.forEach(q => { const k = q.n || 'a side road'; n.set(k, (n.get(k) || 0) + 1); }); return [...n].map(([k, v]) => k + (v > 1 ? ` ${v === 2 ? 'twice' : v + ' times'}` : '')).join(', '); };
   /* hose: one line for the handline, one for the 5-inch, and more only if something is wrong */
-  const long = w && !lay.pick && w.hose > HOSE.CARRY.supply * 2, shown = w && !long ? w : null, kids = [], back = Math.round(H.feet(f.tower, f.door)), inside = lay.inside;
+  const long = w && !lay.pick && !f.lost && w.hose > HOSE.CARRY.supply * 2, shown = w && !long && !f.lost ? w : null, kids = [], back = Math.round(H.feet(f.tower, f.door)), inside = lay.inside;
   const big = /^(Commercial|Industrial)/.test(useOf(lay.j)) ? ' Commercial building: SOG 5(b) calls for 2½-inch, a 250 ft dead lay.' : '';
-  if (r.add) { kids.push(fact(`Add ${lengths(r.add)} to the ${r.line} ft crosslay`, `${r.add * 50} ft more, to reach the farthest room.${r.size && r.size[0] * r.size[1] > 6000 ? ' Big building: a closer door saves hose.' : ''}${big}`, '', 'orange')); }
-  else kids.push(fact(r.close ? `The ${r.line} ft crosslay should reach` : `The ${r.best.feet} ft crosslay reaches`, r.close ? 'Close call. Have 1 more length ready.' + big : (r.attic ? `For the attic, add ${lengths(r.attic)}.` : '') + big, '', 'green'));
+  if (f.lost) kids.push(fact('Find the driveway first', `Our map does not show how you get in. The closest road is ${f.road || 'one with no name'}, about ${comma(back)} ft away, and it may not be the way in.`, '', 'orange'));
+  else if (back > 150) kids.push(fact(`Sits about ${comma(Math.round(back / 10) * 10)} ft off the road`, 'The 5-inch number is to the road in front. If Engine 1 goes up the driveway, add that distance.', '', 'orange'));
+  if (f.doubt) kids.push(fact('Size up the handline on scene', f.doubt === 'none' ? 'No building on our map here.' : 'Our map may have the wrong building here.', '', 'orange'));
+  else if (tooFar(r) && !inside) kids.push(fact('Too far for a handline from the street', `About ${comma(r.line + r.add * 50)} ft to the farthest room. Drive in, or use a closer door.${big}`, '', 'orange'));
+  else if (r.add) { kids.push(fact(`Add ${lengths(r.add)} to the ${r.line} ft crosslay`, `${r.add * 50} ft more, to reach the farthest room.${r.size && r.size[0] * r.size[1] > 6000 ? ' Big building: a closer door saves hose.' : ''}${big}`, '', 'orange')); }
+  else kids.push(fact(`The ${r.close ? r.line : r.best.feet} ft crosslay should reach`, r.close ? 'Close call. Have 1 more length ready.' + big : (lay.known || lay.told ? '' : `Counting ${lay.stories} floors: not on record, so check. `) + (r.attic ? `For the attic, add ${lengths(r.attic)}.` : '') + big, '', 'green'));
   if (back > 150) { const b = el('button', 'back', inside ? 'Put the engine back on the street' : 'What if the engine drives in?'); b.id = 'drivein'; b.onclick = () => { lay.inside = !inside; f.engine = inside ? lay.street : (lay.street = f.engine, H.drivein(f)); lay.pick = null; hoseCard(true); }; kids.push(b); }
-  if (long) kids.push(fact(`Closest mapped hydrant is ${comma(w.hose)} ft of 5-inch away`, 'More than two engines carry. Use a closer hydrant if you see one. If not, plan on RURAL WATER OPERATIONS.', '', 'orange'));
+  const odd = (long || !w) && !f.lost ? H.nearby(f, book.D.hydrants) : null; if (odd) kids.push(fact(`Hydrant ${odd.h.t || ''} is about ${comma(odd.feet)} ft from the building`, `Straight line only. No driveway to it on our map, so find the way on scene.${odd.h.pvt ? ' PRIVATE.' : ''}`, '', 'orange'));
+  if (f.lost) ; else if (long) kids.push(fact(`Closest mapped hydrant is ${comma(w.hose)} ft of 5-inch away`, 'More than two engines carry. Use a closer hydrant if you see one. If not, plan on RURAL WATER OPERATIONS.', '', 'orange'));
   else if (!w) kids.push(fact('No mapped hydrant within reach', 'Use one if you see it. If not, plan on RURAL WATER OPERATIONS.', '', 'orange'));
   else if (w) {
-    kids.push(fact(`${comma(w.hose)} ft of 5-inch`, [`From ${named(w.h)}${w.h.pvt ? ' (PRIVATE)' : ''}`, flow(w.h), w.engines > 1 ? `needs ${w.engines} engines, at ${comma(HOSE.CARRY.supply)} ft each` : ''].filter(Boolean).join(', '), '', 'blue'));
+    kids.push(fact(`${comma(w.hose)} ft of 5-inch`, [`From ${named(w.h)}${w.h.pvt ? ' (PRIVATE)' : ''}`, w.lot ? 'set back on a lot, by its driveway' : '', flow(w.h), w.engines > 1 ? `needs ${w.engines} engines, at ${comma(HOSE.CARRY.supply)} ft each` : ''].filter(Boolean).join(', '), '', 'blue'));
     if (w.cross.length) kids.push(fact(`5-inch blocks ${roads(w.cross)}`, 'Marked on the map.', '', 'red'));
     const L = lay, b = el('button', 'back small', 'This hydrant is not working'); b.id = 'badhere'; b.onclick = () => badForm(w.h, () => hose(L.j, L.x, L.y, L.name)); kids.push(b);
+  }
+  /* Nobody knows the way in, so nothing below would be true. No hose number, no rig on the map. */
+  if (f.lost) {
+    const gone = el('button', 'back', 'Remove From the Map'); gone.id = 'hoseoff'; gone.onclick = () => { closeCard(); map.pin(null); noHose(); };
+    out.push(part('Hose', [kids[0]]), part('Staging', [fact('Not shown until the way in is known', 'Tell the officer which road the driveway is on, then size up from there.')]), gone); noHose(); map.pin(f.door); card(out); if (fit) map.go(f.door.x, f.door.y, .7); return;
   }
   out.push(part('Hose', kids));
   /* staging. First to arrive get a job, by NHFA best practices 100.03 with hydrants and 100.04 without, and our own SOG 3(c) and 5(b). Everyone after that stages. hose.js decides who can fit; this part only puts it in words. */
@@ -66,7 +78,7 @@ function hoseCard(fit) {
   /* everything else, out of the way */
   const more = el('details', 'guide'), ul = el('div', 'lines'); more.id = 'hosemore'; more.open = lay.more; more.ontoggle = () => { if (lay) lay.more = more.open; }; more.append(el('summary', '', 'Change it, or see the numbers'), ul);
   const move = el('div', 'docs tools2'), nudge = (text, id, key) => { const b = el('button', '', text); b.id = id; b.onclick = () => { const p = f[key]; aimAt((x, y) => { f[key] = { x, y }; if (key === 'engine') { lay.pick = null; lay.inside = false; f.moved = true; } hoseCard(true); }, () => hoseCard(true)); map.go(p.x, p.y, 2.6); }; move.append(b); }; nudge('Move Engine 1', 'moveengine', 'engine'); nudge('Move the front door', 'movedoor', 'door');
-  const floors = el('div', 'chips floors'); floors.id = 'floors'; [1, 2, 3, 4, 5].forEach(n => { const b = el('button', '', n === 1 ? '1 floor' : String(n)); b.setAttribute('aria-pressed', n === lay.stories); b.onclick = () => { lay.stories = n; hoseCard(); }; floors.append(b); }); if (lay.stories > 5) { const b = el('button', '', String(lay.stories)); b.setAttribute('aria-pressed', true); floors.append(b); }
+  const floors = el('div', 'chips floors'); floors.id = 'floors'; [1, 2, 3, 4, 5].forEach(n => { const b = el('button', '', n === 1 ? '1 floor' : String(n)); b.setAttribute('aria-pressed', n === lay.stories); b.onclick = () => { lay.stories = n; lay.told = true; hoseCard(); }; floors.append(b); }); if (lay.stories > 5) { const b = el('button', '', String(lay.stories)); b.setAttribute('aria-pressed', true); floors.append(b); }
   const dl = el('dl', 'facts reachlist'); r.rows.forEach(q => dl.append(el('dt', '', q.name), el('dd', '', `${comma(q.hose)} ft`))); ul.append(move, floors, dl);
   if (w) {
     const a = land && land.feet(w.h.x, w.h.y), b = land && land.feet(f.door.x, f.door.y); if (a != null && b != null) { const q = Math.round(b - a), p = Math.round(Math.abs(q) * HOSE.PSI); ul.append(fact(Math.abs(q) < 5 ? 'About level with the hydrant' : `${Math.abs(q)} ft ${q > 0 ? 'uphill' : 'downhill'} from the hydrant`, p < 2 ? '' : q > 0 ? `Loses about ${p} psi to height` : `Gains about ${p} psi from height`)); }
@@ -76,7 +88,7 @@ function hoseCard(fit) {
   const gone = el('button', 'back', 'Remove From the Map'); gone.id = 'hoseoff'; gone.onclick = () => { closeCard(); map.pin(null); noHose(); }; out.push(more, gone);
   const e2 = two && two.is === 'ok' ? { x: two.h.x, y: two.h.y } : null, e3 = three.spot || null, both = !!side && e3 === side.spot, me = lay; lay = null; card(out); lay = me; map.pin(null); map.keep(shown ? [w.h] : []);
   map.over({ hose: { path: shown ? w.path : [], cross: shown ? w.cross : [], engine: f.engine, door: f.door, rigs: [['Engine 1', f.engine, 0], ['Tower', f.tower, 0], ...(e2 ? [['Engine 2', e2, 0]] : []), ...(e3 ? [[both ? 'Engine 3, squad' : 'Engine 3', e3, 0]] : []), ...(side && !both ? [['Squad', side.spot, 0]] : []), ['Staging', st.spot, 1]] } });
-  $('hosebtn').textContent = r.add ? `Hose: add ${lengths(r.add)}` : 'Hose & Staging'; $('hosebtn').hidden = false;
+  $('hosebtn').textContent = r.add && !f.doubt && !f.lost && !tooFar(r) ? `Hose: add ${lengths(r.add)}` : 'Hose & Staging'; $('hosebtn').hidden = false;
   if (fit) { const p = [f.engine, f.door, ...(m < 1500 ? [st.spot] : []), ...(e3 && H.feet(e3, f.tower) < 900 ? [e3] : []), ...(shown && w.flat < 4000 ? w.path : [])], X = p.map(q => q.x), Y1 = p.map(q => q.y); frame(Math.min(...X), Math.min(...Y1), Math.max(...X), Math.max(...Y1)); }
 }
 /* Put a stretch of map in the part of the screen the card does not cover. */

@@ -45,7 +45,7 @@ async function load() {
   await linesReady().catch(err => console.error(err)); await sky().catch(err => console.error(err));
   document.fonts.ready.then(() => map.draw());
   /* Field Notes can hand over the address and the type of call. */
-  const want = new URLSearchParams(location.hash.slice(1)); if (CALLS[want.get('call')]) call = want.get('call'); if (want.has('back')) { $('backnotes').href = 'reports.html' + (/^#[\w=&-]*$/.test(want.get('back')) ? want.get('back') : ''); $('backnotes').hidden = false; } if (want.get('box')) { const z = book.D.zones.find(q => q.n === want.get('box')); if (z) pick({ zone: z }); } else if (want.get('q')) { $('q').value = want.get('q'); look(); if (results.length && (results[0].place >= 0 && results[0].rank < 100 || results[0].mile)) first(); } self.planMap = map; self.planBook = book;
+  const want = new URLSearchParams(location.hash.slice(1)); if (CALLS[want.get('call')]) call = want.get('call'); if (want.has('back')) { $('backnotes').href = 'reports.html' + (/^#[\w=&-]*$/.test(want.get('back')) ? want.get('back') : ''); $('backnotes').hidden = false; } if (want.get('box')) { const z = book.D.zones.find(q => q.n === want.get('box')); if (z) pick({ zone: z }); } else if (want.get('q')) { $('q').value = want.get('q'); look(); if (results.length && (results[0].place >= 0 || results[0].mile)) first(); } self.planMap = map; self.planBook = book;
 }
 /* Aerial photos. Satellite and Hybrid are only offered when the photos are on this tablet. A file holds many squares, so the last few files stay open. */
 const packs = new Map(); let ready = new Set();
@@ -77,8 +77,9 @@ function look() {
 }
 /* The same number and street can be in more than one town. Then nothing opens by itself, because it could be the wrong building. */
 function first() {
+  if (!book.exact($('q').value, results[0], results)) { $('q').blur(); const p = el('p', 'warn', results[0].away ? 'Not found in the town you typed. Check the town, then tap the right one.' : 'That exact address is not on the list. Check the number and the street. These are only close.'); p.id = 'twins'; $('twins')?.remove(); $('found').prepend(p); return; }
   const r = results[0], twin = r.place >= 0 && !r.title && results.some(q => q.place >= 0 && !q.title && q.rank < r.rank + 15 && book.townOf(q.place) !== book.townOf(r.place) && book.address(q.place).toUpperCase() === book.address(r.place).toUpperCase());
-  const side = r.mile && results.length > 1; if (!twin && !side) return pick(r); $('q').blur(); const p = el('p', 'warn', side ? 'Which one? Tap it.' : 'More than one town has this address. Tap the right one.'); p.id = 'twins'; $('twins')?.remove(); $('found').prepend(p);
+  const side = r.mile && results.length > 1, more = r.alias && results.some(q => q !== r && q.alias); if (!twin && !side && !more) return pick(r); $('q').blur(); const p = el('p', 'warn', side ? 'Which one? Tap it.' : more ? 'More than one road goes by that number. Tap the right one.' : 'More than one town has this address. Tap the right one.'); p.id = 'twins'; $('twins')?.remove(); $('found').prepend(p);
 }
 function pick(r) {
   busy++; $('q').blur(); if (r.spot && !r.spot.on) return say(`That location is off this map. It is ${from46(r.spot.x, r.spot.y)}.`); $('found').hidden = true; const D = book.D;

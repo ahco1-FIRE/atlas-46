@@ -1,6 +1,6 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.21.0';
+const VERSION = '1.21.2';
 const FILES = [
  [
   "admin.html",
@@ -92,7 +92,7 @@ const FILES = [
  ],
  [
   "hose.js",
-  "sha256-G/8g4gLw9qCSwqLdyX1E3H6GmJUf+IYDjr0bKBOlGbM="
+  "sha256-8s1DWcmPi9RR7aTvyqhipZk3M+Yz7EJxWq1CTEWfiVI="
  ],
  [
   "icons/apple-touch-icon.png",
@@ -156,11 +156,11 @@ const FILES = [
  ],
  [
   "plans-box.js",
-  "sha256-YXN39Bz08VxeTLoxjrTsxIu76K3qv3B/MzlrAgaYAlU="
+  "sha256-BzHDvRa52yAWrfd5/pfogrOLLXscNx544QvO9BUn3fA="
  ],
  [
   "plans-core.js",
-  "sha256-+NHu6jzhShfylaRVErTIafQ3Blzy0GfmaXb5XByHtV8="
+  "sha256-WBF5uMgi+Q/V0ynxRUHOR8FtLygnbW7f+wz24ouGYSU="
  ],
  [
   "plans-gps.js",
@@ -172,7 +172,7 @@ const FILES = [
  ],
  [
   "plans-hose.js",
-  "sha256-8IEmL6COr3Ey4bbGi22bjYQU98MoIxScmI2x1ZpYLU0="
+  "sha256-yQhyQ2+ZN55iKGII52TDclL6sm+Dhdi3BIjHbjoN0NQ="
  ],
  [
   "plans-lines.js",
@@ -204,7 +204,7 @@ const FILES = [
  ],
  [
   "plans.js",
-  "sha256-xccfptAHRg/n0yhGiqyhhNyF1z+bTASpaeHYQUgsJr0="
+  "sha256-o/X55lnF0q5HC8aRz2VBoMk+Tcxc0iqq3AWciX2thj0="
  ],
  [
   "questions.js",
@@ -256,7 +256,7 @@ const FILES = [
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.21.0-c20d88f4';
+const CACHE = PREFIX + '1.21.2-acec5220';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away

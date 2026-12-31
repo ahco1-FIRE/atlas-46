@@ -83,7 +83,7 @@ self.PLANS = (() => {
     /* A town typed at the end, the way people really type it: "96 main st lebanon", "96 main st, lebanon boro", "9 robert dr clinton twp nj 08801", or a mailing name like Annandale that is not a town at all. */
     const short = [...new Set(D.towns.map(t => norm(t.replace(/ (Township|Borough|Town)$/, ''))))].sort((a, b) => b.length - a.length), KINDS = { TWP: 'Township', TWSP: 'Township', TOWNSHIP: 'Township', BORO: 'Borough', BOROUGH: 'Borough', TOWN: 'Town' };
     /* The town that was typed comes first, then the rest. An exact house number in another town still beats a longer number in the right one. */
-    const favor = (list, town, kind) => list.map(r => { if (r.street != null) { const at = rows[r.street].filter(j => norm(townOf(j).replace(/ (Township|Borough|Town)$/, '')) === town); return at.length ? { ...r, only: at, towns: [...new Set(at.map(j => spoken(townOf(j))))], count: at.length } : { ...r, rank: r.rank + 50 }; } const j = r.place >= 0 ? r.place : -1, t = j >= 0 ? townOf(j) : '', yes = t && norm(t.replace(/ (Township|Borough|Town)$/, '')) === town; return { ...r, rank: r.rank + (yes ? kind && !(kind === 'Borough' ? !/ (Township|Town)$/.test(t) : t.endsWith(' ' + kind)) ? 20 : 0 : 50) }; }).sort((x, y) => x.rank - y.rank);
+    const favor = (list, town, kind) => list.map(r => { if (r.street != null) { const at = rows[r.street].filter(j => norm(townOf(j).replace(/ (Township|Borough|Town)$/, '')) === town); return at.length ? { ...r, only: at, towns: [...new Set(at.map(j => spoken(townOf(j))))], count: at.length } : { ...r, rank: r.rank + 50, away: true }; } const j = r.place >= 0 ? r.place : -1, t = j >= 0 ? townOf(j) : '', yes = t && norm(t.replace(/ (Township|Borough|Town)$/, '')) === town; return { ...r, rank: r.rank + (yes ? kind && !(kind === 'Borough' ? !/ (Township|Town)$/.test(t) : t.endsWith(' ' + kind)) ? 20 : 0 : 50), ...(yes || !t ? {} : { away: true }) }; }).sort((x, y) => x.rank - y.rank);
     const townIn = t => { let s = norm(t).replace(/^TOWN OF (.+)$/, '$1 TOWN'), kind = ''; const m = / ?(\w+)$/.exec(s); if (m && KINDS[m[1]] && s !== m[1]) { kind = KINDS[m[1]]; s = s.slice(0, -m[0].length); } return [s, kind]; };
     function search(text, most = 30) {
       if (coords(text)) return look(text, most); const m = milesIn(text); if (m) return Object.assign(m.slice(0, 8), { none: m.none }); text = String(text).slice(0, 200);
@@ -92,15 +92,28 @@ self.PLANS = (() => {
       const out = look(base, most); if (out.length) return out;
       const q = split(base), num = q.n ? q.n + ' ' : '', [s, kind] = townIn(q.s.replace(/ TOWN OF (.+)$/, ' $1 TOWN')), t = short.find(n => s.endsWith(' ' + n)); if (t) { const got = look(num + s.slice(0, -t.length - 1), 200); if (got.length) return favor(got, t, kind).slice(0, most); }
       /* Still nothing, but there is a house number: leave off the last word, up to three, until something fits. */
-      if (q.n) for (let w = s.split(' '), k = 1; k < 4 && w.length - k > 0; k++) { const got = look(num + w.slice(0, -k).join(' '), most); if (got.length) return got; }
+      if (q.n) for (let w = s.split(' '), k = 1; k < 4 && w.length - k > 0; k++) { if (/\d/.test(w[w.length - k]) || w[w.length - k - 1] === 'RT') break; /* a route number is never left off: Route 173 is not Route 635 */ const got = look(num + w.slice(0, -k).join(' '), most); if (got.length) return got.map(r => ({ ...r, guess: true })); }
       return out;
     }
+    const also = new Map(); (D.also || []).forEach(([k, street, town]) => { const s = D.streets.indexOf(street), key = norm(k); if (s < 0) return; also.has(key) ? also.get(key).push([s, street, town]) : also.set(key, [[s, street, town]]); });
+    /* Is this result the very address that was typed? If not, it must never open by itself. */
+    const TYPES = new Set('ST AVE RD DR CT LN PL CIR TER BLVD PKWY TPKE HWY SQ TRL EXT XING PLZ WAY RUN'.split(' '));
+    const exact = (text, r, all = []) => { const q = split(text); if (!q.n || r.mile || r.spot || /^\s*\d+[A-Za-z]?\s*$/.test(text)) return true; if (r.guess || r.away) return false;
+      /* The street has to be the one that was typed, not one whose name only contains it: 7 Cokesbury Road is not 7 Cokesbury Califon Road. When only part was typed, like "2 sample", it opens if it can be just one street. */
+      if (r.place >= 0 && !r.alias) {
+        const side = z => (/\b([NSEW])(?:ORTH|OUTH|AST|EST)?\.?\s*$/i.exec(z) || ['', ''])[1].toUpperCase(), d1 = side(String(text).split(',')[0]), d2 = side(D.streets[P.s[r.place]]); if (d1 && d2 && d1 !== d2) return false;
+        let s = split(String(text).split(',')[0]).s; const name = names[P.s[r.place]]; if (!names.includes(s)) { const [k] = townIn(s.replace(/ TOWN OF (.+)$/, ' $1 TOWN')), t = short.find(n => k.endsWith(' ' + n)); if (t) s = split('1 ' + k.slice(0, -t.length - 1)).s; }
+        if (s !== name && (names.includes(s) || s.split(' ').some(t => TYPES.has(t)) || all.some(o => o.place >= 0 && P.s[o.place] !== P.s[r.place] && P.n[o.place].toUpperCase() === q.n))) return false;
+      }
+      return r.place >= 0 ? P.n[r.place].toUpperCase() === q.n : !!r.item && split(r.item.a).n === q.n || !!r.hydrant || !!r.title && norm(r.title).startsWith(norm(text)); };
     function look(text, most) {
       const c = coords(text); if (c) { const x = Math.round((c.lng - D.from[0]) * 1e5), y = Math.round((c.lat - D.from[1]) * 1e5), f = D.far || [0, 0, ...D.size]; return [{ spot: { x, y, lat: c.lat, lng: c.lng, on: x >= f[0] && y >= f[1] && x <= f[2] && y <= f[3] }, title: `${c.lat.toFixed(5)}, ${c.lng.toFixed(5)}` }]; }
       const q = split(text), out = [], words = q.s.split(' ').filter(Boolean); if (!q.n && !words.length) return out;
       const bare = /^\s*\d+[A-Za-z]?\s*$/.test(text) ? text.trim().toUpperCase() : '';
       if (q.n) {
         names.forEach((s, k) => { if (!fits(words, s)) return; for (const j of rows[k]) { const n = P.n[j].toUpperCase(); if (n.startsWith(q.n)) out.push({ place: j, rank: (n === q.n ? 0 : 100 + n.length) + (s === q.s ? 0 : s.startsWith(q.s) ? 2 : 4) + home(townOf(j)) + (known(j) ? 0 : .5) }); } });
+        /* A road by its other name: Route 173 is Old Highway 22 in Clinton. Only for a house number that is really there. */
+        for (const [k, street, town] of also.get(q.s) || []) for (const j of rows[k] || []) if (P.n[j].toUpperCase() === q.n && D.towns[P.t[j]] === town) out.push({ place: j, alias: q.s, rank: 2 + home(town) });
         /* Items on the map whose address the state does not list still have to be findable. */
         D.items.forEach(m => { if (m.p >= 0) return; const a = split(m.a); if (a.n.startsWith(q.n) && fits(words, a.s)) out.push({ item: m, title: m.a.split(',').slice(0, 2).join(','), rank: (a.n === q.n ? 1 : 101) }); });
       } else if (!bare) {
@@ -234,7 +247,7 @@ self.PLANS = (() => {
     /* What the two Closest buttons choose from. Not airports, not anything marked out of service, not anything the list disagrees with itself about. */
     const spots = t => D.items.filter(m => m.kind === (t === 'L' ? 'Helicopter Landing Zone' : 'Fill site') || t === 'F' && m.kind === 'Non-Hydrant Water Source').filter(m => !(m.site && m.site.ask) && !(m.co && !m.site) && !/OUT OF SERVICE|\bOOS\b/i.test(m.t + m.n));
     const reach = (x, y) => { const f = D.far || [0, 0, ...D.size]; return x >= f[0] && y >= f[1] && x <= f[2] && y <= f[3]; };
-    return { milesIn, mileAt, mileSpot, mileName, ways, pins, badPin, badNow, WHY, spots, reach, stations, home46, inside, trails, trailsNear, edge, place, unplace, pinned, streets, cross, ponds, lines, flood, chain, D, N, squeeze, meters, compass, door, search, about, closest, address, townOf: j => spoken(townOf(j)), known, zonesAt, nearest, rows, names, at };
+    return { milesIn, mileAt, mileSpot, mileName, ways, pins, badPin, badNow, WHY, spots, reach, stations, home46, inside, trails, trailsNear, edge, place, unplace, pinned, streets, cross, ponds, lines, flood, chain, D, N, squeeze, meters, compass, door, search, exact, about, closest, address, townOf: j => spoken(townOf(j)), known, zonesAt, nearest, rows, names, at };
   }
 
   /* A document is stored as one file: how many pages, how long each one is, then the pages as pictures. */

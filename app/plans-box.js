@@ -3,9 +3,10 @@
 let boxBack = null;
 /* Hydrant water for one spot, by the same route the Hose screen uses. */
 function waterAt(a) {
-  const f = a.j >= 0 ? setup(a.j) : setup(-1, a.x, a.y); if (!f) return null; const H = hoses(), w = H.supply(f.engine, f.door, book.D.hydrants, { want: 4 })[0], ft = w && `${comma(w.hose)} ft of 5-inch${w.h.pvt ? ' from a PRIVATE hydrant' : ''}.`;
-  if (w && w.hose <= HOSE.CARRY.supply) return { c: 'wet', t: 'Hydrant water', s: ft }; if (w && w.hose <= HOSE.CARRY.supply * 2) return { c: 'part', t: 'Hydrant water, needs 2 engines', s: ft };
+  const f = a.j >= 0 ? setup(a.j) : setup(-1, a.x, a.y); if (!f) return null; if (f.lost) return { c: 'part', t: 'Find the driveway first', s: 'Our map does not show how you get in, so there is no hose number.' }; const H = hoses(), drive = Math.round(H.feet(f.tower, f.door) / 10) * 10, up = drive > 150 ? drive : 0 /* a long driveway counts too */, w = H.supply(f.engine, f.door, book.D.hydrants, { want: 4 })[0], ft = w && `${comma(w.hose)} ft of 5-inch${w.h.pvt ? ' from a PRIVATE hydrant' : ''}${up ? ` to the road in front, plus about ${comma(up)} ft of driveway` : ''}.`, need = w ? w.hose + up : 0;
+  if (w && need <= HOSE.CARRY.supply) return { c: 'wet', t: 'Hydrant water', s: ft }; if (w && need <= HOSE.CARRY.supply * 2) return { c: 'part', t: 'Hydrant water, needs 2 engines', s: ft };
   const n = H.beside({ ...f, engine: f.tower }, book.D.hydrants)[0]; if (n) return { c: 'part', t: 'Hydrant on the property', s: `${n.h.pvt ? 'PRIVATE. ' : ''}Reaches only if the engine drives in.` };
+  const c = H.nearby(f, book.D.hydrants); if (c) return { c: 'part', t: 'Hydrant close by, not measured', s: `${c.h.pvt ? 'PRIVATE hydrant' : 'Hydrant'} ${c.h.t || ''} is about ${comma(c.feet)} ft from the building in a straight line. No driveway to it on our map, so find the way on scene.` };
   return { c: 'dry', t: 'No hydrant in reach', s: `Plan on RURAL WATER OPERATIONS.${w ? ` Closest one mapped is ${ft}` : ''}` };
 }
 function boxLine(a, me, thing) {
