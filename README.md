@@ -34,6 +34,7 @@ App: https://atlas46.ahco1.com  Install page: https://atlas46.ahco1.com/install
 | `tools/ground.py`, `tools/erg.py` | Make the ground heights (USGS) and the 2024 Emergency Response Guidebook tables. Their output goes to the company Drive. |
 | `tools/width.py` | First pass at finding tight streets from aerial photos. A person checks each one before it is used. |
 | `tests/hose.mjs` | Proves the hose math. Must also pass. |
+| `tools/preplans.py` extras | `--drives` driveway mouth and length for buildings set far back. `--roofs` roof height and floors to count, from the 2017 federal laser survey, where the tax record does not say or is clearly low |
 | `tests/find.mjs` | Proves that a typed address never opens a different one. Must also pass. |
 | `tests/plans.py` | Proves Recon with a made-up town (`tests/faketown.py`), with everything switched off. Must also pass. |
 | `tests/notes_stress.py` | Field Notes stress test: leaves mid-save, kills the app, fills the tablet, taps at random. Nothing may be lost. Must also pass (also with `ENGINE=webkit`). |
