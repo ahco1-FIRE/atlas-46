@@ -12,7 +12,7 @@ Out: index.json (what is where), map.json (the map drawing), docs-0 to docs-f (t
 import argparse,collections,datetime,glob,hashlib,html,html.parser,json,math,os,re,struct,subprocess,sys,tempfile,time,zoneinfo
 import shapefile
 from shapely.geometry import shape,box,LineString,Polygon
-A=argparse.ArgumentParser();A.add_argument('--around',default='');A.add_argument('--miles',type=float,default=5);[A.add_argument('--'+k) for k in ['iar','docs','archive','open','out','county','photos','ground','erg','form23','streets','oneway','sites','boxes','packed','near','neardocs','mileposts','lines','heights','legs','fixes']];A=A.parse_args()
+A=argparse.ArgumentParser();A.add_argument('--around',default='');A.add_argument('--miles',type=float,default=5);[A.add_argument('--'+k) for k in ['iar','docs','archive','open','out','county','photos','ground','erg','form23','streets','oneway','sites','boxes','packed','near','neardocs','mileposts','lines','heights','legs','fixes','drives','roofs']];A=A.parse_args()
 os.makedirs(A.out,exist_ok=True);read=lambda p:json.load(open(p)) if p and os.path.exists(p) else None
 said=[];say=lambda *a:(said.append(' '.join(map(str,a))),print(*a))
 
@@ -118,7 +118,10 @@ STRUCT={'B':'Brick','CB':'Concrete block','F':'Frame','M':'Metal','RC':'Reinforc
 def wall(s):
     """Only the state manual's own letters are put into words. "SS" could be stucco or steel, so it stays as written."""
     code=r'(\d(?:\.\d)?)\s?S[- ]?(AL|CB|RC|ST|B|F|M)(?![B-FH-KM-QS-Z])';m=re.match(code,s)
-    return (m[1],STRUCT[m[2]]) if m and '&' not in s and len(re.findall(r'\d(?:\.\d)?\s?S',s))==1 else ('','') # two buildings on one record: show the code as written
+    one='&' not in s and len(re.findall(r'\d(?:\.\d)?\s?S',s))==1 # two buildings on one record: show the code as written
+    if m and one: return m[1],STRUCT[m[2]]
+    m=re.match(r'(\d(?:\.\d)?)\s?S(?:TORY|TY)?(?![A-Z]*HED)',s) # the floors are clear even when the wall letter is not on the state's list
+    return (m[1],'') if m and one else ('','')
 USE={}
 if os.path.exists(f'{A.open}/m.txt'): # the state tax manual's own list, Reference B
     book=open(f'{A.open}/m.txt').read();book=book[book.index('Class 4 Use Codes (Field 67)'):];book=book[:book.index('NOT CATEGORIZED')]
@@ -150,11 +153,12 @@ for r in O('addr'):
 # --fixes: real buildings the state's address list leaves out, found by checking every tax lot. [number, street, town, lng, lat, tax lot id]
 for n,s,t,x,y,g in read(A.fixes) or []:
     if (n,s,t) not in rows: rows[(n,s,t)]=[X(x),Y(y),parcel.get(g,-1),0,(2,True),'']
-P={'n':[],'s':[],'t':[],'x':[],'y':[],'f':[],'u':{},'l':{}}
+placed={};P={'n':[],'s':[],'t':[],'x':[],'y':[],'f':[],'u':{},'l':{}}
 for (n,s,t),w in sorted(rows.items(),key=lambda r:(r[0][1],r[0][2],int(re.sub(r'\D','',r[0][0]) or 0),r[0][0])):
     j=len(P['n']);P['n'].append(n);P['s'].append(up(si,streets,s));P['t'].append(up(ti,towns,t));P['x'].append(w[0]);P['y'].append(w[1]);P['f'].append(w[2])
     if w[3]>1: P['u'][j]=w[3]
     if w[5]: P['l'][j]=w[5]
+    placed[f'{n}|{s}|{t}']=j
 say('Addresses:',len(P['n']),'on',len(streets),'streets in',len(towns),'towns. Tax records not used because the house number did not agree:',wrong,'. Same address listed in two far apart spots:',twice)
 
 # ---- the map drawing: whole numbers, about one yard each, each point written as the step from the last ----
@@ -349,7 +353,7 @@ def mileposts(q):
     # the same points, counted from this map's own corner
     dx,dy=round((q['from'][0]-W)*1e5),round((q['from'][1]-S)*1e5);move=lambda l:[z and [z[0]+dx,z[1]+dy] for z in l]
     return [{**r,'r':[{**u,'p':move(u['p']),**({'q':move(u['q'])} if 'q' in u else {})} for u in r['r']]} for r in q['roads']]
-put('index.json',{'v':1,'made':today,'also':also,**({'legs':read(A.legs)} if A.legs else {}),**({'miles':mileposts(read(A.mileposts))} if A.mileposts else {}),**({'sites':read(A.sites)} if A.sites else {}),**({'boxes':read(A.boxes)} if A.boxes else {}),'from':[W,S],'size':[X(E),Y(N)],**({'far':edge_,'stations':stations} if stations else {}),'iar':datetime.datetime.fromisoformat(iar['readAt'].replace('Z','+00:00')).astimezone(zoneinfo.ZoneInfo('America/New_York')).date().isoformat() if iar.get('readAt') else '',**({'near':near['readAt'][:10]} if near.get('readAt') else {}),'tax':newest,'kinds':kinds,'towns':towns,'streets':streets,'facts':facts,'places':P,'items':items,'hydrants':hyd,'zones':zones,'plans':plans,'docs':docs,'ponds':ponds,'flood':flood,'hv':hv,'trails':trails})
+put('index.json',{'v':1,'made':today,'also':also,**({'legs':read(A.legs)} if A.legs else {}),**({k:{placed[q]:(v if k=='roofs' else [X(v[0]),Y(v[1]),v[2]]) for q,v in read(getattr(A,k)).items() if q in placed} for k in('drives','roofs') if getattr(A,k)}),**({'miles':mileposts(read(A.mileposts))} if A.mileposts else {}),**({'sites':read(A.sites)} if A.sites else {}),**({'boxes':read(A.boxes)} if A.boxes else {}),'from':[W,S],'size':[X(E),Y(N)],**({'far':edge_,'stations':stations} if stations else {}),'iar':datetime.datetime.fromisoformat(iar['readAt'].replace('Z','+00:00')).astimezone(zoneinfo.ZoneInfo('America/New_York')).date().isoformat() if iar.get('readAt') else '',**({'near':near['readAt'][:10]} if near.get('readAt') else {}),'tax':newest,'kinds':kinds,'towns':towns,'streets':streets,'facts':facts,'places':P,'items':items,'hydrants':hyd,'zones':zones,'plans':plans,'docs':docs,'ponds':ponds,'flood':flood,'hv':hv,'trails':trails})
 # Business names go on the addresses they match. The app's own address reader does the matching, so both always agree.
 b=f'{A.open}/ov_place.json'
 if os.path.exists(b): say(subprocess.run(['node',os.path.dirname(os.path.abspath(__file__))+'/names.mjs',f'{A.out}/index.json',b],check=True,capture_output=True,text=True).stdout.strip())
