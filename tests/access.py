@@ -27,7 +27,7 @@ with sync_playwright() as p:
     b=p.chromium.launch()
     # a stranger
     c=b.new_context(viewport={'width':667,'height':1016});pg=c.new_page();pg.on('pageerror',lambda e:errs.append(str(e)))
-    for page in ('','reports.html','plans.html','boxes.html','walk.html','uploads.html'):
+    for page in ('','reports.html','plans.html','boxes.html','preplans.html','sizeup.html','walk.html','uploads.html'):
         pg.goto(url+page);pg.wait_for_selector('#gate');check(f'STRANGER on {page or "home"}: only the lock screen',locked(pg) and pg.evaluate('[...document.querySelectorAll("a,button,input")].filter(e=>getComputedStyle(e).visibility!="hidden"&&e.offsetParent&&!e.closest("#gate")).length')==0,pg.inner_text('#gate h2'))
     for w,h in ((667,1016),(1016,667),(360,740)):
         pg.set_viewport_size({'width':w,'height':h});o=pg.evaluate('document.documentElement.scrollWidth-innerWidth');check(f'lock screen fits {w}x{h}',o<=0,o)

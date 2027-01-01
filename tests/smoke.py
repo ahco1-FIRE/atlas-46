@@ -44,6 +44,12 @@ with sync_playwright() as p:
         o=pg.evaluate('[document.documentElement.scrollWidth-innerWidth,document.documentElement.scrollHeight-innerHeight]')
         check(f'fits {n} {w}x{h}',o[0]<=0 and o[1]<=0,f'overflow {o}')
         if shots: pg.screenshot(path=f'{shots}/{n}.png')
+        if n!='phone': # with every button an officer can have. A phone may scroll.
+            pg.evaluate("document.querySelectorAll('#officers,#conditions').forEach(e=>{e.dataset.was=e.hidden;e.hidden=false})"); pg.wait_for_timeout(100)
+            o=pg.evaluate('[document.documentElement.scrollWidth-innerWidth,document.documentElement.scrollHeight-innerHeight]')
+            check(f'fits {n} {w}x{h} with every button showing',o[0]<=0 and o[1]<=0,f'overflow {o}')
+            if shots: pg.screenshot(path=f'{shots}/{n}-all.png')
+            pg.evaluate("document.querySelectorAll('#officers,#conditions').forEach(e=>{e.hidden=e.dataset.was==='true'})")
     # update: publish a corrupt version, then a good one
     shutil.copytree(root,f'{tmp}/src',ignore=shutil.ignore_patterns('.git')); open(f'{tmp}/src/VERSION','w').write('9.9.9')
     subprocess.run(['node',f'{tmp}/src/tools/build.mjs'],check=True,capture_output=True)

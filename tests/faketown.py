@@ -34,7 +34,7 @@ def make(t):
     sq=lambda x,y,w,h:[[x,y],[x+w,y],[x+w,y+h],[x,y+h],[x,y]]
     J=lambda n,o:json.dump(o,open(f'{t}/open/{n}.json','w'))
     J('structs',[{'attributes':{'SQFEET':2412},'geometry':{'rings':[sq(-74.8902,40.6104,.0002,.00012)]}},{'attributes':{'SQFEET':900},'geometry':{'rings':[sq(-74.8899,40.6120,.0002,.0001)]}}])
-    J('ponds',[{'attributes':{'WATERBODY_NAME':'Mill Pond','GNIS_NAME':None,'AREASQKM':.01,'FTYPE_DESCRIPTION':'Lake/Pond'},'geometry':{'rings':[sq(-74.8720,40.6300,.001,.001)]}}])
+    J('ponds',[{'attributes':{'WATERBODY_NAME':'Mill Pond','GNIS_NAME':None,'AREASQKM':.01,'FTYPE_DESCRIPTION':'Lake/Pond'},'geometry':{'rings':[sq(-74.8720,40.6300,.001,.001)]}},{'attributes':{'WATERBODY_NAME':'Far Pond','GNIS_NAME':None,'AREASQKM':.02,'FTYPE_DESCRIPTION':'Lake/Pond'},'geometry':{'rings':[sq(-74.9000,40.6450,.0015,.0015)]}}])
     J('flood',[{'attributes':{'SFHA_TF':'T','FLD_ZONE':'AE','ZONE_SUBTY':'FLOODWAY'},'geometry':{'rings':[sq(-74.8705,40.6295,.002,.002)]}},{'attributes':{'SFHA_TF':'F','FLD_ZONE':'X','ZONE_SUBTY':None},'geometry':{'rings':[sq(-74.95,40.55,.1,.1)]}}])
     J('hv',[{'attributes':{'VOLTAGE':230},'geometry':{'paths':[[[-74.8854,40.60],[-74.8854,40.63]]]}}])
     pt=lambda x,y,**k:{'attributes':k,'geometry':{'x':x,'y':y}}
@@ -62,12 +62,14 @@ def make(t):
     J('rcra',[pt(-74.8851,40.6151,REGISTRY_ID='1',PRIMARY_NAME='SAMPLE PLATING',LOCATION_ADDRESS='7 RT 99',CITY_NAME='SAMPLETON',INTEREST_TYPE='LQG',ACTIVE_STATUS='Y'),pt(-74.8851,40.6151,REGISTRY_ID='2',PRIMARY_NAME='SMALL SHOP',LOCATION_ADDRESS='7 RT 99',CITY_NAME='SAMPLETON',INTEREST_TYPE='VSQG',ACTIVE_STATUS='Y')])
     json.dump([{'attributes':{'MUN_LABEL':'Sampleton Township','GNIS':MUN},'geometry':{'rings':[[[-74.95,40.55],[-74.95,40.68],[-74.82,40.68],[-74.82,40.55],[-74.95,40.55]]]}}],open(t+'/open/towns.json','w'))
 def extras(t,I):
+    for q_ in [next((h for h in D_['hydrants'] if h['t']=='ST-PVT-CIST-001'),None) for D_ in [json.load(open(t+'/out/index.json'))]]: q_ and json.dump([{'t':'F','name':'Sample Tank','ids':[q_['i']],'x':q_['x'],'y':q_['y'],'g':[q_['x'],q_['y']],'inn':10,'off':'Main Street','note':'In-ground tank.','gal':30000,'tags':'ST-PVT-CIST-001'}],open(t+'/sites.json','w'))
     """Made-up ground heights, one made-up material, and a made-up copy of Form 23 with the same box names."""
     import struct,subprocess,numpy as np
     root=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..');nx,ny=I['size'][0]//(12*32)+1,I['size'][1]//(9*32)+1;sq=[[i,j] for i in range(nx) for j in range(ny)];h=json.dumps({'made':'test','side':32,'x':0,'y':0,'dx':12,'dy':9,'squares':sq}).encode();h+=b' '*(len(h)%2)
     a=np.array([[[2000+(i*32+c)*2]*1 for c in range(32)]*32 for i,j in sq],'<i2').reshape(len(sq),32,32);open(t+'/ground.bin','wb').write(struct.pack('<I',len(h))+h+a.tobytes())
     G={'t':'Gases, sample','p':1,'s':[['HEALTH',[['b','TOXIC sample.']]],['FIRE OR EXPLOSION',[['b','Does not burn.']]]],'r':[['Isolate now',330,0]]}
     json.dump({'v':1,'book':'Test book','m':[['9999','124','Sample gas',1]],'g':{str(n):G for n in range(111,175)},'t1':{'9999':[['Sample gas',200,'0.2','0.9',500,'0.5','2.0']]},'t3':{},'gas':{}},open(t+'/erg.json','w'))
+    json.dump([{'name':'Sample Homes','a':'30 Main Street, Sampleton Township','s':['Main Street'],'h':'BEHIND FENCE'}],open(t+'/complexes.json','w'))
     json.dump({'v':1,'tight':[['Main Street','Sampleton Township',14]]},open(t+'/streets.json','w'));js=root+'/app/walkdb.js';subprocess.run(['node','-e',"""const fs=require('fs'),P=require(process.argv[1]+'/app/pdf-lib.js');global.self=global;const B=eval(fs.readFileSync(process.argv[1]+'/app/walkdb.js','utf8').replace("'use strict';",'')+';BOXES');(async()=>{const d=await P.PDFDocument.create(),f=d.getForm();let p,n=0;for(const k of [...B.keys(),'Date','Occupancy Id Number']){if(n++%30===0)p=d.addPage([612,792]);const t=f.getTextField?.length&&null,x=(()=>{try{return f.createTextField(k)}catch(e){return null}})();if(!x)continue;const big=k==='Other Factors';if(big)x.enableMultiline();x.addToPage(p,big?{x:300,y:100,width:280,height:150}:{x:40,y:760-(n%30)*24,width:200,height:14})}fs.writeFileSync(process.argv[2],await d.save())})()""",os.path.abspath(root),t+'/form23.pdf'],check=True)
 def highway(t):
     # a made-up interstate, a point every tenth of a mile, with lanes apart
@@ -99,6 +101,10 @@ def lines(t,out,root):
     json.dump([f('123456A',x,y),f('123457B',x,y-600,RailroadCode='NJTR'),f('123458C',x,y,CrossingPosition='RR Over')],open(t+'/rrx-lines.json','w'))
     json.dump({'feet':150,'else':500,'ways':{'1':[[[ll(x-250,py)['lon'],ll(x,py)['lat']],[ll(x+500,py)['lon'],ll(x,py)['lat']]]]}},open(t+'/gas-seen.json','w'))
     run(root+'/tools/lines.py','--osm',t+'/osm-lines.json','--crossings',t+'/rrx-lines.json','--index',out+'/index.json','--map',out+'/map.json','--seen',t+'/gas-seen.json','--out',t+'/lines.json')
+    # power lines: one on poles, one on towers, one buried, and a street wire that must stay off
+    pw=lambda i,d,kind,volts,who='Jersey Central Power and Light',**k:way(i,[(x-700,py+d),(x,py+d),(x+700,py+d)],power=kind,voltage=volts,operator=who,**k)
+    json.dump({'osm3s':{'timestamp_osm_base':'2026-12-25T00:00:00Z'},'elements':[pw(11,-400,'minor_line','34500'),pw(12,-800,'line','230000;230000'),pw(13,-1200,'cable','34500'),pw(14,-600,'minor_line','7200')]},open(t+'/osm-power.json','w'))
+    run(root+'/tools/power.py','--osm',t+'/osm-power.json','--index',out+'/index.json','--lines',t+'/lines.json','--out',t+'/lines.json')
     # a company pin on the same crossing: the two become one
     r=json.load(open(t+'/iar.json'))
     # ground that rises to the east and rolls to the north, so every height can be worked out on paper
