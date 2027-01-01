@@ -3,6 +3,8 @@
 'use strict';
 (() => {
   const LOCK = true; /* only the tests change this */
+  /* The station helper opens this window with a mark on the end of the address, so Home Base knows it can use the helper's private windows. */
+  if (location.hash === '#station-helper') try { sessionStorage.setItem('atlas46-helper', '1'); } catch { /* the links open the usual way */ }
   const page = document.documentElement, USED = 'atlas46-used', read = () => { try { return +localStorage.getItem(USED) || 0; } catch { return 0; } };
   let last = read(), wrote = 0, box = null, shown = '';
   const touched = () => { last = Date.now(); if (last - wrote > 20000) { wrote = last; try { localStorage.setItem(USED, last); } catch { /* still counted while this page is open */ } } };

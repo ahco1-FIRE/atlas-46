@@ -1,6 +1,6 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.21.3';
+const VERSION = '1.21.4';
 const FILES = [
  [
   "admin.html",
@@ -72,7 +72,7 @@ const FILES = [
  ],
  [
   "gate.js",
-  "sha256-G6wcEoR7YnUSYty2LNqjUW4tVOtXFiHJmIVhWd7njQ4="
+  "sha256-hVen6uDR17YUBB7aiOxcJnX0qUa8Cl9FLPdE9Dcoy6E="
  ],
  [
   "gps.js",
@@ -80,19 +80,23 @@ const FILES = [
  ],
  [
   "homebase.css",
-  "sha256-+ex+sQ2FlOAacXd5sY6LdSPYY2VmJ/zobKxhLwmQpk8="
+  "sha256-/lhVYhH9MYWNwQFPOha+j5njAE1R1X+yCEuclXRzwfQ="
  ],
  [
   "homebase.html",
-  "sha256-1CSX5xOhx/yxQNeGmoQMkQ850EaHPvBLYqagXz0EM1s="
+  "sha256-a8kl2KtKZOmab+p9nPkWRwz9dRPm5u7/P+IeztcB6qw="
  ],
  [
   "homebase.js",
-  "sha256-nEuW2t0evudKfzISYArG/HxG+RGNXGlmQ2Fdc9ROBXY="
+  "sha256-G94DsugfIMmvf+TrZhaTqjttaGdLcRbMa5eQZFhmLAw="
  ],
  [
   "hose.js",
   "sha256-Vqg4HRZlgzFY479pCJlOJpVMZ8M8CdnEYz+EZOIs2Sc="
+ ],
+ [
+  "icons.js",
+  "sha256-vySS/sQwycRaR0xOdLu4UA5LDlKrMxlCJHuH1BaZxY4="
  ],
  [
   "icons/apple-touch-icon.png",
@@ -207,6 +211,10 @@ const FILES = [
   "sha256-o/X55lnF0q5HC8aRz2VBoMk+Tcxc0iqq3AWciX2thj0="
  ],
  [
+  "printcheck.js",
+  "sha256-qbpTFvL0LnntKDHmPtzif4E+AaPyrqNthSsON40czY4="
+ ],
+ [
   "questions.js",
   "sha256-6joFOyPBaLSYdPX9JM3qYz700nL3A1Q4sFpUX4+PjMI="
  ],
@@ -216,7 +224,7 @@ const FILES = [
  ],
  [
   "reports.js",
-  "sha256-FUDCGP2/xfuM+4SyX84pqHP+iKL8wFuWWlSoOMTlQno="
+  "sha256-TFXyUOvOlYyIzesJWd1fGQKUZriyDmGJRK/ruL64p8o="
  ],
  [
   "route.js",
@@ -256,7 +264,7 @@ const FILES = [
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.21.3-5bacc49f';
+const CACHE = PREFIX + '1.21.4-8fc05fab';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away

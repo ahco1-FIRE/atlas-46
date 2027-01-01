@@ -2,11 +2,35 @@
 'use strict';
 const $ = id => document.getElementById(id), make = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
 const SITE = 'https://www.ahco1.com/';
-/* The members' apps. To add one, add a line: its name, where it opens, and 1 if it belongs on the first screen. The rest are under More.
-   These are the website's own forms. Nothing is copied here, so a change on the website is a change here. */
+/* Everything here opens the website, where each member signs in with their own company account. Nothing is copied into ATLAS, so a change on the website is a change here.
+   To add a button, add a line: its drawing (icons.js), its name, where it opens, and a few words about it. */
 const APPS = [
-  ['Report a truck problem', 'members.html#fold-apparatus', 1], ['Request gear', 'members.html#fold-gear', 1], ['Event sign-ups', 'members.html#sec-mem-signups', 1], ['Company calendar', 'members.html#sec-mem-calendar', 1], ['SOGs and documents', 'mem-resources.html#sec-mem-docs', 1],
-  ['Truck problem list', 'members.html#sec-mem-issues'], ['Report an activity', 'members.html#fold-activity'], ['Key fob or access', 'members.html#fold-access'], ['Claim a reimbursement', 'members.html#fold-reimburse'], ['Enroll in a course', 'members.html#fold-training'], ['Sign-in help', 'members.html#fold-signin'], ['Everything in the members area', 'members.html'],
+  ['signup', 'Event sign-ups', 'members.html#sec-mem-signups', 'Standbys, parades, events'],
+  ['calendar', 'Company calendar', 'members.html#sec-mem-calendar', 'Drills, meetings and more'],
+  ['book', 'SOGs and documents', 'mem-resources.html#sec-mem-docs', 'Guidelines, by-laws, training'],
+  ['wrench', 'Truck problem list', 'members.html#sec-mem-issues', 'What is open, what is fixed'],
+  ['people', 'Members area', 'members.html', 'Everything on the website'],
+];
+const FORMS = [
+  ['Trucks, gear and money', [
+    ['truck', 'Report a truck problem', 'members.html#fold-apparatus', 'Or clear one that is fixed'],
+    ['gear', 'Request gear or equipment', 'members.html#fold-gear', 'New gear, a size swap, uniforms'],
+    ['receipt', 'Claim a reimbursement', 'members.html#fold-reimburse', 'Money you spent for the company'],
+    ['back', 'Pay the company back', 'members.html#fold-payback', 'Trips, tickets and the like']]],
+  ['Training and company life', [
+    ['flag', 'Report an activity', 'members.html#fold-activity', 'Work details, parades, standbys'],
+    ['course', 'Enroll in a course', 'members.html#fold-training', 'County, state or in-house'],
+    ['signup', 'Event sign-ups', 'members.html#sec-mem-signups', 'Put your name down'],
+    ['join', 'Join or leave a committee', 'members.html#fold-committee', 'Or correct the list'],
+    ['award', 'Nominate somebody', 'members.html#fold-nomination', 'For an office or an award'],
+    ['house', 'Use of the firehouse', 'members.html#fold-firehouse', 'Ask for the hall'],
+    ['camera', 'Social media post', 'members.html#fold-social', 'Suggest something to share'],
+    ['swap', 'Swap board post', 'members.html#fold-swap-post', 'Give away, trade or lend']]],
+  ['Access, help and paper forms', [
+    ['key', 'Key fob or building access', 'members.html#fold-access', 'New, lost or changed'],
+    ['folder', 'Access to files or apps', 'members.html#fold-systems', 'A folder, an app or a group'],
+    ['help', 'Sign-in help', 'members.html#fold-signin', 'Locked out of something'],
+    ['files', 'All company forms', 'mem-resources.html#sec-mem-docs', 'Every form, to print or fill in']]],
 ];
 const RIGS = ['B46', 'C46', 'CAR461', 'CAR462', 'CAR463', 'DC46', 'E461', 'E462', 'GAT46', 'PT46', 'S46', 'TL46', 'TRL463', 'U46'];
 const DRAFT = 'atlas46-station-draft', IDLE = 5 * 60000;
@@ -22,27 +46,32 @@ const match = (list, find) => { const words = find.toLowerCase().split(/\s+/).fi
 let st = '', HOME = '', roster = [], members = [], line = [], recent = { list: [], fresh: false, jobs: [] }, draft = null, picked = new Set(), sentIds = new Map(), touched = Date.now(), open = null, armed = false, busy = false, printing = false, older = false;
 const other = () => st === '1' ? '2' : '1', keep = () => { try { draft ? localStorage.setItem(DRAFT, JSON.stringify(draft)) : localStorage.removeItem(DRAFT); } catch { /* the form still works */ } };
 const toast = (text, good) => { const t = $('toast'); t.textContent = text; t.style.background = good ? '' : '#ffb84d'; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 7000); };
-const show = id => { for (const m of ['home', 'more', 'form', 'call', 'boss']) $(m).hidden = m !== id; $('foot').hidden = id === 'form'; scrollTo(0, 0); };
+const show = id => { for (const m of ['home', 'more', 'forms', 'form', 'call', 'boss']) $(m).hidden = m !== id; $('foot').hidden = id === 'form'; scrollTo(0, 0); };
 const opt = (v, t) => { const o = make('option', t); o.value = v; return o; }, called = c => c.number ? 'Call ' + c.number : c.address || (c.cad ? 'CAD ' + c.cad : 'Call');
 /* The same rule as the receiver: house number and first word of the street. */
 const placeKey = v => { const s = String(v || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim(), hw = /(?:^| )(\d{1,3}) (?:(north|south|east|west|n|s|e|w)(?:bound)? )?(?:mile|mm|mp)(?: marker)? (\d+)/.exec(s); if (hw) return 'highway ' + hw[1] + (hw[2] || '').charAt(0) + ' mile ' + hw[3]; const m = /^(\d+) (?:(?:n|s|e|w|north|south|east|west) )?([a-z]+)/.exec(s); return m ? m[1] + ' ' + m[2] : s; };
 
 /* Prints one page. In a browser started with silent printing it goes straight to the printer. Otherwise the print window opens. */
-const paper = html => new Promise(ok => { const f = document.createElement('iframe'); f.className = 'paper'; f.srcdoc = html; f.onload = () => { setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); ok(true); } catch { ok(false); } setTimeout(() => f.remove(), 60000); }, 150); }; document.body.append(f); });
+/* Chrome adds the date and a web address to every page it prints. A form that names those corners itself, even as empty, is left alone. */
+const BARE = `<style>@page{${['top-left', 'top-center', 'top-right', 'bottom-left', 'bottom-center', 'bottom-right'].map(x => `@${x}{content:""}`).join('')}}</style>`;
+const paper = html => new Promise(ok => { const f = document.createElement('iframe'); f.className = 'paper'; f.srcdoc = html.replace('</head>', BARE + '</head>'); f.onload = () => { setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); ok(true); } catch { ok(false); } setTimeout(() => f.remove(), 60000); }, 150); }; document.body.append(f); });
 /* What an officer already filled in on a tablet. Station 1 checks it and files it, because the station is what prints and what the members are emailed. */
 const fromField = c => (c && c.field || []).filter(x => x.report).slice(-1)[0], came = c => (fromField(c) || {}).report;
 /* A test page sent here by an administrator. */
 const handed = new Set(), failed = new Map();
 async function printSent(id) {
   if ((failed.get(id) || 0) > 2) return; /* tried three times. It is tried again after the page is opened again. */
-  if (!handed.has(id)) {
+  if (!handed.has(id) && !PRINTS.had(id)) {
     const a = await ATLAS.desk('paper', { job: id }); if (a.gone) return;
-    try { if (!await paper(a.html)) throw new Error('The print window did not open'); handed.add(id); } catch (err) { console.error(err); failed.set(id, (failed.get(id) || 0) + 1); return; }
+    try { if (!await PRINTS.hand(id, a.html)) throw new Error('The print window did not open'); handed.add(id); } catch (err) { console.error(err); failed.set(id, (failed.get(id) || 0) + 1); return; }
   }
   await ATLAS.desk('printed', { job: id });
 }
 /* Pages waiting for this station's printer. Each is crossed off only after it was handed to the printer. */
-async function printJobs() { if (printing) return; printing = true; try { for (const j of recent.jobs || []) { if (await paper(j.html)) await ATLAS.desk('printed', { call: j.call, job: j.id }); } recent.jobs = []; for (const id of recent.prints || []) await printSent(id); recent.prints = []; } catch { /* asked for again at the next check */ } finally { printing = false; } }
+/* Two Home Base windows on one computer must not both print the same sheet. The first one holds the job, and the other takes over when it closes. */
+let printer = !navigator.locks;
+if (navigator.locks) navigator.locks.request('atlas46-print', () => { printer = true; printJobs(); return new Promise(() => {}); }).catch(() => { printer = true; });
+async function printJobs() { if (printing || !printer || !recent) return; printing = true; try { for (const j of recent.jobs || []) { /* a page that was handed over is never printed again, even if Google is too busy to hear about it */ if (PRINTS.had(j.id) || await PRINTS.hand(j.id, j.html)) await ATLAS.desk('printed', { call: j.call, job: j.id }).catch(() => {}); } recent.jobs = []; for (const id of recent.prints || []) await printSent(id); recent.prints = []; } catch { /* asked for again at the next check */ } finally { printing = false; PRINTS.look(); } }
 
 /* ---- the first screen ---- */
 async function waiting() { return (await ATLAS.status()).list.filter(e => e.attend); }
@@ -55,7 +84,7 @@ async function calls() {
 async function drawHome() {
   /* Only calls that still need something. The rest wait behind one button. */
   const all = await calls(), fresh = c => !c.stations[st] && Date.parse(today()) - Date.parse(c.date) <= 864e5, needs = c => c.changed || !c.finished || c.local || fresh(c) /* the officer has it, but this station can still add its people today or tomorrow */, now = all.filter(needs).sort((a, b) => !!fresh(a) * !!a.finished - !!fresh(b) * !!b.finished).slice(0, 3), list = older ? all : now, rows = [], hidden = all.length - now.length;
-  $('earlier').hidden = !hidden; $('earlier').textContent = older ? 'Show fewer calls' : `Show earlier calls (${hidden})`;
+  $('home').classList.toggle('tall', older); $('earlier').hidden = !hidden; $('earlier').textContent = older ? 'Show fewer calls' : `Show earlier calls (${hidden})`;
   for (const c of list) {
     const li = make('li'), head = make('div'), here = c.stations[st], far = c.stations[other()];
     head.append(make('b', called(c)), make('span', [nice(c.date), c.number ? c.address : 'No run number yet'].filter(Boolean).join(', ')), make('span', [far ? `Station ${other()}: ${people(far.people.length)}` : `Station ${other()}: not in yet`, c.notes.length ? 'Field Notes: ' + c.notes.join(', ') : ''].filter(Boolean).join('.  '), 'soft'));
@@ -66,13 +95,13 @@ async function drawHome() {
     li.append(head, acts); rows.push(li);
   }
   const lone = recent.list.filter(c => c.waits).length; $('claim').hidden = !lone; $('claim').textContent = lone === 1 ? '1 call needs an officer' : `${lone} calls need an officer`;
-  $('calllist').replaceChildren(...(rows.length ? rows : [make('li', all.length ? 'Every call is done.' : 'No calls in the last two weeks yet.', 'none')]));
+  $('calllist').replaceChildren(...(rows.length ? rows : [make('li', all.length ? 'Every call is done.' : 'No calls in the last two weeks. Press New call to start one.', 'none')]));
   const today_ = today(), notes = (recent.board || []).filter(m => !m.until || m.until >= today_); $('board').hidden = !notes.length; /* a message ends on time even with no internet */
   $('notes').replaceChildren(...notes.map(m => { const d = make('div', '', m.hot ? 'note hot' : 'note'); d.append(make('p', m.text), make('small', 'Posted ' + nice(m.on))); return d; }));
   $('unfinished').hidden = !draft; if (draft) $('unfinished').textContent = `Finish the attendance you started${draft.address ? ': ' + draft.address : ''}`;
-  const off = navigator.onLine === false; for (const x of ['links', 'morelinks']) $(x).classList.toggle('off', off); $('siteoff').hidden = !off;
+  const off = navigator.onLine === false; for (const x of ['links', 'morelinks', 'forms']) $(x).classList.toggle('off', off); $('siteoff').hidden = !off;
   $('fresh').textContent = recent.fresh ? '' : recent.time ? 'No connection. List from ' + new Date(recent.time).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : 'No connection yet';
-  const n = (await waiting()).length, s = await ATLAS.status(); $('net').textContent = n ? `${n} attendance waiting to send. ${off ? 'It goes by itself when the internet is back. To send it now, print it and use the fax.' : s.problem ? s.problem.message : 'Sending'}` : off ? 'No internet. Attendance still works.' : 'Everything is sent';
+  const n = (await waiting()).length, s = await ATLAS.status(); $('net').className = n || off ? 'wait' : ''; $('net').textContent = n ? `${n} attendance waiting to send. ${off ? 'It goes by itself when the internet is back. To send it now, print it and use the fax.' : s.problem ? s.problem.message : 'Sending'}` : off ? 'No internet. Attendance still works.' : 'Everything is sent';
 }
 const names = async () => { roster = await ATLAS.roster(); members = roster.map(m => `${m[0]} ${m[1]}`.trim()).sort(byLine); line = roster.filter(m => /^(y|act|capt)/i.test(m[3] || '')).map(m => `${m[0]} ${m[1]}`.trim()).sort(byLine); };
 async function refresh() { recent = await ATLAS.calls(); if (st && await ATLAS.station() !== st) return location.reload(); /* this computer was moved to the other station */ await names(); if (!$('home').hidden) await drawHome(); else if (!$('form').hidden) drawForm(); else if (!$('call').hidden) drawCall(); printJobs(); }
@@ -120,7 +149,7 @@ function drawForm() {
   $('count').textContent = draft.people.length ? `${people(draft.people.length)} on the list` : 'Nobody on the list yet'; $('formprint').hidden = !draft.people.length;
   $('placed').replaceChildren(...[AT, ...RIGS].map(u => [u, draft.people.filter(p => p.unit === u).map(p => p.who).sort(byLine)]).filter(x => x[1].length).map(([u, l]) => { const d = make('div'), ch = make('div', '', 'chips'); d.append(make('p', u === AT ? `Stayed at ${AT}` : u), ch); ch.append(...l.map(w => { const b = make('button', w); b.type = 'button'; b.append(make('small', (draft.people.find(p => p.who === w) || {}).guest ? 'From Station 1. Tap to take off' : 'Tap to take off')); b.onclick = () => { draft.people = draft.people.filter(p => p.who !== w); keep(); drawForm(); }; return b; })); return d; }));
   $('place').hidden = !picked.size; $('send').hidden = !!picked.size; $('guest').hidden = draft.station !== '2'; $('guest').setAttribute('aria-pressed', guest); $('placeask').textContent = `2. Where ${picked.size === 1 ? 'was this person' : `were these ${picked.size} people`}?`;
-  $('units').replaceChildren(...[AT, ...RIGS].map(u => { const b = make('button', u === AT ? `Stayed at ${AT}` : u, u === AT ? 'stay' : ''); b.type = 'button'; b.onclick = () => { for (const w of picked) { draft.people = draft.people.filter(p => nameOf(p.who) !== nameOf(w)); draft.people.push({ who: w, unit: u, ...(guest && draft.station === '2' ? { guest: 1 } : {}) }); } picked.clear(); guest = false; $('formmsg').textContent = ''; keep(); drawForm(); }; return b; }));
+  $('units').replaceChildren(...[AT, ...RIGS].map(u => { const b = make('button', u === AT ? `Stayed at ${AT}` : u, u === AT ? 'stay' : ''); b.type = 'button'; b.onclick = () => { for (const w of picked) { draft.people = draft.people.filter(p => nameOf(p.who) !== nameOf(w)); draft.people.push({ who: w, unit: u, ...(guest && draft.station === '2' ? { guest: 1 } : {}) }); } picked.clear(); guest = false; $('formmsg').textContent = ''; keep(); drawForm(); if (matchMedia('(pointer: fine)').matches) $('find').focus(); /* ready for the next name */ }; return b; }));
 }
 $('which').addEventListener('change', () => { const c = recent.list.find(x => x.id === $('which').value); draft.call = c ? c.id : ''; draft.other = false; armed = false; $('same').hidden = true; if (c) { draft.number = c.number; draft.date = c.date; draft.address = c.address || ''; } else { draft.number = draft.address = ''; draft.date = today(); } for (const k of ['number', 'date', 'address']) $(k).value = draft[k]; keep(); $('which').blur(); drawForm(); });
 for (const k of ['number', 'address', 'by']) $(k).addEventListener('input', () => { draft[k] = $(k).value.trim(); draft.other = armed = false; $('same').hidden = true; keep(); if (k === 'by') drawForm(); });
@@ -128,6 +157,9 @@ $('number').addEventListener('change', () => { draft.number = $('number').value 
 $('date').addEventListener('change', () => { draft.date = $('date').value; draft.other = false; keep(); });
 $('by').addEventListener('change', () => { const only = members.filter(w => w.split(' ')[0].toLowerCase() === draft.by.toLowerCase()); if (only.length === 1) { $('by').value = draft.by = only[0]; keep(); drawForm(); } });
 $('find').addEventListener('input', drawForm);
+/* Type a line number, press Enter, and that person is picked. Only when it can mean one person: a guess would put the wrong name on a call. */
+$('find').addEventListener('keydown', e => { if (e.key !== 'Enter') return; e.preventDefault(); const t = $('find').value.trim().toLowerCase(), all = t ? match(members, t) : [], sure = all.filter(w => w.split(' ')[0].toLowerCase() === t), w = sure.length === 1 ? sure[0] : all.length === 1 ? all[0] : ''; if (!w) return; picked.add(w); $('find').value = ''; drawForm(); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && !document.querySelector('dialog[open]') && (!$('forms').hidden || !$('more').hidden)) goHome(); });
 let guest = false; $('guest').onclick = () => { guest = !guest; drawForm(); };
 /* The two chiefs' names at the top of the form come from the member list, never from the code. */
 const chiefs = () => { const at = w => (roster.find(m => String(m[3] || '').split(',').some(x => x.trim() === w)) || [])[1] || ''; return { chief: at('Chief'), deputy: at('Deputy Chief') }; };
@@ -213,21 +245,56 @@ $('bossform').onsubmit = async e => {
 
 const goHome = () => { older = false; if (draft && !draft.people.length && !draft.by && !draft.address) { draft = null; keep(); } picked.clear(); $('pin').value = ''; show('home'); drawHome(); refresh(); };
 $('formback').onclick = $('callback').onclick = goHome; $('bossback').onclick = () => { $('pin').value = ''; openCall(open); }; $('other').onclick = () => startForm(null, st); $('unfinished').onclick = openForm;
-const tile = ([t, to]) => { const a = make('a', t); a.href = to.includes('://') ? to : SITE + to; a.target = '_blank'; a.rel = 'noopener noreferrer'; return a; }, moreTile = make('button', 'More'); moreTile.type = 'button'; moreTile.onclick = () => show('more');
-$('links').append(...APPS.filter(a => a[2]).map(tile), moreTile); const pinTile = make('a', 'Officers: set my PIN'); pinTile.href = 'pin.html'; const adminTile = make('a', 'Admin'); adminTile.href = 'admin.html'; const claimTile = make('a', 'Officer in charge'); claimTile.href = 'claim.html'; $('morelinks').append(...APPS.filter(a => !a[2]).map(tile), claimTile, pinTile, adminTile); $('moreback').onclick = goHome; $('earlier').onclick = () => { older = !older; drawHome(); };
+/* The website remembers whoever signed in for 30 days. On a computer everybody shares, the next member would go in as the last one. So when the station helper is running, it opens
+   each link in a window of its own that remembers nobody (station/keeper.ps1). Without the helper the link opens the usual way, and the screen says to sign out. */
+const helper = (() => { try { return sessionStorage.getItem('atlas46-helper') === '1'; } catch { return false; } })();
+const face = (e, pic, name, about) => { const w = make('span', '', 'words'); w.append(make('b', name), make('small', about)); e.append(icon(pic), w); return e; };
+const tile = ([pic, t, to, about]) => { const a = face(make('a'), pic, t, about); if (helper) { const [page, spot = ''] = to.split('#'); a.href = `atlas46-form:${page.replace('.html', '')}/${spot}`; a.addEventListener('click', () => opening(a, t)); } else { a.href = SITE + to; a.target = '_blank'; a.rel = 'noopener noreferrer'; } return a; }, moreTile = face(make('button'), 'more', 'More', 'Officers and settings'); moreTile.type = 'button'; moreTile.onclick = () => show('more');
+$('links').append(...APPS.map(tile), moreTile); for (const [t, list] of FORMS) { const n = make('nav'); n.append(...list.map(tile)); $('formlist').append(make('h3', t), n); } $('formsgo').onclick = () => show('forms'); $('formsback').onclick = goHome;
+if (!helper) { $('signout').hidden = $('googleout').hidden = false; } $('signin').textContent = helper ? 'Sign in once with your ahco1.com account, and fill out as many as you need. The window closes by itself after you walk away.' : 'Each form opens on the company website. Sign in with your ahco1.com account.'; $('formsgo').prepend(icon('forms')); $('other').prepend(icon('plus')); $('iar').prepend(icon('siren')); $('gchat').prepend(icon('chat')); const pinTile = face(make('a'), 'lock', 'Officers: set my PIN', 'Or change one you forgot'); pinTile.href = 'pin.html'; const adminTile = face(make('a'), 'settings', 'Admin', 'Message board, printers, officers'); adminTile.href = 'admin.html'; const claimTile = face(make('a'), 'shield', 'Officer in charge', 'Claim a call or pass it on'); claimTile.href = 'claim.html'; $('morelinks').append(claimTile, pinTile, adminTile); $('moreback').onclick = goHome; $('earlier').onclick = () => { older = !older; drawHome(); };
 for (const k of ['pointerdown', 'keydown']) addEventListener(k, () => { touched = Date.now(); }, true);
+
+/* ---- the clock, in 24 hour time ---- */
+const tick = () => { const d = new Date(), t = `${two(d.getHours())}:${two(d.getMinutes())}`; if ($('time').textContent !== t) { $('time').textContent = t; $('day').textContent = d.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }); } };
+tick(); setInterval(tick, 1000);
+
+/* ---- I Am Responding. Their website does not allow itself to be shown inside another one, so it gets its own window, on the right half of the screen, with this one on the left. Nothing is read from it or sent to it. ----
+   Once opened from here, it comes back by itself when this computer starts, until somebody closes it. That needs --disable-popup-blocking in the shortcut. Without it, press the button. */
+const IAR = 'https://dashboard.iamresponding.com/', IAR_ON = 'atlas46-iar'; let iar = null;
+const lasting = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { return null; } };
+function openIar(asked) {
+  const s = screen, x = s.availLeft || 0, y = s.availTop || 0, half = Math.floor(s.availWidth / 2); let fresh = false;
+  iar = window.open('', 'atlas-iar', `popup,left=${x + half},top=${y},width=${half},height=${s.availHeight}`); /* the same name finds the window that is already open */
+  if (!iar) { if (asked) toast('The browser blocked the window. Allow pop-ups for this site, then press it again.'); return; }
+  try { fresh = iar.location.href === 'about:blank'; } catch { /* it is already on their website, so it is left alone */ }
+  if (fresh) { try { iar.moveTo(x + half, y); iar.resizeTo(half, s.availHeight); } catch { /* it stays where it opened */ } iar.location.href = IAR; try { window.moveTo(x, y); window.resizeTo(half, s.availHeight); } catch { /* a normal browser tab cannot be moved */ } } else if (asked) iar.focus();
+  lasting(IAR_ON, '1'); $('iar').setAttribute('aria-pressed', 'true');
+}
+$('iar').onclick = () => openIar(true);
+/* Google Chat. Google does not allow it inside another page, so it gets a window on the right half. Everybody signs in as themselves, so each message carries a real name (Jason, 1 January 2027).
+   Only the station helper can open it without leaving the last person signed in, so without the helper it does not open at all. */
+$('gchat').onclick = () => { if (navigator.onLine === false) return toast('Google Chat needs the internet.'); if (!helper) return toast('Google Chat needs the station setup on this computer first, so everybody signs in as themselves. Ask an administrator.'); location.href = 'atlas46-form:chat'; opening($('gchat'), 'Google Chat'); };
+/* The window takes a few seconds to come up. Say so, and ignore a second press. */
+function opening(b, name) { toast(`Opening ${name}. Sign in with your own ahco1.com account.`, true); for (const x of document.querySelectorAll('#gchat,#links a,#formlist a')) x.classList.add('busy'); setTimeout(() => { for (const x of document.querySelectorAll('.busy')) x.classList.remove('busy'); }, 6000); }
+/* Closed by hand means closed. The windows also close one after the other when the computer shuts down, so it has to stay closed for a few looks before that counts. */
+let gone = 0; setInterval(() => { gone = iar && iar.closed ? gone + 1 : 0; if (gone > 2) { iar = null; gone = 0; lasting(IAR_ON, ''); $('iar').setAttribute('aria-pressed', 'false'); } }, 2000);
+
+/* This computer prints for the station, so it must not go to sleep while this is open. The browser takes the request back whenever the window is hidden, so it is asked again. */
+const stayAwake = () => { if (navigator.wakeLock && document.visibilityState === 'visible') navigator.wakeLock.request('screen').catch(() => {}); };
+document.addEventListener('visibilitychange', stayAwake); stayAwake();
 
 /* This screen is always open, so it swaps to a new version when nobody has touched it for five minutes and nothing is half done. */
 let reg = null;
 if ('serviceWorker' in navigator) { const had = !!navigator.serviceWorker.controller; navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => { reg = r; r.update().catch(() => {}); }).catch(() => {}); navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) location.reload(); }); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); }
 setInterval(() => {
   if (Date.now() - touched < IDLE) return; if ($('home').hidden) return goHome(); /* somebody walked away. What they started is kept. */
-  if (reg && reg.waiting && !draft) reg.waiting.postMessage('ACTIVATE');
+  /* A half-done attendance is kept on this computer and is still there after the update, so one that was forgotten never holds an update back. */
+  if (reg && reg.waiting) reg.waiting.postMessage('ACTIVATE');
 }, 20000);
 setInterval(() => { refresh().catch(() => {}); }, 60000); setInterval(() => { if (reg) reg.update().catch(() => {}); }, IDLE);
 addEventListener('online', () => refresh()); addEventListener('offline', () => { recent.fresh = false; drawHome(); });
 (async () => {
   st = await ATLAS.station(); if (!st) return location.replace('./'); HOME = 'Station ' + st; $('where').textContent = HOME.toUpperCase();
   try { draft = JSON.parse(localStorage.getItem(DRAFT)); } catch { /* start clean */ }
-  await drawHome(); let sum = ''; ATLAS.start(async () => { const n = (await ATLAS.roster()).length + ' ' + (await waiting()).length; if (n !== sum) { sum = n; await names(); if (!$('home').hidden) drawHome(); else if (!$('form').hidden) drawForm(); } settled(); }); await refresh();
+  await drawHome(); let sum = ''; ATLAS.start(async () => { const n = (await ATLAS.roster()).length + ' ' + (await waiting()).length; if (n !== sum) { sum = n; await names(); if (!$('home').hidden) drawHome(); else if (!$('form').hidden) drawForm(); } settled(); }); if (lasting(IAR_ON)) openIar(false); await refresh();
 })();

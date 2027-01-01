@@ -33,3 +33,69 @@
 #guest{background:#141b20;color:var(--text);border:2px solid #60717d;min-height:2.8rem;font-size:1.1rem;padding:.3rem 1rem}#guest[aria-pressed=true]{background:var(--text);color:#0b0f12}
 #homebase #toast{top:1.25rem;bottom:auto}
 #pull{background:#141b21;color:var(--text);border:2px solid #60717d;font-size:1.3rem;padding:.7rem 1.2rem;min-height:3.4rem}#pull:disabled{opacity:.6}#bring{margin:.2rem 0 .6rem}#pullmsg{margin:.5rem 0 0}#pullmsg:empty{display:none}
+
+/* ---- on a desktop computer, all day. The type grows and shrinks with the window, so the first screen fits with nothing to scroll, full screen or on half of it beside I Am Responding. ---- */
+html{font-size:clamp(13px,min(.84vw,1.64vh),30px)}html:has(:is(#home,#forms,#more):not([hidden])){font-size:clamp(12.5px,min(1.02vw,2.1vh),36px)}
+#homebase{padding:.9rem 1.5rem .6rem}#home{gap:1rem 2rem}
+#brand{padding-bottom:.6rem;gap:1rem}#brand img{width:4rem;height:4rem}#brand h1{font-size:3rem;line-height:1}#brand h2{font-size:2.2rem;line-height:1;margin:0;padding-left:1rem;border-left:2px solid var(--line)}
+#iar{margin-left:auto;background:#141b20;color:var(--text);border:2px solid #60717d;min-height:3.2rem;padding:.4rem 1.3rem;font-size:1.2rem}#iar[aria-pressed=true]{border-color:var(--go)}
+#clock{display:grid;justify-items:end;min-width:9.5rem}#clock b{font:700 3rem/.95 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}#clock span{color:var(--soft);font-size:1.1rem;line-height:1.2;white-space:nowrap}
+#homebase #home h3{font-size:1.8rem}#calls,#site{gap:.75rem}#calls .line{align-items:center}#fresh:empty{display:none}
+#other{width:auto;min-height:3.2rem;padding:.4rem 1.3rem;font-size:1.4rem}#unfinished,#claim{min-height:3.4rem;font-size:1.5rem}
+#calllist{gap:.6rem}#calllist li{padding:.7rem 1rem}#calllist b{font-size:1.65rem}#calllist .acts button{min-height:3rem;font-size:1.2rem;min-width:14rem;padding:.3rem 1rem}#earlier{min-height:2.9rem;padding:.3rem}
+#links{grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem}#links a,#links button{min-height:5.4rem;font-size:1.5rem;padding:.6rem .9rem}#board{margin-bottom:.4rem}#formsgo{min-height:3.4rem;font-size:1.6rem;padding:.4rem}#notes{gap:.5rem}
+#foot{margin-top:.6rem;padding-top:.5rem;border-top:2px solid var(--line);font-size:1rem}#net::before{content:"";display:inline-block;width:.7em;height:.7em;border-radius:50%;background:var(--go);margin-right:.5em}#net.wait::before{background:#ffb84d}#net:empty::before{display:none}
+@media(min-width:1000px){#calllist .acts{grid-auto-flow:column}#calllist .acts button{min-width:11.5rem}}
+@media(max-width:999px){
+ html,html:has(:is(#home,#forms,#more):not([hidden])){font-size:clamp(13px,min(1.55vw,1.5vh),24px)}#home{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;align-content:start}#homebase{padding:.8rem 1.1rem .5rem}
+ #calllist .acts{grid-auto-flow:column}#calllist .acts button{min-width:0;font-size:1.1rem}#links a,#links button{min-height:4rem;font-size:1.4rem}#board{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:999px) and (min-width:901px){.cols{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:1.4rem}}
+@media(max-width:760px){#brand{flex-wrap:wrap;gap:.6rem .8rem}#brand h1{font-size:2.4rem}#brand h2{font-size:1.8rem}#brand img{width:3rem;height:3rem}#clock{min-width:0;order:1;margin-left:auto}#clock b{font-size:2.2rem}#clock span{display:none}#iar{order:2;width:100%;margin:0;min-height:2.9rem}#calllist li{grid-template-columns:minmax(0,1fr)}#calllist .acts{grid-auto-columns:1fr}#links{grid-template-columns:1fr 1fr}#send{flex-wrap:wrap}}
+#formlist{display:grid;gap:.8rem}#formlist h3{margin:.8rem 0 0}#formlist nav{display:grid;grid-template-columns:repeat(auto-fill,minmax(17rem,1fr));gap:.7rem}
+#formlist a{display:grid;align-content:center;min-height:5rem;padding:.6rem 1rem;color:var(--text);text-decoration:none;background:#141b20;border:2px solid #60717d;font:700 1.6rem/1.1 "Barlow Condensed",sans-serif}#forms.off a{opacity:.45;pointer-events:none}#googleout{display:grid;align-content:center}#googleout[hidden]{display:none}
+@media(max-width:999px) and (min-width:761px){#links{gap:.5rem}#links a,#links button{min-height:3rem;padding:.3rem .8rem}#formsgo{min-height:2.9rem}}
+
+
+/* ---- the look: one family of cards, each with a drawing, a name and a few words. Same dark ground and red as the rest of ATLAS 46. ---- */
+#homebase{--card:#131b21;--edge:#2c3942;--up:#1b262e;background:radial-gradient(90rem 42rem at 12% -12%,#1a252d 0,transparent 62%) fixed,var(--ground)}
+#homebase button,#homebase .back,#homebase input,#homebase select,#homebase textarea,#calllist li,#links a,#morelinks a,#formlist a,#claim,.note,#sources,#everylist{border-radius:.5rem}
+#homebase button,#homebase a{cursor:pointer;transition:background-color .12s,border-color .12s}#homebase :focus-visible{outline:3px solid #fff;outline-offset:2px}
+.icon{display:inline-grid;place-items:center;flex:none;width:1.5em;height:1.5em}.icon svg{width:100%;height:100%;display:block}
+.words{display:grid;gap:.15rem;min-width:0}.words b{font:700 1.55rem/1.1 "Barlow Condensed",sans-serif;letter-spacing:.005em}.words small{font:500 1.02rem/1.25 Barlow,sans-serif;color:var(--soft)}
+#links a,#links button,#morelinks a,#formlist a,#formsgo{display:flex;align-items:center;gap:.9rem;text-align:left;background:var(--card);color:var(--text);border:1px solid var(--edge);padding:.7rem 1rem}
+#links .icon,#morelinks .icon,#formlist .icon{font-size:1.25rem;padding:.55rem;width:2.9rem;height:2.9rem;border-radius:.45rem;background:#22303a;color:#fff}
+#links{grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem}#links a,#links button{min-height:5.6rem}
+#formsgo{width:100%;min-height:6.6rem;padding:.9rem 1.1rem;border-color:#5a2a2d;background:linear-gradient(100deg,#2a1619,var(--card) 70%)}#formsgo .icon{width:4rem;height:4rem;padding:.8rem;border-radius:.5rem;background:var(--red);color:#0b0f12}#formsgo b{font-size:2.3rem}#formsgo small{font-size:1.15rem}
+#formsgo::after{content:"\203A";margin-left:auto;font:600 2.6rem/1 "Barlow Condensed",sans-serif;color:var(--soft)}
+#calllist li{background:var(--card);border:1px solid var(--edge);padding:.85rem 1.1rem}#calllist .none{color:var(--soft);padding:1.6rem 1.1rem;display:block;font-size:1.3rem}
+#other{display:flex;align-items:center;gap:.5rem;background:var(--red);color:#0b0f12;border:0;min-height:3.4rem;font-size:1.5rem}#other .icon{font-size:1.1rem}
+#calllist .todo{background:var(--red)}#calllist .done,#calllist .change,#earlier,#tools button,.printers button,#pull,#guest,#sources .change{background:#1c2830;border:1px solid #4b5b66}#calllist .done{border-color:var(--go)}
+#tools{margin-left:auto;display:flex;gap:.6rem}#tools button,#iar{display:flex;align-items:center;gap:.55rem;margin:0;min-height:3.3rem;padding:.4rem 1.1rem;font-size:1.15rem;color:var(--text)}#tools .icon{font-size:1rem}#iar .icon{color:#ff6b6b}#gchat .icon{color:var(--go)}#iar[aria-pressed=true]{border-color:var(--go)}
+#brand{border-bottom:1px solid var(--edge)}#clock{margin-left:.6rem}#foot{border-top:1px solid var(--edge)}
+.note{background:var(--card);border:1px solid var(--edge);border-left:5px solid #60717d;padding:.75rem 1.1rem}.note.hot{border-left-color:#ffb84d;background:#221c12}.note p{overflow-wrap:anywhere}.note small{color:var(--soft)}
+#formlist{gap:.7rem}#formlist h3{font-size:1.55rem;margin:.9rem 0 0;color:var(--text)}#formlist nav{grid-template-columns:repeat(4,minmax(0,1fr));gap:.7rem}#formlist a{min-height:5.3rem}#forms .bar h2,#more .bar h2{font-size:2.8rem}
+#forms .hint{font-size:1.25rem;color:var(--soft)}#morelinks{grid-template-columns:repeat(auto-fill,minmax(20rem,1fr))}#morelinks a{min-height:6rem}
+#sources,#everylist{border:1px solid var(--edge);background:var(--card);overflow:hidden}#sources li+li,#everylist li+li{border-top:1px solid var(--edge)}
+@media(hover:hover){#links a:hover,#links button:hover,#morelinks a:hover,#formlist a:hover,#tools button:hover,#calllist .done:hover,#calllist .change:hover,#earlier:hover,#homebase .back:hover,#homebase .chips button:not([aria-pressed=true]):not(.stay):hover{background:var(--up);border-color:#7f929e}#formsgo:hover{border-color:var(--red)}#other:hover,#calllist .todo:hover,#submit:hover,#finishgo:hover,#bossgo:hover{background:#ff5252}}
+@media(max-width:999px){#formlist nav{grid-template-columns:repeat(2,minmax(0,1fr))}#links a,#links button{min-height:3.7rem;padding:.4rem .7rem}#links small{display:none}#links .icon{width:2.3rem;height:2.3rem;padding:.42rem}#links{grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem}#formsgo{min-height:4.4rem;padding:.5rem .8rem}#formsgo .icon{width:3rem;height:3rem;padding:.6rem}#formsgo b{font-size:1.8rem}#formsgo small{font-size:1rem}}
+@media(max-width:760px){#tools{order:2;width:100%;margin:0}#tools button,#iar{flex:1;justify-content:center;min-height:2.9rem;width:auto}#links{grid-template-columns:1fr 1fr}#formlist nav{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){#homebase *{transition:none}}
+/* The message board takes the room that is left under the calls. Long messages scroll inside it, so they never push the calls or the forms off the screen. */
+#board{margin:.5rem 0 0;gap:.6rem;min-height:0}#notes{overflow-y:auto;align-content:start;scrollbar-color:#60717d transparent}#site>.line{min-height:3.4rem;align-items:center}#formlist a{min-height:5.9rem}
+@media(min-width:1000px){#homebase:has(#home:not([hidden]):not(.tall)){height:100dvh;overflow:hidden}#home:not(.tall){min-height:0;grid-template-rows:auto auto minmax(0,1fr)}#brand{grid-row:1}#due{grid-row:2}#calls,#site{grid-row:3}
+ #home:not(.tall) #calls{display:flex;flex-direction:column;justify-content:flex-start;min-height:0;overflow-y:auto}#calls>*{flex:none}#home:not(.tall) #board{display:flex;flex-direction:column;flex:1 1 9rem;min-height:9rem}#home #board[hidden]{display:none}#home:not(.tall) #notes{flex:1;min-height:0}#home:not(.tall) #site{min-height:0;overflow-y:auto}}
+@media(max-width:999px){#notes{max-height:15vh}#links a,#links button{min-height:3.3rem}#formsgo{min-height:4rem}#site>.line{min-height:0}#formlist a{min-height:4.6rem;padding:.4rem .8rem}#formlist{gap:.5rem}#formlist h3{margin-top:.5rem}}
+#home #calls{align-items:stretch}#notes .note{display:flex;align-items:baseline;justify-content:space-between;gap:1.2rem;padding:.65rem 1.1rem}#notes .note p{min-width:0}#notes .note small{flex:none;font-size:1rem}
+@media(min-width:1000px){#home{row-gap:.55rem}#links a,#links button{min-height:clamp(5.6rem,11.5vh,8rem)}}
+@media(max-width:999px){#calllist{gap:.45rem}#calllist li{padding:.6rem 1rem}#formsgo{min-height:3.7rem;padding:.35rem .8rem}}
+/* Messages come up at the right of the title, never over it or over the Print button. */
+#homebase #toast{left:auto;right:12rem;transform:none;margin:0;width:max-content;max-width:min(34rem,44vw);border-radius:.5rem;box-shadow:0 .5rem 2rem #000a}@media(max-width:999px){#homebase #toast{right:1.1rem;top:5rem;max-width:80vw}}
+/* Printer check */
+#morelinks button{min-height:7rem;text-align:left;font-size:1.75rem;padding:.6rem .9rem;background:var(--ground);color:var(--text);border:2px solid var(--line)}#printlook{grid-column:1/-1;background:#ffb84d;color:#0b0f12}
+#printcheck{margin:auto;width:min(46rem,94vw);max-height:92vh;overflow:auto;background:var(--ground);color:var(--text);border:2px solid #60717d;padding:1.4rem}#printcheck::backdrop{background:#000c}#printcheck h2{margin:0 0 .8rem}#printcheck h3{margin:1.2rem 0 .4rem}
+.checks{list-style:none;margin:0;padding:0;border:2px solid var(--line)}.checks li{display:grid;grid-template-columns:4.2rem 1fr;gap:.1rem .8rem;padding:.6rem .8rem;border-bottom:1px solid var(--line)}.checks li:last-child{border:0}.checks b{color:var(--go)}.checks .look b{color:#ffb84d}.checks small{grid-column:2;color:var(--soft);font-size:1rem}
+#printcheck ol{margin:0;padding-left:1.4rem;display:grid;gap:.5rem}#printcheck .ask{display:grid;gap:.6rem;margin-top:1rem;border-left:5px solid #ffb84d;padding-left:.9rem}#printcheck .ask p{margin:0;font-weight:600}#printcheck .acts{display:flex;flex-wrap:wrap;gap:.7rem;margin-top:1.2rem}#printcheck .plain{background:#141b20;color:var(--text);border:2px solid #60717d}
+#homebase .busy{opacity:.5;pointer-events:none}
+#morelinks button{display:flex;align-items:center;gap:.9rem;min-height:6rem;padding:.7rem 1rem;background:var(--card);border:1px solid var(--edge)}#printlook{width:100%;min-height:3.4rem;font-size:1.4rem;padding:.4rem 1rem}#printcheck{background:#10171c;border:1px solid #4b5b66;border-radius:.6rem}.checks{border:1px solid var(--edge);border-radius:.5rem}
+#formmsg{font-size:1.35rem;font-weight:600}#placed button{overflow-wrap:anywhere}
