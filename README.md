@@ -20,21 +20,28 @@ App: https://atlas46.ahco1.com  Install page: https://atlas46.ahco1.com/install
 | `app/conditions*`, `app/live.js` | Conditions: weather warnings, wind and river levels from the National Weather Service, and where to find the state traffic cameras. Its button only shows with internet. Sends no location. |
 | `tools/photos_wide.py` | Adds softer 2020 state photos of the whole map, so Satellite does not end at the edge of town. |
 | `tools/heights.py` | Turns free USGS ground heights into one file for the Topographic view. |
+| `tools/power.py` | Power lines of 34,500 volts and up, added to lines.json after `tools/lines.py`. Smaller street wires are on no free map and stay off. |
 | `tools/lines.py` | Major gas lines, working railroad tracks and road crossings, each checked against a second source. |
 | `tools/photos.py` | Turns New Jersey's free 2025 aerial photos into the photo files a tablet stores. Those files go to the locked company Drive, not here. |
 | `app/gps.js`, `app/plans-gps.js` | The one place that finds the tablet, and GPS Check. Waits 5 minutes, never shows a rough position as a good one. New screens that need a position use `GPS.start`. |
 | `app/plans-road.js`, `tools/miles.py` | Highway mile markers (NJDOT) with the way on and off Interstate 78, and Report a Bad Hydrant. |
 | `tools/preplans.py --near` | Adds what neighboring fire companies put on the shared IamResponding map: hydrants, Knox boxes, box lines. Each carries its station number (`co`) so the screens say whose it is. |
 | `tools/names.mjs` | Puts public business names on the addresses they match. Called by `preplans.py`. |
+| `tools/opendata.py` | Pulls what public agencies publish (chemical sites, dams, child care, land, access roads, solar seen on aerial photos and more) into `open.json`. One layer for each source. An update replaces the whole layer. Never commit its input or output. |
 | `tools/preplans.py` | Builds that data into a folder for the company Drive. Never commit its input or output. |
 | `app/route.js` | Closest landing zone and fill site by road: one-way streets, overpasses, posted bridges. `app/plans-near.js` is its screen. Test: `tests/route.mjs` |
 | `app/hose.js` | Works out 5-inch routes, handline lengths, streets with one way in, and where each rig goes: a street with one way in, a one-way street or a narrow one is kept clear. `app/plans-hose.js` is its screen. |
-| `app/boxes*`, `app/plans-box.js` | Box Directory, and the line at the top of a Recon address that says which fire box it is and whether a hydrant is in reach. `app/boxes.js` is shared by both. The Box Directory has a search box, who is sent on each alarm, and the date of every source. What the boxes are comes from the company Drive. `app/viewer.js` opens the cards. |
+| `app/boxes*`, `app/plans-box.js` | Box Info, and the line at the top of a Recon address that says which fire box it is and whether a hydrant is in reach. `app/boxes.js` is shared by both. The Box Info has a search box, who is sent on each alarm, and the date of every source. What the boxes are comes from the company Drive. `app/viewer.js` opens the cards. |
 | `app/plans-hazmat.js` | Placard lookup that feeds the Danger Zone. |
+| `app/sizeup.html`, `app/sizeup.js` | SizeUp: one address, one screen, seven buttons. It loads Recon's own files and only adds the bar of buttons, so both give the same answers. A part added to plans.html must be added to sizeup.html too: tests/plans.py checks. |
+| `app/preplans.html`, `app/preplans.js` | Preplans: a reference to the buildings we have a plan, a drawing or map notes for. Building facts come from the company Drive, never from here. |
 | `app/walk.html`, `app/walkdb.js`, `app/plans-walk.js` | Walkthrough: fills in the company's Form 23. The blank form comes from the company Drive, never from here. |
 | `tools/ground.py`, `tools/erg.py` | Make the ground heights (USGS) and the 2024 Emergency Response Guidebook tables. Their output goes to the company Drive. |
 | `tools/width.py` | First pass at finding tight streets from aerial photos. A person checks each one before it is used. |
 | `tests/hose.mjs` | Proves the hose math. Must also pass. |
+| `app/atlas-map.js` | THE ONE MAP. Every app opens its map here: data, layers, symbols, views, pins, new data. `app/plans-map.js` only draws. |
+| `tools/onemap.mjs` | The lock. `tools/build.mjs` runs it first and stops if any app has its own map, layer list or symbols. |
+| `tests/onemap.py` | Proves every app shows the same map, dot by dot, and that the lock works. Must pass before publishing. |
 | `tools/preplans.py` extras | `--drives` driveway mouth and length for buildings set far back. `--roofs` roof height and floors to count, from the 2017 federal laser survey, where the tax record does not say or is clearly low |
 | `tests/find.mjs` | Proves that a typed address never opens a different one. Must also pass. |
 | `tests/plans.py` | Proves Recon with a made-up town (`tests/faketown.py`), with everything switched off. Must also pass. |
