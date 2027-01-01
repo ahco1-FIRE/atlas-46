@@ -24,6 +24,7 @@ function doPost(e) {
     if (q.do === 'admin') return reply(admin(q));
     const no = refused(q); if (no) return reply(no); /* every request below comes from a device that is turned on */
     if (stationOf(q) && STATION_MAY.indexOf(q.do) < 0) return reply({ ok: false, why: 'server', message: 'A station computer cannot do that.' });
+    if (['attend', 'mail', 'finish', 'log'].indexOf(q.do) < 0) { try { crewMail(); } catch (err) { console.error(err); } try { tally(); } catch (err) { console.error(err); } }
     if (q.do === 'calls') return reply(recentCalls(q));
     if (q.do === 'attend') return reply(attend(q));
     if (q.do === 'who') return reply(whoWasThere(q));
@@ -249,7 +250,7 @@ function writeLog(id, log, row, facts) {
   calm('Values', 'batchUpdate', { valueInputOption: 'RAW', data: Object.keys(facts).map(h => ({ range: log.tab + A1(log.at[h]) + row, values: [[DAYS.indexOf(h) >= 0 ? serial(facts[h]) : facts[h]]] })) }, id);
 }
 const dayOf = t => Utilities.formatDate(new Date(t), 'America/New_York', 'yyyy-MM-dd');
-/* "26-00999", "26 999" and "26-999" are the same call. A bare "999" gets the year of the call. */
+/* "26-0999", "26-00999" and "26-999" are the same call. A bare "999" gets the year of the call. */
 const callKey = s => String(s || '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean).map(x => x.replace(/^0+(?=.)/, '')).join('-');
 const words = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, n);
 const count = v => /^\d{1,5}$/.test(String(v)) ? Number(v) : '', yes = v => /^(y|true)/i.test(String(v).trim());
@@ -414,9 +415,10 @@ function check() {
   test('Map additions', () => { const l = readPins(pinSheet(true)).rows, n = l.filter(r => !r['Status']).length; return l.length + ' pins, ' + n + ' waiting to be checked'; });
   test('Calls list', () => { const l = readCalls(callSheet(true)).list; return l.length + ' calls, ' + l.filter(c => !c.oic).length + ' with no officer in charge'; });
   test('Officer PINs', () => { const l = memberRows().filter(isOfficer); return l.filter(r => store().getProperty(pinSlot(r))).length + ' of ' + l.length + ' officers have set one'; });
-  test('Make an attendance PDF and move a folder', () => { const a = inside(top, 'Move from'), b = inside(top, 'Move to'), f = a.createFolder('Call'); paper(f, 'Test.pdf', stationPage({ number: '26-00000', date: '2026-01-01' }, '2', { by: 'Test', people: [{ who: '901 Pat Example', unit: 'E461' }] })); f.moveTo(b); const file = f.getFilesByName('Test.pdf').next(), head = file.getBlob().getDataAsString().slice(0, 4), ok = under(f, b); f.setTrashed(true); if (head !== '%PDF' || !ok) throw new Error('the PDF or the move did not work'); return 'yes'; });
+  test('Make an attendance PDF and move a folder', () => { const a = inside(top, 'Move from'), b = inside(top, 'Move to'), f = a.createFolder('Call'); paper(f, 'Test.pdf', pdfOf(stationPage({ number: '26-00000', date: '2026-01-01' }, '2', { by: 'Test', people: [{ who: '901 Pat Example', unit: 'E461' }] }), 'Test.pdf')); f.moveTo(b); const file = f.getFilesByName('Test.pdf').next(), head = file.getBlob().getDataAsString().slice(0, 4), ok = under(f, b); f.setTrashed(true); if (head !== '%PDF' || !ok) throw new Error('the PDF or the move did not work'); return 'yes'; });
   test('Printers', () => ['1', '2'].map(s => { const h = printer(s); return 'Station ' + s + ': ' + (h.kind === 'email' ? 'by email to ' + h.to : h.kind === 'station' ? 'its computer prints' : 'OFF'); }).join(', '));
   test('Archive', () => { const at = store().getProperty('ARCHIVE'); if (!at) return 'OFF, no archive folder set'; const f = DriveApp.getFolderById(at); return 'on: ' + f.getName(); });
+  test('Attendance record', () => { if (!store().getProperty('ARCHIVE')) return 'OFF, no archive folder set'; tally(true); return 'up to date'; });
   test('Captain', () => captain() || 'NOBODY is marked Captain in column D, so calls with no officer reach nobody');
   test('Backup for the Captain', () => { const r = memberRows().filter(x => /backup/i.test(x[3]))[0]; return r ? named(r) : 'nobody, so only the Captain is reminded'; });
   test('Run Reports folder', () => { const id = runReports(); if (!id) return 'not set, so call folders go to the uploads drive'; const f = DriveApp.getFolderById(id), a = f.createFolder('ATLAS test, delete'), b = f.createFolder('ATLAS test 2, delete'); a.moveTo(b); const t = top.createFile(Utilities.newBlob('test', 'text/plain', 'Copy test.txt')); t.makeCopy('Copy test.txt', b); const ok = b.getFilesByName('Copy test.txt').hasNext(); t.setTrashed(true); b.setTrashed(true); if (!ok) throw new Error('the copy did not arrive'); return f.getName() + ': can add, copy in, move and delete'; });
@@ -564,7 +566,8 @@ function readCalls(id) {
   const list = []; all.slice(1).forEach((r, n) => { try { const c = JSON.parse(r[at.Record]); c.row = n + 2; list.push(c); } catch (err) { /* a blank line, or one somebody typed */ } });
   return { id: id, at: at, next: all.length + 1, list: list };
 }
-/* "105", "26 105" and "26-00105" are the same call. */
+/* Jason, 1 January 2027: a run number is the year, a dash and four numbers, 27-0003. "3", "27 3" and "27-00003" are the same call and are all written that way. */
+const runNo = (v, date) => { const t = words(v, 30), yy = String(date).slice(2, 4), m = /^(\d\d)[\s\/.-]+(\d{1,5})$/.exec(t) || /^()(\d{1,4})$/.exec(t); return m && Number(m[2]) ? (m[1] || yy) + '-' + ('000' + Number(m[2])).slice(-Math.max(4, String(Number(m[2])).length)) : t; };
 const numberKey = (v, date) => { const k = callKey(v); return /^\d{1,5}$/.test(k) ? String(date).slice(2, 4) + '-' + k : k; };
 const inUse = c => Object.keys(c.reports).length + Object.keys(c.stations).length > 0;
 function findCall(book, w) {
@@ -585,12 +588,12 @@ function setOfficer(c, to, by) { if (c.oic === to) return; if (c.oic) c.past.pus
 const clashes = (a, b) => Object.keys(b.stations).filter(s => a.stations[s]);
 function merge(a, b) {
   Object.keys(b.reports).forEach(k => { a.reports[k] = b.reports[k]; }); Object.keys(b.stations).forEach(s => { a.stations[s] = b.stations[s]; }); b.reports = {}; b.stations = {};
-  ['number', 'cad', 'address'].forEach(k => { if (!a[k]) a[k] = b[k]; }); a.had = (a.had || []).concat(b.had || []); a.jobs = (a.jobs || []).concat(b.jobs || []); b.jobs = []; if (b.oic) { if (!a.oic) setOfficer(a, b.oic, 'joining two entries'); else if (a.oic !== b.oic) a.past.push(b.oic); }
+  ['number', 'cad', 'address'].forEach(k => { if (!a[k]) a[k] = b[k]; }); a.had = (a.had || []).concat(b.had || []); if (b.mailed) a.mailed = { sign: '', who: (a.mailed ? a.mailed.who : []).concat(b.mailed.who) }; delete b.mailed; delete b.mailAt; a.jobs = (a.jobs || []).concat(b.jobs || []); b.jobs = []; if (b.oic) { if (!a.oic) setOfficer(a, b.oic, 'joining two entries'); else if (a.oic !== b.oic) a.past.push(b.oic); }
 }
 
 /* A report arrived from a tablet. Runs inside the lock that log() holds. */
 function callFromReport(q, r, tablet, folder) {
-  const w = { number: words(r.number, 30), cad: words(r.cad, 30), address: words(r.address, 120), date: words(r.date, 10) }, rid = q.folder.id, by = words(r.by, 60), has = callKey(w.number) || callKey(w.cad) || placeKey(w.address).length > 3;
+  const w = { number: runNo(r.number, words(r.date, 10)), cad: words(r.cad, 30), address: words(r.address, 120), date: words(r.date, 10) }, rid = q.folder.id, by = words(r.by, 60), has = callKey(w.number) || callKey(w.cad) || placeKey(w.address).length > 3;
   if (!has && !callSheet(false)) return;
   const book = readCalls(callSheet(true)), old = book.list.filter(c => c.reports[rid])[0], had = old && old.reports[rid];
   if (!has) { if (old) { delete old.reports[rid]; dropMirror(rid); settle(book, old); } return; }
@@ -627,24 +630,25 @@ const crewOf = (l, only) => (Array.isArray(l) ? l : []).slice(0, 120).map(p => (
    Station 1 can also type in the sheet that Station 2 faxed on paper, so nobody has to change how they work. */
 function attend(q) {
   const me = stationOf(q), w = q.attend || {}, st = me === '1' && w.station === '2' ? '2' : me; if (!st) return { ok: false, why: 'server', message: 'Only a station computer can file station attendance.' };
-  const list = crewOf(w.people, RIGS.concat('Station ' + st)), by = words(w.by, 60), info = { number: words(w.number, 30), date: words(w.date, 10), cad: '', address: words(w.address, 120) };
+  const list = crewOf(w.people, RIGS.concat('Station ' + st)), by = words(w.by, 60), info = { number: runNo(w.number, words(w.date, 10)), date: words(w.date, 10), cad: '', address: words(w.address, 120) };
   if (!isId(q.id) || !(callKey(info.number) || info.address || isId(w.call)) || !by || !/^\d{4}-\d\d-\d\d$/.test(info.date) || !list.length || list.length !== (w.people || []).length) return { ok: false, why: 'server', message: 'The attendance was not complete.' };
   return locked(() => {
     const book = readCalls(callSheet(true)), old = book.list.filter(c => c.stations[st] && c.stations[st].id === q.id)[0];
     const call = (isId(w.call) && book.list.filter(c => c.id === w.call && inUse(c))[0]) || findCall(book, info) || (!w.other && sameplace(book, info)) || (old && !w.moved && old) || newCall(book, info);
-    const lastOf = x => x && x.half ? x.before : x, lastSheet = old && lastOf(old.stations[st]); if (old && old !== call) delete old.stations[st]; /* it was on the wrong call */
+    const lastOf = x => x && x.half ? x.before : x, lastSheet = old && lastOf(old.stations[st]); if (old && old !== call) { delete old.stations[st]; if (old.mailed || old.mailAt) crewDue(old); } /* it was on the wrong call */
     const paper = st !== me, half = call.stations[st], was = half && half.half ? half.before : half, last = was || (old && old !== call && lastSheet), sign = sheetSign(by, list), again = was && was.sign === sign;
     fill(call, info, 'station'); call.stations[st] = { id: q.id, by: by, people: list, on: dayOf(Date.now()), sign: sign, paper: paper }; const form = paper ? null : reportOf(w.report), formSign = form ? hash(JSON.stringify(form)).slice(0, 16) : '', formBefore = last && last.formSign || ''; if (form) { call.stations[st].report = form; call.stations[st].formSign = formSign; }
     /* Until the papers and emails below are done it is marked half, with the last finished one beside it. If anything stops it, sending again does all of it and not just the rest. */
     const wrote = !!form && (formSign !== formBefore || !again), doing = !again || wrote; if (doing) { call.stations[st].half = 1; call.stations[st].before = last || undefined; }
     settle(book, call); if (old && old !== call) settle(book, old);
-    const at = places((Array.isArray(w.print) ? w.print : []).concat(paper ? [] : ['1']));
+    const at = places((Array.isArray(w.print) ? w.print : []).concat(paper ? [] : ['1', st])); /* Station 1 always. Station 2's own sheets come out there too (Jason, 1 January 2027). */
     if (!again) {
-      const name = 'Station ' + st + ' attendance' + (last ? ' CORRECTED' : '') + '.pdf', page = pdfOf(pageOf(call, st, !!last), name); archive(call, page, name);
-      print(call, st, at, !!last);
-      tell(call, st, page, name, list.map(p => p.who), last ? [last.by].concat(last.people.map(p => p.who)) : [], by, !!last);
+      const name = 'Station ' + st + ' attendance' + (last ? ' CORRECTED' : '') + '.pdf', page = paperPdf(call, st, !!last, name, true); archive(call, page, name);
+      if (st !== '1') print(call, st, at, !!last);
+      crewDue(call);
     }
-    if (wrote) { const n = 'Call report, Station ' + st + (formBefore ? ' CORRECTED' : '') + '.pdf'; archive(call, pdfOf(pageOf(call, 'f' + st, !!formBefore), n), n); print(call, 'f' + st, at, !!formBefore); }
+    if (wrote) { const n = 'Call report, Station ' + st + (formBefore ? ' CORRECTED' : '') + '.pdf'; archive(call, paperPdf(call, 'f' + st, !!formBefore, n), n); if (st !== '1') print(call, 'f' + st, at, !!formBefore); }
+    if (st === '1' && doing) print(call, '1', at, !!(last || formBefore)); /* Station 1 has one form for the attendance and the run report, so one paper comes out */
     if (doing) { delete call.stations[st].half; delete call.stations[st].before; mailOfficer(call, '', 'Station ' + st + (last ? ' corrected its ' : ' filed its ') + (wrote ? (again ? 'call report.' : 'attendance and call report.') : 'attendance.')); saveCall(book, call); }
     return { ok: true, call: call.id, printed: call.printed || {} };
   });
@@ -657,7 +661,7 @@ function pageOf(c, kind, fixed) {
   if (m) { const x = c.reports[m[2]], p = x && x.paper; return !p ? '' : m[1] === 'a' ? (p.people.length ? stationPage(c, x.tablet, p, fixed, top_()) : '') : p.report ? callPage(c, p.report, everybody(c), p.writer || p.by, fixed) : ''; }
   const x = c.stations[kind.slice(-1)]; return !x ? '' : kind.charAt(0) === 'f' ? (x.report ? callPage(c, x.report, everybody(c), x.by, fixed) : '') : stationPage(c, kind, x, fixed, top_());
 }
-const paperName = (c, kind) => { const m = /^([af]):(.+)$/.exec(kind); return kind === 'all' ? EVERYBODY : m ? (m[1] === 'a' ? 'Attendance' : 'Call report (Form 14)') + ', ' + clean(c.reports[m[2]].tablet, 30) + '.pdf' : kind.charAt(0) === 'f' ? 'Call report (Form 14), Station ' + kind.slice(1) + '.pdf' : 'Station ' + kind + ' attendance.pdf'; };
+const paperName = (c, kind) => { const m = /^([af]):(.+)$/.exec(kind); return kind === 'all' ? EVERYBODY : m ? (m[1] === 'a' ? 'Attendance' : 'Call report (Form 14)') + ', ' + clean(c.reports[m[2]].tablet, 30) + '.pdf' : kind.charAt(0) === 'f' ? 'Run report, Station ' + kind.slice(1) + '.pdf' : 'Station ' + kind + ' attendance.pdf'; };
 const kindsOf = c => ['1', '2', 'f1', 'f2'].concat([].concat.apply([], Object.keys(c.reports).map(k => ['a:' + k, 'f:' + k]))).filter(k => !!pageOf(c, k));
 const formsIn = c => kindsOf(c).filter(k => k.charAt(0) === 'f').map(k => k.charAt(1) === ':' ? c.reports[k.slice(2)].tablet : 'Station ' + k.charAt(1)), sheetsIn = c => kindsOf(c).filter(k => k.charAt(0) === 'a').map(k => { const x = c.reports[k.slice(2)]; return x.tablet + ', ' + x.paper.people.length + ' listed'; });
 /* The last two weeks, for the station screens. */
@@ -671,9 +675,9 @@ function recentCalls(q) {
   try { remind(all); mend(all); } catch (err) { console.error(err); }
   /* A tablet can leave the building, so it gets enough to pick the right call and nothing about who was there. A call with nobody in charge never drops off, however old it is. */
   const short = mine.filter(lone).concat(mine.filter(c => !lone(c)).slice(0, 25)); if (!st) return { ok: true, calls: short.map(c => ({ id: c.id, number: c.number, cad: c.cad, date: c.date, address: c.address, oic: c.oic, waits: waits(c), stations: {}, notes: [], all: [] })) };
-  const jobs = []; if (st) all.forEach(c => (c.jobs || []).forEach(j => { if (j.at === st && pageOf(c, j.kind)) jobs.push({ call: c.id, id: j.id, html: pageOf(c, j.kind, j.fixed) }); }));
+  const jobs = []; if (st) all.forEach(c => (c.jobs || []).forEach(j => { if (j.at === st && pageOf(c, j.kind)) jobs.push({ call: c.id, id: j.id, html: sheetFor(c, j.kind, j.fixed), form: FORM_OF(j.kind) && store().getProperty(FORM_OF(j.kind)) ? 1 : undefined }); }));
   const top = all.map(c => numberKey(c.number, c.date)).filter(k => k.indexOf(year + '-') === 0).map(k => Number(k.slice(3)) || 0).reduce((m, n) => Math.max(m, n), 0);
-  return { ok: true, rev: rev, prints: prints, board: board(st), printers: how, jobs: jobs.slice(0, 10), last: top ? year + '-' + ('0000' + top).slice(-5) : '', calls: mine.filter(c => short.indexOf(c) >= 0).map(c => ({ id: c.id, number: c.number, cad: c.cad, date: c.date, address: c.address, oic: c.oic, waits: waits(c), notes: notesOf(c), type: Object.keys(c.reports).map(k => c.reports[k].type).filter(Boolean)[0] || '', forms: formsIn(c), field: Object.keys(c.reports).map(k => c.reports[k]).filter(x => x.paper).map(x => ({ from: x.tablet, people: x.paper.people.map(p => ({ who: p.who, unit: p.unit })), report: st === '1' && x.paper.report || null })), started: Object.keys(c.reports).map(k => c.reports[k]).filter(x => !x.paper).map(x => x.tablet), all: everybody(c), printed: c.printed || {}, told: c.told || {}, sent: c.sent || '', changed: !!c.finished && c.finished !== listSign(c), finished: !!c.finished, stations: Object.keys(c.stations).reduce((o, s) => { const x = c.stations[s]; o[s] = { id: x.id, by: x.by, people: x.people, paper: !!x.paper, report: s === st ? x.report : undefined }; return o; }, {}) })) };
+  return { ok: true, rev: rev, prints: prints, board: board(st), printers: how, jobs: jobs.slice(0, 10), last: top ? year + '-' + ('000' + top).slice(-4) : '', calls: mine.filter(c => short.indexOf(c) >= 0).map(c => ({ id: c.id, number: c.number, cad: c.cad, date: c.date, address: c.address, oic: c.oic, waits: waits(c), notes: notesOf(c), type: Object.keys(c.reports).map(k => c.reports[k].type).filter(Boolean)[0] || '', forms: formsIn(c), field: Object.keys(c.reports).map(k => c.reports[k]).filter(x => x.paper).map(x => ({ from: x.tablet, people: x.paper.people.map(p => ({ who: p.who, unit: p.unit })), report: st === '1' && x.paper.report || null })), started: Object.keys(c.reports).map(k => c.reports[k]).filter(x => !x.paper).map(x => x.tablet), all: everybody(c), printed: c.printed || {}, told: c.told || {}, sent: c.sent || '', changed: !!c.finished && c.finished !== listSign(c), finished: !!c.finished, stations: Object.keys(c.stations).reduce((o, s) => { const x = c.stations[s]; o[s] = { id: x.id, by: x.by, people: x.people, paper: !!x.paper, report: s === st ? x.report : undefined }; return o; }, {}) })) };
 }
 
 /* A tablet asks who the stations and the other tablets listed for ONE call: the one its own notes are about. It never gets the lists of other calls. Jason, 30 December 2026. */
@@ -688,10 +692,10 @@ function whoWasThere(q) {
 /* The officer adds the run number from the paper log. That prints the combined list and emails it to the officer in charge. Used again after a change, it sends the new list. */
 function finish(q) {
   const st = stationOf(q); if (!st) return { ok: false, why: 'server', message: 'Use a station computer for this.' };
-  const number = words(q.number, 30), line = memberRows().filter(isOfficer).map(named); if (!callKey(number) || !/\d/.test(number)) return { ok: false, why: 'server', message: 'Type the run number from the log.' };
+  const typed = words(q.number, 30), line = memberRows().filter(isOfficer).map(named); if (!callKey(typed) || !/\d/.test(typed)) return { ok: false, why: 'server', message: 'Type the run number from the log.' };
   return locked(() => {
     const id = callSheet(false), book = id && readCalls(id), c = book && book.list.filter(x => x.id === q.call && inUse(x))[0]; if (!c) return { ok: false, why: 'server', message: 'That call is not on the list any more. Go back and open it again.' };
-    const twin = book.list.filter(x => x !== c && inUse(x) && numberKey(x.number, x.date) === numberKey(number, c.date))[0];
+    const number = runNo(typed, c.date), twin = book.list.filter(x => x !== c && inUse(x) && numberKey(x.number, x.date) === numberKey(number, c.date))[0];
     if (twin) {
       const both = clashes(c, twin), what = twin.date + (twin.address ? ', ' + twin.address : '');
       if (both.length) return { ok: false, why: 'server', message: 'Run number ' + number + ' is already on another call: ' + what + '. Check the log.' };
@@ -704,7 +708,7 @@ function finish(q) {
     c.number = number; c.from = 'finish'; if (!c.oic && !toCaptain) setOfficer(c, q.officer, 'Station ' + st + ' computer');
     settle(book, c); if (twin) settle(book, twin);
     const name = 'Officer report' + (c.finished ? ' CORRECTED' : '') + '.pdf', page = pdfOf(allPage(c, everybody(c), !!c.finished), name), on = everybody(c).map(p => p.who), boss = w => nameKey(w) !== nameKey(c.oic || captain()); archive(c, page, name);
-    print(c, 'all', places((Array.isArray(q.print) ? q.print : []).concat(['1'])), !!c.finished); mailOfficer(c, '', c.finished ? 'The officer report was sent again after a change.' : 'The run number is in and the officer report is ready.'); tell(c, 'all', page, name, on.filter(boss), (c.had || []).filter(boss), '', !!c.finished); c.had = on; c.finished = listSign(c); saveCall(book, c);
+    print(c, 'all', places((Array.isArray(q.print) ? q.print : []).concat(['1'])), !!c.finished); mailOfficer(c, '', c.finished ? 'The officer report was sent again after a change.' : 'The run number is in and the officer report is ready.'); crewDue(c); c.had = on; c.finished = listSign(c); saveCall(book, c);
     return { ok: true, printed: c.printed || {}, sent: c.sent || '', told: c.told && c.told.all };
   });
 }
@@ -720,6 +724,7 @@ function printCheck(q) {
 }
 /* What one waiting page looks like. Only for the station it was sent to. */
 function paperFor(q) {
+  if (q.attend) return draftPaper(q); if (q.call) return jobPaper(q);
   const st = stationOf(q), p = waitingPrints().filter(x => x.id === q.job && x.at === st)[0]; if (!st || !p) return { ok: true, gone: true };
   return { ok: true, html: sheetOf('PRINTER TEST', 'Station ' + st, '<p>If you can read this, ATLAS 46 can print here.</p>') };
 }
@@ -737,7 +742,7 @@ function print(c, kind, at, fixed, sub) {
     const how = printer(s), slot = kind + '@' + s;
     if (!how.kind) c.printed[slot] = 'none';
     else if (how.kind === 'station') { c.jobs.push({ id: Utilities.getUuid(), kind: kind, at: s, fixed: !!fixed, sub: sub }); c.printed[slot] = 'waiting'; if (sub) CacheService.getScriptCache().put('waiting ' + sub + ':' + s, '1', 21600); }
-    else try { MailApp.sendEmail({ to: how.to, name: 'ATLAS 46', subject: 'Attendance ' + (c.number || c.date), body: ' ', attachments: [pdfOf(pageOf(c, kind, fixed), paperName(c, kind))] }); c.printed[slot] = 'emailed'; } catch (err) { console.error(err); c.printed[slot] = 'failed'; }
+    else try { MailApp.sendEmail({ to: how.to, name: 'ATLAS 46', subject: 'Attendance ' + (c.number || c.date), body: ' ', attachments: [paperPdf(c, kind, fixed, kind === '1' && c.stations[1].report ? 'Station 1 run report and attendance.pdf' : paperName(c, kind))] }); c.printed[slot] = 'emailed'; } catch (err) { console.error(err); c.printed[slot] = 'failed'; }
   });
 }
 /* ---- ADMIN: one panel, in three places. On an ATLAS tablet and on a station computer it takes the name and the ADMIN PASSWORD of somebody whose column D says Admin. In Master Control it takes the master key.
@@ -763,7 +768,7 @@ function office() {
   const people = memberRows().filter(r => r[1]).map(r => { const p = JSON.parse(all[pinSlot(r)] || 'null'), a = isAdmin(r); return { who: named(r), rank: rankOf(r), backup: /backup/i.test(r[3]), admin: a, adminPin: a && !!all[adminSlot(r)], adminWeak: a && !!(JSON.parse(all[adminSlot(r)] || '{}').easy), pin: !p ? 'none' : p.easy ? 'starter' : 'own', on: p ? p.on : '', mail: isMail(r[2].toLowerCase()) }; });
   const off = people.filter(p => p.rank), few = (l, none) => l.length ? l.map(p => p.who).join(', ') : none;
   return { board: boardAll(), people: people, ranks: RANKS, printers: { 1: String(all.PRINTER_1 || ''), 2: String(all.PRINTER_2 || '') }, on: { copies: !yes(all.COPIES_OFF), reminders: !yes(all.REMIND_OFF), folders: yes(all.SHARE_OFFICERS) },
-    facts: [['Captain', few(people.filter(p => p.rank === 'Captain'), 'NOBODY. Calls with no officer reach nobody.')], ['Backup for the Captain', few(people.filter(p => p.backup), 'Nobody yet')], ['Officers with no PIN', few(off.filter(p => p.pin === 'none'), 'None')], ['Officers still on a starter PIN', few(off.filter(p => p.pin === 'starter'), 'None')], ['Admin password', people.some(p => p.adminWeak) ? 'SHORT, for now. Change it in Master Control.' : people.some(p => p.adminPin) ? 'Good' : 'None yet'], ['Officers with no company email', few(off.filter(p => !p.mail), 'None')], ['Folder of record', all.ARCHIVE ? 'On' : 'OFF. Nothing is being kept for the record.'], ['Field Notes past 60 days', yes(all.DELETE_EXPIRED) ? 'Deleted by themselves' : 'Only marked']] };
+    facts: [['Captain', few(people.filter(p => p.rank === 'Captain'), 'NOBODY. Calls with no officer reach nobody.')], ['Backup for the Captain', few(people.filter(p => p.backup), 'Nobody yet')], ['Officers with no PIN', few(off.filter(p => p.pin === 'none'), 'None')], ['Officers still on a starter PIN', few(off.filter(p => p.pin === 'starter'), 'None')], ['Admin password', people.some(p => p.adminWeak) ? 'SHORT, for now. Change it in Master Control.' : people.some(p => p.adminPin) ? 'Good' : 'None yet'], ['Officers with no company email', few(off.filter(p => !p.mail), 'None')], ['Company forms', formState()], ['Folder of record', all.ARCHIVE ? 'On' : 'OFF. Nothing is being kept for the record.'], ['Field Notes past 60 days', yes(all.DELETE_EXPIRED) ? 'Deleted by themselves' : 'Only marked']] };
 }
 /* ---- the message board on the station screens. Kept in the Script Property BOARD, newest first. A message comes down by itself after its last day. ---- */
 const BOARD_MAX = 6, boardAll = () => { const today = dayOf(Date.now()); return JSON.parse(store().getProperty('BOARD') || '[]').filter(m => !m.until || m.until >= today); };
@@ -824,19 +829,44 @@ function beStation(slot, to, swap, who) {
   if (other) { const o = JSON.parse(all[other]); o.name = was; p.setProperty(other, JSON.stringify(o)); note(p, name, 'now ' + was + ', by ' + who); }
   t.name = name; p.setProperty(slot, JSON.stringify(t)); note(p, was, 'now ' + name + ', by ' + who); return null;
 }
-/* ---- everybody on a sheet gets the same page that prints, so nobody can be added or taken off without others seeing it. After a change, the people on the old sheet get the new one too. One email per sheet, addresses hidden. ---- */
+/* ---- everybody on a sheet gets the same page that prints, so nobody can be added or taken off without others seeing it. After a change, the people on the old sheet get the new one too. Addresses are hidden. ---- */
 const nameKey = who => split(who)[1].toLowerCase();
-function tell(c, kind, page, name, now, before, by, fixed) {
-  c.told = c.told || {}; if (store().getProperty('COPIES_OFF') === 'yes') { c.told[kind] = { sent: 0, missing: [], off: true }; return; } const rows = memberRows(), seen = {}, to = [], missing = [];
-  /* The officer in charge gets a separate email with the link to the call folder. */
-  const boss = nameKey(c.oic || captain()); [by].concat(now, before || []).filter(w => nameKey(w) !== boss).filter(Boolean).forEach(who => { const k = nameKey(who); if (seen[k]) return; seen[k] = 1; const m = rows.filter(r => r[1].toLowerCase() === k && isMail(r[2].toLowerCase()))[0]; if (m) to.push(m[2].toLowerCase()); else missing.push(who); });
-  const what = [c.number, c.address || (c.cad ? 'CAD ' + c.cad : '')].filter(Boolean).join(', ') || 'a call', off = (before || []).filter(w => now.map(nameKey).indexOf(nameKey(w)) < 0);
+/* ONE EMAIL FOR EACH PERSON ON A CALL. Jason, 1 January 2027: several sheets can come in for the same call, and nobody should get one email for each. A sheet does not send an email. It starts a clock: 30 minutes after the last sheet (two hours after the first at most) everybody on any of them gets one email, with the whole list and every sheet attached. MAIL_WAIT is the minutes, if somebody wants another number.
+   After that, nobody is emailed again about that call unless who was on it, or where, really changed. Then it says CORRECTED, and goes to the people on the last copy too, so nobody can be added or taken off unseen.
+   Google cannot wake this program up by itself here, so the clock is looked at when a station screen asks for news, which is every minute. */
+const crewWait = () => { const v = store().getProperty('MAIL_WAIT'); return (v === null || v === '' || isNaN(Number(v)) ? 30 : Number(v)) * 60000; };
+const filed = c => ({ stations: c.stations, reports: Object.keys(c.reports).filter(k => c.reports[k].paper).reduce((o, k) => { o[k] = { tablet: c.reports[k].tablet, people: c.reports[k].paper.people }; return o; }, {}) }); /* only what was submitted */
+const crewSign = l => hash(JSON.stringify(l.map(p => nameKey(p.who) + '|' + p.units.slice().sort().join()).sort())).slice(0, 16);
+/* Who gets it. The officer in charge has their own email, with the link to the folder. Whoever filed a sheet gets a copy too. */
+function crewTo(c, all) {
+  const boss = nameKey(c.oic || captain()), rows = memberRows(), seen = {}, to = [], missing = [], by = Object.keys(c.stations).map(s => c.stations[s].by).concat(Object.keys(c.reports).filter(k => c.reports[k].paper && c.reports[k].paper.people.length).map(k => c.reports[k].paper.writer || c.reports[k].paper.by));
+  by.concat(all.map(p => p.who), c.mailed ? c.mailed.who : []).filter(Boolean).forEach(who => { const k = nameKey(who); if (k === boss || seen[k]) return; seen[k] = 1; const m = rows.filter(r => r[1].toLowerCase() === k && isMail(r[2].toLowerCase()))[0]; if (!m) missing.push(who); else if (to.indexOf(m[2].toLowerCase()) < 0) to.push(m[2].toLowerCase()); });
+  return { to: to, missing: missing };
+}
+function crewDue(c) {
+  c.told = c.told || {}; if (store().getProperty('COPIES_OFF') === 'yes') { c.told.all = { sent: 0, missing: [], off: true }; delete c.mailAt; return; }
+  const all = everybody(filed(c)); if ((c.mailed ? c.mailed.sign : '') === crewSign(all) || (!all.length && !c.mailed)) { delete c.mailAt; delete c.mailFrom; if (c.told.all && c.told.all.later) c.told.all = c.mailed ? c.mailed.told : undefined; return; }
+  delete c.mailTries; const now = Date.now(), wait = crewWait(); c.mailFrom = c.mailFrom || now; c.mailAt = Math.min(now + wait, c.mailFrom + 4 * wait); c.told.all = { later: true, off: true, sent: 0, missing: crewTo(c, all).missing, minutes: Math.max(1, Math.round((c.mailAt - now) / 60000)) }; /* off: screens from before 1.21.5 then say nothing */
+  const p = store(), first = Number(p.getProperty('MAIL_AT')) || 0; if (!first || c.mailAt < first) p.setProperty('MAIL_AT', String(c.mailAt));
+}
+function crewMail() {
+  const p = store(), at = Number(p.getProperty('MAIL_AT')) || 0; if (!at || at > Date.now()) return; const lock = LockService.getScriptLock(); if (!lock.tryLock(1500)) return; /* a sheet is coming in. The next look is in a minute. */
   try {
-    const n = now.length; if (to.length) send({ to: to[0], bcc: to.slice(1).join(','), subject: (fixed ? 'CORRECTED: ' : '') + 'Who is on the attendance for ' + what, attachments: [page.copyBlob().setName(name)], title: (fixed ? 'Corrected attendance' : 'Attendance filed') + (kind === 'all' ? '' : /^[12]$/.test(kind) ? ', Station ' + kind : ', ' + c.reports[kind.slice(2)].tablet),
-      lead: 'Your copy is attached. Please check that you are listed in the right place.', facts: [['Call', c.number || 'No run number yet'], ['Date', usDate(c.date)], ['Location', c.address || (c.cad ? 'CAD ' + c.cad : '')], ['People listed', String(n)], ['Filed by', by]], warn: off.length ? 'Taken off since the last copy: ' + off.join(', ') + '.' : '',
-      foot: 'You are getting this because your name is on this attendance, was on the last copy, or your line number was used to file it. If something is wrong, tell an officer.' });
-    c.told[kind] = { sent: to.length, missing: missing };
-  } catch (err) { console.error(err); c.told[kind] = { sent: 0, missing: missing, failed: true }; }
+    const id = callSheet(false); if (!id) return p.deleteProperty('MAIL_AT'); const book = readCalls(id), now = Date.now();
+    book.list.filter(c => c.mailAt && c.mailAt <= now).slice(0, 5).forEach(c => {
+      const all = everybody(filed(c)), sign = crewSign(all), was = c.mailed, who = crewTo(c, all), fixed = !!was, gone = (was ? was.who : []).filter(w => !all.some(x => nameKey(x.who) === nameKey(w))), what = [c.number, c.address || (c.cad ? 'CAD ' + c.cad : '')].filter(Boolean).join(', ') || 'a call';
+      delete c.mailAt; if (!inUse(c) || (was && was.sign === sign)) { delete c.mailFrom; return saveCall(book, c); }
+      /* Written down as sent first. If Google stops in the middle, an email can be missed, which the screen shows, but never sent twice. */
+      delete c.mailFrom; c.told = c.told || {}; c.told.all = { sent: who.to.length, missing: who.missing }; c.mailed = { sign: sign, who: all.map(x => x.who), told: c.told.all }; saveCall(book, c);
+      try {
+        const sheets = kindsOf(c).filter(k => k === '1' || k === '2' || (k.charAt(0) === 'a' && c.reports[k.slice(2)].paper.people.length)).map(k => { const n = paperName(c, k); return paperPdf(c, k, false, n, true); });
+        if (who.to.length) send({ to: who.to[0], bcc: who.to.slice(1).join(','), subject: (fixed ? 'CORRECTED: ' : '') + 'Who is on the attendance for ' + what, attachments: sheets, title: fixed ? 'Corrected attendance' : 'Attendance for this call',
+          lead: 'This is everybody on the call, from every sheet that was filed. Please check that you are listed in the right place.', facts: [['Call', c.number || 'No run number yet'], ['Date', usDate(c.date)], ['Location', c.address || (c.cad ? 'CAD ' + c.cad : '')], ['People listed', all.length + ', each counted once']], warn: gone.length ? 'Taken off since the last copy: ' + gone.join(', ') + '.' : '',
+          lists: [['Everybody on this call', all.map(x => x.who + ': ' + (x.units.join(' and ') || 'no unit'))]], foot: 'You are getting this because your name is on this attendance, was on the last copy, or your line number was used to file it. If something is wrong, tell an officer.' });
+      } catch (err) { console.error(err); c.mailTries = (c.mailTries || 0) + 1; if (was) c.mailed = was; else delete c.mailed; c.told.all = { sent: 0, missing: who.missing, failed: true }; if (c.mailTries < 5) c.mailAt = now + 600000; saveCall(book, c); }
+    });
+    const left = book.list.map(c => c.mailAt).filter(Boolean); if (left.length) p.setProperty('MAIL_AT', String(Math.min.apply(null, left))); else p.deleteProperty('MAIL_AT');
+  } finally { lock.releaseLock(); }
 }
 /* ---- every email looks the same. o: to, bcc, reply, subject, title, lead, warn, facts [[name, value]], link [words, address], lists [[title, [lines]]], foot, attachments. A plain copy goes along for readers that show no design. ---- */
 const SITE = 'https://atlas46.ahco1.com/';
@@ -876,15 +906,15 @@ function archiveLatest(c, rid, folder, sum) {
 function mend(all) {
   const p = store(), hour = String(Math.floor(Date.now() / 36e5)); if (!p.getProperty('ARCHIVE') || p.getProperty('MENDED') === hour || !all.some(c => c.kept && c.kept.failed)) return; p.setProperty('MENDED', hour);
   locked(() => { const book = readCalls(callSheet(true)); book.list.filter(c => c.kept && c.kept.failed && inUse(c)).slice(0, 10).forEach(c => {
-    c.kept.failed = false; kindsOf(c).forEach(k => { const n = paperName(c, k).replace('.pdf', ', saved again.pdf'); archive(c, pdfOf(pageOf(c, k), n), n); });
+    c.kept.failed = false; kindsOf(c).forEach(k => { const n = paperName(c, k).replace('.pdf', ', saved again.pdf'); archive(c, paperPdf(c, k, false, n, k === '1'), n); });
     Object.keys(c.reports).forEach(k => { if (c.kept.notes) delete c.kept.notes[k].sum; try { archiveLatest(c, k, DriveApp.getFolderById(c.reports[k].folder), 'again'); } catch (err) { console.error(err); c.kept.failed = true; } }); saveCall(book, c);
   }); });
 }
 const callOf = rid => { const id = callSheet(false); return id ? readCalls(id).list.filter(c => c.reports[rid])[0] : null; };
-/* Submit on a tablet: full Field Notes, or only the attendance and run report. Jason, 30 December 2026: a tablet files quietly. The notes, the attendance and the run report go to the call folder and the folder of record, and the officer in charge gets the link.
-   Nothing prints (q.at) and no member is emailed (q.copies) unless somebody picked it on the tablet. The station computers do that by themselves, so there is one physical record and one email, not two. */
+/* Submit on a tablet: full Field Notes, or only the attendance and run report. Jason, 1 January 2027: every tablet works the way Station 1 does. The notes, the attendance and the run report go to the call folder and the folder of record, and the officer in charge gets the link.
+   The attendance and the run report print at Station 1, and everybody on the attendance is emailed it, by themselves. Station 2 prints only when picked (q.at). What did not change is not printed or emailed again. Field Notes never print. */
 function submitted(q, file, folder) {
-  const rid = q.folder.id, v = String(q.sum || ''); let mine = null;
+  const rid = q.folder.id, v = String(q.sum || ''); let mine = null, told = false;
   const done = locked(() => {
     const id = callSheet(false), book = id && readCalls(id), c = book && book.list.filter(x => x.reports[rid])[0];
     if (!c) { const at = store().getProperty('ARCHIVE'); if (at && file) inside(inside(DriveApp.getFolderById(at), dayOf(Date.now()).slice(0, 4)), 'Field Notes with no address or number').createFile(file.getBlob().setName(folder.getName() + '.pdf')); return { how: 'loose', paper: {} }; }
@@ -893,12 +923,15 @@ function submitted(q, file, folder) {
     const p = x.paper, marks = { a: p.people.length ? short([p.by, p.people.map(m => m.who + '|' + m.unit).sort()]) : '', f: p.report ? short(p.report) : '' }; settle(book, c); if (file) mine = mirror(c, rid, file);
     ['a', 'f'].forEach(k => {
       if (!marks[k]) return; const kind = k + ':' + rid, differs = was => !!was && was !== marks[k], title = fixed => (k === 'a' ? 'Attendance ' : 'Call report ') + name + (fixed ? ' CORRECTED' : '') + '.pdf';
-      if (did[k] !== marks[k]) { const n = title(did[k]); archive(c, pdfOf(pageOf(c, kind, !!did[k]), n), n); did[k] = marks[k]; }
-      if (k === 'a' && q.copies === true) { const fixed = differs(did.mailed), n = title(fixed), on = p.people.map(m => m.who); tell(c, kind, pdfOf(pageOf(c, kind, fixed), n), n, on, did.on || [], p.writer || p.by, fixed); did.on = on; did.mailed = marks.a; }
-      if (at.length) { print(c, kind, at, differs(did['p' + k]), q.id); at.forEach(s => { const w = c.printed[kind + '@' + s]; if (w !== 'failed' && w !== 'none') did['p' + k] = marks[k]; out[s] = w === 'waiting' && !awake(s) ? 'asleep' : w; }); }
+      if (did[k] !== marks[k]) { const n = title(did[k]); archive(c, paperPdf(c, kind, !!did[k], n), n); did[k] = marks[k]; }
+      if (k === 'a' && did.mailed !== marks.a) { told = true; did.mailed = marks.a; }
+      ['1', '2'].forEach(s => {
+        const slot = 'p' + k + s; if (at.indexOf(s) < 0 && (s !== '1' || did[slot] === marks[k])) return;
+        print(c, kind, [s], differs(did[slot]), q.id); const w = c.printed[kind + '@' + s]; if (w !== 'failed' && w !== 'none') did[slot] = marks[k]; out[s] = w === 'waiting' && !awake(s) ? 'asleep' : w;
+      });
     });
-    if (!same) mailOfficer(c, '', (x.quick ? 'The attendance and run report from ' : 'Field Notes from ') + x.tablet + (x.quick ? ' were submitted. There are no Field Notes for it.' : ' were submitted.')); delete x.half; saveCall(book, c);
-    return { how: same ? 'same' : c.sent === 'yes' ? 'officer' : c.sent, paper: out, told: q.copies === true && c.told && c.told['a:' + rid] || null };
+    crewDue(c); if (!same) mailOfficer(c, '', (x.quick ? 'The attendance and run report from ' : 'Field Notes from ') + x.tablet + (x.quick ? ' were submitted. There are no Field Notes for it.' : ' were submitted.')); delete x.half; saveCall(book, c);
+    return { how: same ? 'same' : c.sent === 'yes' ? 'officer' : c.sent, paper: out, told: told && c.told && c.told.all || null };
   });
   if (mine) copyPhotos(folder, mine); /* outside the lock, because a call with many photos takes a while */
   return done;
@@ -1022,9 +1055,9 @@ function settle(book, c) {
     if (f && !under(f, boss)) try { f.moveTo(boss); } catch (err) { /* the folder is in another shared drive: file everything again in the right place */ console.error(err); f = null; }
     if (!f) { f = boss.createFolder(name); c.folder = f.getId(); } else if (f.getName() !== name) f.setName(name);
     Object.keys(c.reports).forEach(k => { if (!c.reports[k].filed || c.reports[k].quick) return; const m = mirrorOf(k); if (m && under(m, f)) return; try { const from = DriveApp.getFolderById(c.reports[k].folder), n = notesIn(from, NOTES); if (n.hasNext()) copyPhotos(from, mirror(c, k, n.next())); } catch (err) { console.error(err); say.push('The Field Notes from ' + c.reports[k].tablet + ' could not be copied into this folder'); } });
-    const now = kindsOf(c), names = now.map(k => paperName(c, k)); now.forEach((k, n) => paper(f, names[n], pageOf(c, k))); (c.papers || []).filter(n => names.indexOf(n) < 0).forEach(n => { const gone = f.getFilesByName(n); while (gone.hasNext()) gone.next().setTrashed(true); }); c.papers = names;
+    const now = kindsOf(c), names = now.map(k => paperName(c, k)); now.forEach((k, n) => paper(f, names[n], paperPdf(c, k, false, names[n], k === '1'))); (c.papers || []).filter(n => names.indexOf(n) < 0).forEach(n => { const gone = f.getFilesByName(n); while (gone.hasNext()) gone.next().setTrashed(true); }); c.papers = names;
     /* Field Notes already lists its own people, so the combined list is only made once a station has filed. */
-    if (Object.keys(c.stations).length) paper(f, EVERYBODY, allPage(c, all)); else { const gone = f.getFilesByName(EVERYBODY); while (gone.hasNext()) gone.next().setTrashed(true); }
+    if (Object.keys(c.stations).length) paper(f, EVERYBODY, pdfOf(allPage(c, all), EVERYBODY)); else { const gone = f.getFilesByName(EVERYBODY); while (gone.hasNext()) gone.next().setTrashed(true); }
     c.shared = shareWith(boss, c.oic || captain());
     if (!c.oic) say.push('No officer in charge' + (c.sent === 'captain' ? ', sent to the Captain' : '')); else if (c.shared === 'no email') say.push('The officer in charge has no company email on the member list'); else if (c.shared === 'failed') say.push('Could not share the folder with the officer in charge');
     if (runReports() && !under(boss, { getId: runReports })) say.push('The Run Reports folder could not be opened, so this call is in the uploads drive for now');
@@ -1041,8 +1074,8 @@ function saveCall(book, c) {
   const tab = tabOf(book.id), size = (tab.gridProperties || { rowCount: 1e9 }).rowCount; if (row > size) calm('', 'batchUpdate', { requests: [{ appendDimension: { sheetId: tab.sheetId, dimension: 'ROWS', length: 500 } }] }, book.id);
   calm('Values', 'batchUpdate', { valueInputOption: 'RAW', data: CALL_HEADS.map(h => ({ range: tabName(book.id) + A1(book.at[h]) + row, values: [[v[h]]] })) }, book.id);
 }
-/* Year, call number, date: "2026 AHCO 26-00621, 2026-12-29, 12 Main St". */
-const callName = c => clean([String(c.date).slice(0, 4) + ' ' + (c.number ? 'AHCO ' + c.number : c.cad ? 'CAD ' + c.cad : 'NO RUN NUMBER'), c.date, c.address].filter(Boolean).join(', '), 100);
+/* Jason, 1 January 2027: a call folder is known by its run number and date, "AHCO1 27-0003, 2027-01-03". Until somebody adds the number it goes by the date and the address. */
+const callName = c => clean([c.number ? 'AHCO1 ' + c.number : c.cad ? 'CAD ' + c.cad : 'NO RUN NUMBER', c.date, c.number ? '' : c.address].filter(Boolean).join(', '), 100);
 const under = (item, parent) => { const p = item.getParents(); return p.hasNext() && p.next().getId() === parent.getId(); };
 /* folderFor() takes the lock itself, so it cannot be used in here. */
 const inside = (parent, name) => { const found = parent.getFoldersByName(name); while (found.hasNext()) { const f = found.next(); if (!f.isTrashed()) return f; } return parent.createFolder(name); };
@@ -1051,8 +1084,8 @@ const runReports = () => store().getProperty('RUN_REPORTS') || '';
 function callsHome() { const id = runReports(); if (id) try { const f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (err) { console.error(err); } return inside(DriveApp.getFolderById(UPLOADS), OFFICERS); }
 const officerFolder = who => inside(callsHome(), clean(who, 60) || NOBODY);
 const pdfOf = (html, name) => Utilities.newBlob(html, 'text/html', name.replace('.pdf', '.html')).getAs('application/pdf').setName(name);
-function paper(folder, name, html) {
-  const pdf = pdfOf(html, name), had = folder.getFilesByName(name);
+function paper(folder, name, pdf) {
+  const had = folder.getFilesByName(name);
   while (had.hasNext()) { const f = had.next(); if (!f.isTrashed()) { Drive.Files.update({}, f.getId(), pdf, { supportsAllDrives: true }); return; } }
   folder.createFile(pdf);
 }
