@@ -34,7 +34,7 @@ with sync_playwright() as p:
         c=b.new_context(viewport={'width':w,'height':h},permissions=['geolocation'],geolocation={'latitude':40.64,'longitude':-74.88});pg=c.new_page();pg.set_default_timeout(60000);pg.on('pageerror',lambda e:errs.append(str(e)));pg.on('console',lambda m:m.type=='error' and errs.append(m.text));pg.on('dialog',lambda d:(errs.append('dialog '+d.message),d.dismiss()))
         kinds=[None,'Structural Involvement','Hazardous Situation|Hazard Non-Chemical|Motor Vehicle Collision']+(['CO Alarm','Cancelled','Medical Support','Vehicle Fire - Passenger','Gas Leak / Gas Odor','Elevator / Escalator Rescue'] if w==800 else [])
         for t in kinds:
-            pg.goto(url);pg.wait_for_timeout(500);pg.evaluate('r=>{ATLAS.roster=async()=>r}',R);pg.click('#new');pg.wait_for_selector('#one:not([hidden])');pg.wait_for_timeout(200);pg.fill('#address','1 Example Rd');pg.fill('#number','26-00001')
+            pg.goto(url);pg.wait_for_timeout(500);pg.evaluate('r=>{ATLAS.roster=async()=>r}',R);pg.click('#new');pg.wait_for_selector('#one:not([hidden])');pg.wait_for_timeout(200);pg.fill('#address','1 Example Rd');pg.fill('#number','26-0001')
             if t: pg.evaluate("async t=>{await change(r=>{r.types=[QUESTIONS.ALL.find(p=>p.join('|')===t||p[p.length-1]===t)]});drawTypes();drawAsks()}",t)
             o=pg.evaluate(CRAWL,[['media','typestep','actstep','crewstep','finish','call'],f'{w}px']);pressed+=o['pressed']
             for k in all: all[k]+=[x for x in o[k] if x not in all[k]]
