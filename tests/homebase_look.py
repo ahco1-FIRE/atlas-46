@@ -31,6 +31,14 @@ with sync_playwright() as p:
             check('   no errors',not g.errs,g.errs);b.close()
     b,g=page(p,1366,768,1);n=len(g.context.pages);g.click('#gchat');g.wait_for_timeout(300);check('with no station setup Google Chat does not open, so nobody is left signed in, and it says why',len(g.context.pages)==n and 'station setup' in g.inner_text('#toast'))
     g.context.set_offline(True);g.evaluate("dispatchEvent(new Event('offline'))");g.wait_for_timeout(200);g.click('#gchat');check('with no internet it says so',g.is_visible('#toast') and 'needs the internet' in g.inner_text('#toast') and g.is_visible('#siteoff'));b.close()
+    b,g=page(p,1366,768,1,'#station-helper')
+    for w,h in ((1366,768),(1920,1080),(1280,720),(960,1040)):
+        g.set_viewport_size({'width':w,'height':h});v=g.evaluate("(()=>{const r=e=>document.querySelector(e).getBoundingClientRect(),a=r('#gchat'),o=['#clock','#iar','#where','#brand h1'].filter(q=>{const b=r(q);return b.width&&a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top});return [o,a.right<=innerWidth,Math.round(a.top-r('#iar').top)]})()")
+        check(f'{w}x{h} Operations Chat sits beside I Am Responding and covers nothing',not v[0] and v[1] and abs(v[2])<=2,v)
+    g.set_viewport_size({'width':1366,'height':768});g.click('#gchat');v=[g.inner_text('#gchat').strip(),g.is_visible('#chatrules'),g.is_visible('#toast')]
+    if os.environ.get('SHOTS'): g.screenshot(path=os.environ['SHOTS']+'/rules-station.png')
+    g.click('#chatrules .no');v+=[g.locator('#chatrules').count(),g.is_visible('#toast')];g.click('#gchat');g.click('#chatrules .yes');g.wait_for_timeout(200);v+=[g.inner_text('#toast')];g.wait_for_timeout(6200);g.click('#gchat');v+=[g.is_visible('#chatrules')]
+    check('Operations Chat shows the rules every time on a station, opens only after I agree',v[:5]==['Operations Chat',True,False,0,False] and 'Opening Operations Chat' in v[5] and v[6],v);b.close()
     b,g=page(p,1366,768,1,'#station-helper');g.evaluate("window.went=[];document.addEventListener('click',e=>{const a=e.target.closest('a');if(a){went.push(a.getAttribute('href'));e.preventDefault()}},true)");g.click('#links a');g.wait_for_timeout(100)
     check('pressing a website button says what is happening and ignores a second press',g.evaluate('went.join()')=='atlas46-form:members/sec-mem-signups' and 'Sign in with your own' in g.inner_text('#toast') and g.evaluate("getComputedStyle(document.querySelector('#links a')).pointerEvents")=='none',g.evaluate('went'));g.wait_for_timeout(6200);check('and the buttons work again after a moment',g.locator('.busy').count()==0);b.close()
     b,g=page(p,1366,768,1,'#station-helper');g.evaluate("localStorage.setItem('atlas46-station-draft',JSON.stringify({id:'x',station:'1',call:'',number:'',date:'2026-12-01',address:'Forgotten Rd',by:'',people:[{who:'901 Alex Sample',unit:'E461'}],step:1,report:null}))");g.reload();g.wait_for_timeout(400)
