@@ -49,7 +49,7 @@
       <label>Which call?<select id="which"></select></label>
       <div id="newcall">
         <label>Address or what happened<input id="address" maxlength="120" autocomplete="off" placeholder="Like 12 Main St, alarm"></label>
-        <div class="pair"><label>Date of call<input id="date" type="date"></label><label>Run number<input id="number" maxlength="30" autocomplete="off" spellcheck="false" placeholder="Only if you know it"></label></div>
+        <div class="pair"><label>Date of call<input id="date" type="date"></label><label>Run number, if you know it<input id="number" maxlength="30" autocomplete="off" spellcheck="false"></label></div>
       </div>
       <div class="warn" id="same" hidden><p id="sameask"></p><div class="chips"><button type="button" id="sameyes">Yes, same call</button><button type="button" id="sameno">No, a different call</button></div></div>
       <div id="bybox"><label for="by">Your line number</label><input id="by" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Like 184"><div class="chips" id="bylist"></div></div>
@@ -103,6 +103,7 @@
 <script src="callreport.js"></script>
 <script src="icons.js"></script>
 <script src="printcheck.js"></script>
+<script src="runno.js"></script>
 <script src="homebase.js"></script>
 </body>
 </html>

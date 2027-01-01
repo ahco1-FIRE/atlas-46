@@ -1,6 +1,6 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.21.4';
+const VERSION = '1.21.5';
 const FILES = [
  [
   "admin.html",
@@ -12,7 +12,7 @@ const FILES = [
  ],
  [
   "app.css",
-  "sha256-4wMpEzOoLF/8vtaTigFMo7/l+Hi+nZGC8z8pLGjQ7SQ="
+  "sha256-Of9UEWyzbf2Vf42/y3TpsWWWAqPAlyFyJ9wsDq3nUAA="
  ],
  [
   "app.js",
@@ -84,11 +84,11 @@ const FILES = [
  ],
  [
   "homebase.html",
-  "sha256-a8kl2KtKZOmab+p9nPkWRwz9dRPm5u7/P+IeztcB6qw="
+  "sha256-t8vspeVw8WLoIyaATQJzM9gBfUp4twGzqdNO/UW18AI="
  ],
  [
   "homebase.js",
-  "sha256-G94DsugfIMmvf+TrZhaTqjttaGdLcRbMa5eQZFhmLAw="
+  "sha256-7rLFUgQymPMm4shjV2mR1tbIyPKFdyylwDrHrtaQi8M="
  ],
  [
   "hose.js",
@@ -212,7 +212,7 @@ const FILES = [
  ],
  [
   "printcheck.js",
-  "sha256-qbpTFvL0LnntKDHmPtzif4E+AaPyrqNthSsON40czY4="
+  "sha256-Ehlk/jS1RkdbEHdpb398/lxTG5Qnf9a6rqpVmWiMCu4="
  ],
  [
   "questions.js",
@@ -220,15 +220,19 @@ const FILES = [
  ],
  [
   "reports.html",
-  "sha256-/7WhmYC0f7btILfdREBGuloFVHT+wej/uZ1XxnOJWbk="
+  "sha256-Pxau0fIFhovY1UUdx19gRGTRgL566gS9OU5kH2rNesU="
  ],
  [
   "reports.js",
-  "sha256-TFXyUOvOlYyIzesJWd1fGQKUZriyDmGJRK/ruL64p8o="
+  "sha256-FusV/6gjJCbs4wn8RzpJm90BoAQmRjx/qvfpYD0D56Y="
  ],
  [
   "route.js",
   "sha256-X5NfcA6ToHFYLSr6PMMsAwz0MjZlIHobOeJB3/TTXPw="
+ ],
+ [
+  "runno.js",
+  "sha256-SYpIPxF+aMsQN3AH0+E/cumqSChDhlxtiCbARBnG96s="
  ],
  [
   "sync.js",
@@ -264,7 +268,7 @@ const FILES = [
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.21.4-8fc05fab';
+const CACHE = PREFIX + '1.21.5-0a664a02';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away

@@ -29,7 +29,7 @@
     <a class="pick" id="preplan" href="plans.html" hidden>What do we know about this address?</a>
     <div class="pair">
       <label>CAD #<input id="cad" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Like 26-123456"></label>
-      <label>AHCO Call #<input id="number" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Like 26-00123"></label>
+      <label>AHCO Call #<input id="number" maxlength="30" autocomplete="off" spellcheck="false"></label>
     </div>
     <div class="pair">
       <label>Officer in charge of report<input id="by" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Name or line number"></label>
@@ -97,7 +97,7 @@
     <div id="mailoff" hidden><p class="hint">This report is private, so it cannot be sent. To send it, go to the Call tab and turn off Keep private.</p><button class="small" id="erase">Delete this report from the tablet</button></div>
     <form id="mailform">
       <p id="goesto" class="hint"></p>
-      <div id="printbox" hidden><h4>Extra copies, only if you pick them</h4><div class="chips" id="printto"></div></div>
+      <div id="printbox" hidden><h4>Extra copy, only if you pick it</h4><div class="chips" id="printto"></div></div>
       <div id="mailpeople"><h4>Email the Field Notes to</h4>
       <div class="chips" id="mailto"></div>
       <label>Someone else<input id="to" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Name, line number or company email"></label>
@@ -118,6 +118,7 @@
 <script src="neris.js" defer></script>
 <script src="questions.js" defer></script>
 <script src="callreport.js" defer></script>
+<script src="runno.js" defer></script>
 <script src="reports.js" defer></script>
 </body>
 </html>

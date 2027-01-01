@@ -7,8 +7,8 @@ const PRINTS = (() => {
   const save = () => { for (const [id, t] of Object.entries(at.done)) if (Date.now() - t > WEEKS) delete at.done[id]; try { localStorage.setItem(KEY, JSON.stringify(at)); } catch { /* kept in memory until the page closes */ } look(); };
   const had = id => !!read().done[id], when = t => new Date(t).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   /* Hands one page to the printer. With silent printing this takes a moment. A print window waits for a person, so it takes long. */
-  async function hand(id, html) {
-    const t = Date.now(), ok = await paper(html); read();
+  async function hand(id, page) {
+    const t = Date.now(), ok = await (typeof page === 'string' ? paper(page) : printOut(page)); read();
     if (ok) { at.last = Date.now(); at.slow = Date.now() - t > SLOW; if (id) at.done[id] = Date.now(); } else at.broke = Date.now();
     if (ok) delete at.broke; save(); return ok;
   }

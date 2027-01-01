@@ -139,3 +139,9 @@ footer a{color:var(--soft);padding:.6rem 1rem;margin:-.6rem 0}
 .pull{display:grid;gap:.7rem}.pull p{margin:0}.pull .who{margin:0;padding:0;list-style:none;display:grid;gap:.4rem;font-size:1.2rem}.pull .who b{color:var(--soft);margin-right:.4rem}
 .pull{margin-bottom:.8rem}
 .pull #pull{width:100%}
+
+/* the run number box: "27-0" is already there, three digits to type */
+.runno { display: flex; align-items: stretch; }
+.runno b { display: flex; align-items: center; padding: 0 10px 0 2px; font-size: 1.25em; white-space: nowrap; }
+.runno b:empty { display: none; }
+.runno input { flex: 1; min-width: 0; margin: 0; }

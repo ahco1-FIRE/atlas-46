@@ -37,8 +37,8 @@ const DRAFT = 'atlas46-station-draft', IDLE = 5 * 60000;
 const two = n => String(n).padStart(2, '0'), today = () => { const d = new Date(); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
 const nice = d => { const [y, m, n] = d.split('-').map(Number); return new Date(y, m - 1, n).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }); };
 const people = n => `${n} ${n === 1 ? 'person' : 'people'}`;
-/* The same rule as Field Notes: 105, 26 105 and 26-105 all become 26-00105. */
-const callNo = (t, date) => { const yy = date.slice(2, 4), m = /^(\d\d)[\s\/.-]+(\d{1,5})$/.exec(t.trim()) || /^()(\d{1,4})$/.exec(t.trim()) || new RegExp(`^(${yy})(\\d{5})$`).exec(t.trim()); return m && +m[2] ? `${m[1] || yy}-${m[2].padStart(5, '0')}` : t.trim(); };
+/* The same rule as Field Notes: 3, 27 3 and 27-003 all become 27-0003. See runno.js. */
+const callNo = (t, date) => RUNNO.full(t, date.slice(2, 4));
 const byLine = (a, b) => { const x = /\d/.test(a.split(' ')[0]), y = /\d/.test(b.split(' ')[0]); return y - x || a.localeCompare(b, 'en', { numeric: true }); };
 const nameOf = who => who.replace(/^\S*\d\S*\s+/, '').toLowerCase();
 const match = (list, find) => { const words = find.toLowerCase().split(/\s+/).filter(Boolean); return list.filter(w => { const l = w.toLowerCase(), parts = l.split(/[\s,'\u2019-]+/); return words.every(x => l.startsWith(x) || parts.some(p => p.startsWith(x))); }); };
@@ -55,6 +55,10 @@ const placeKey = v => { const s = String(v || '').toLowerCase().replace(/[^a-z0-
 /* Chrome adds the date and a web address to every page it prints. A form that names those corners itself, even as empty, is left alone. */
 const BARE = `<style>@page{${['top-left', 'top-center', 'top-right', 'bottom-left', 'bottom-center', 'bottom-right'].map(x => `@${x}{content:""}`).join('')}}</style>`;
 const paper = html => new Promise(ok => { const f = document.createElement('iframe'); f.className = 'paper'; f.srcdoc = html.replace('</head>', BARE + '</head>'); f.onload = () => { setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); ok(true); } catch { ok(false); } setTimeout(() => f.remove(), 60000); }, 150); }; document.body.append(f); });
+/* A page that is already a PDF, filled in on the company's own form. */
+const paperFile = b64 => new Promise(ok => { const u = URL.createObjectURL(new Blob([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], { type: 'application/pdf' })), f = document.createElement('iframe'); f.className = 'paper'; f.src = u; const late = setTimeout(() => { f.remove(); ok(false); }, 30000); /* a page that never opens must not hold up the next one */ f.onload = () => { clearTimeout(late); setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); ok(true); } catch { ok(false); } setTimeout(() => { f.remove(); URL.revokeObjectURL(u); }, 60000); }, 900); }; document.body.append(f); });
+/* If Chrome is set to download PDF files instead of opening them, a PDF would print as a blank page. Then the older sheet is asked for. */
+const noPdf = () => navigator.pdfViewerEnabled === false, printOut = a => a.pdf ? paperFile(a.pdf) : paper(a.html);
 /* What an officer already filled in on a tablet. Station 1 checks it and files it, because the station is what prints and what the members are emailed. */
 const fromField = c => (c && c.field || []).filter(x => x.report).slice(-1)[0], came = c => (fromField(c) || {}).report;
 /* A test page sent here by an administrator. */
@@ -63,7 +67,7 @@ async function printSent(id) {
   if ((failed.get(id) || 0) > 2) return; /* tried three times. It is tried again after the page is opened again. */
   if (!handed.has(id) && !PRINTS.had(id)) {
     const a = await ATLAS.desk('paper', { job: id }); if (a.gone) return;
-    try { if (!await PRINTS.hand(id, a.html)) throw new Error('The print window did not open'); handed.add(id); } catch (err) { console.error(err); failed.set(id, (failed.get(id) || 0) + 1); return; }
+    try { if (!await PRINTS.hand(id, a)) throw new Error('The print window did not open'); handed.add(id); } catch (err) { console.error(err); failed.set(id, (failed.get(id) || 0) + 1); return; }
   }
   await ATLAS.desk('printed', { job: id });
 }
@@ -71,7 +75,7 @@ async function printSent(id) {
 /* Two Home Base windows on one computer must not both print the same sheet. The first one holds the job, and the other takes over when it closes. */
 let printer = !navigator.locks;
 if (navigator.locks) navigator.locks.request('atlas46-print', () => { printer = true; printJobs(); return new Promise(() => {}); }).catch(() => { printer = true; });
-async function printJobs() { if (printing || !printer || !recent) return; printing = true; try { for (const j of recent.jobs || []) { /* a page that was handed over is never printed again, even if Google is too busy to hear about it */ if (PRINTS.had(j.id) || await PRINTS.hand(j.id, j.html)) await ATLAS.desk('printed', { call: j.call, job: j.id }).catch(() => {}); } recent.jobs = []; for (const id of recent.prints || []) await printSent(id); recent.prints = []; } catch { /* asked for again at the next check */ } finally { printing = false; PRINTS.look(); } }
+async function printJobs() { if (printing || !printer || !recent) return; printing = true; try { for (const j of recent.jobs || []) { /* a page that was handed over is never printed again, even if Google is too busy to hear about it */ if (!PRINTS.had(j.id)) { let a = j; if (j.form && !(noPdf() && j.html)) { a = await ATLAS.desk('paper', { call: j.call, job: j.id }); if (a.gone) continue; } if (!await PRINTS.hand(j.id, a)) continue; } await ATLAS.desk('printed', { call: j.call, job: j.id }).catch(() => {}); } recent.jobs = []; for (const id of recent.prints || []) await printSent(id); recent.prints = []; } catch { /* asked for again at the next check */ } finally { printing = false; PRINTS.look(); } }
 
 /* ---- the first screen ---- */
 async function waiting() { return (await ATLAS.status()).list.filter(e => e.attend); }
@@ -114,7 +118,7 @@ function startForm(c, station) {
   if (!same) { const had = c && c.stations[station]; draft = { id: had ? had.id : crypto.randomUUID(), station, call: c ? c.id : '', was: c ? c.id : '', number: c ? c.number : '', date: c ? c.date : today(), address: c ? c.address || '' : '', by: had ? had.by : '', people: had ? had.people.map(p => ({ who: p.who, unit: p.unit, ...(p.guest ? { guest: 1 } : {}) })) : [], step: 1, report: station === '1' && station === st ? structuredClone(had && had.report || came(c) || (c && c.type ? { type: c.type } : {})) : null }; }
   openForm();
 }
-function openForm() { if (draft.step === 2) draft.step = 1; picked.clear(); const typed = draft.station !== st, always = typed ? '' : '1'; sheetAt = new Set(typed ? [] : ['1', st]); printers($('sheetprinters'), sheetAt, always); armed = false; $('same').hidden = true; for (const k of ['number', 'date', 'address', 'by']) $(k).value = draft[k]; $('date').max = today(); $('find').value = ''; $('formmsg').textContent = $('pullmsg').textContent = ''; keep(); show('form'); drawForm(); if (!draft.call && !draft.address) $('address').focus(); }
+function openForm() { if (draft.step === 2) draft.step = 1; picked.clear(); const typed = draft.station !== st, always = typed ? '' : '1'; sheetAt = new Set(typed ? [] : ['1', st]); printers($('sheetprinters'), sheetAt, always + (typed || st !== '2' ? '' : '2')); armed = false; $('same').hidden = true; for (const k of ['number', 'date', 'address', 'by']) $(k).value = draft[k]; $('date').max = today(); $('find').value = ''; $('formmsg').textContent = $('pullmsg').textContent = ''; keep(); show('form'); drawForm(); if (!draft.call && !draft.address) $('address').focus(); }
 /* People a tablet submitted for this call who are not on this sheet, or on the other station's, yet. */
 const fromTablets = (call, listed) => (call.field || []).map(x => ({ from: x.from, people: x.people.filter(p => p.unit && !listed.has(nameOf(p.who))) })).filter(x => x.people.length);
 const alreadyOn = call => new Set([...draft.people.map(p => nameOf(p.who)), ...Object.keys(call.stations || {}).filter(s => s !== draft.station).flatMap(s => call.stations[s].people.map(p => nameOf(p.who)))]);
@@ -153,8 +157,9 @@ function drawForm() {
 }
 $('which').addEventListener('change', () => { const c = recent.list.find(x => x.id === $('which').value); draft.call = c ? c.id : ''; draft.other = false; armed = false; $('same').hidden = true; if (c) { draft.number = c.number; draft.date = c.date; draft.address = c.address || ''; } else { draft.number = draft.address = ''; draft.date = today(); } for (const k of ['number', 'date', 'address']) $(k).value = draft[k]; keep(); $('which').blur(); drawForm(); });
 for (const k of ['number', 'address', 'by']) $(k).addEventListener('input', () => { draft[k] = $(k).value.trim(); draft.other = armed = false; $('same').hidden = true; keep(); if (k === 'by') drawForm(); });
+const drawNumber = RUNNO.box($('number'), () => ((draft && draft.date) || today()).slice(2, 4)); RUNNO.box($('run'), () => (((recent && recent.list || []).find(x => x.id === open) || {}).date || today()).slice(2, 4));
 $('number').addEventListener('change', () => { draft.number = $('number').value = callNo($('number').value, draft.date || today()); keep(); });
-$('date').addEventListener('change', () => { draft.date = $('date').value; draft.other = false; keep(); });
+$('date').addEventListener('change', () => { draft.date = $('date').value; drawNumber(); draft.number = $('number').value; draft.other = false; keep(); });
 $('by').addEventListener('change', () => { const only = members.filter(w => w.split(' ')[0].toLowerCase() === draft.by.toLowerCase()); if (only.length === 1) { $('by').value = draft.by = only[0]; keep(); drawForm(); } });
 $('find').addEventListener('input', drawForm);
 /* Type a line number, press Enter, and that person is picked. Only when it can mean one person: a guess would put the wrong name on a call. */
@@ -163,7 +168,8 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && !document.querySele
 let guest = false; $('guest').onclick = () => { guest = !guest; drawForm(); };
 /* The two chiefs' names at the top of the form come from the member list, never from the code. */
 const chiefs = () => { const at = w => (roster.find(m => String(m[3] || '').split(',').some(x => x.trim() === w)) || [])[1] || ''; return { chief: at('Chief'), deputy: at('Deputy Chief') }; };
-$('formprint').onclick = async () => { await paper(stationPage(draft, draft.station, draft, false, chiefs())); if (wrote(draft.report)) await paper(callPage({ ...draft, oic: (recent.list.find(c => c.id === draft.call) || {}).oic || '' }, draft.report, draft.people.map(p => ({ who: p.who, units: [p.unit] })), draft.by)); };
+/* Print without filing: on the company form when the internet is there, on the built-in sheet when it is not. */
+$('formprint').onclick = async () => { const b = $('formprint'); b.disabled = true; try { const oic = (recent.list.find(c => c.id === draft.call) || {}).oic || '', a = navigator.onLine === false || noPdf() ? null : await Promise.race([ATLAS.desk('paper', { attend: { ...draft, oic } }), new Promise((_, no) => setTimeout(no, 20000))]).catch(() => null); if (a && a.pdf) { await paperFile(a.pdf); return; } await paper(stationPage(draft, draft.station, draft, false, chiefs())); if (wrote(draft.report)) await paper(callPage({ ...draft, oic: (recent.list.find(c => c.id === draft.call) || {}).oic || '' }, draft.report, draft.people.map(p => ({ who: p.who, units: [p.unit] })), draft.by)); } finally { b.disabled = false; } };
 function step(n) { draft.step = n; picked.clear(); keep(); if (n === 2) { const crews = {}; for (const p of [...draft.people].sort((a, b) => byLine(a.who, b.who))) (crews[p.unit] = crews[p.unit] || []).push(p.who); drawReport($('report'), draft.report, crews, keep); const f = fromField(recent.list.find(x => x.id === draft.call)); if (f && draft.station === st) $('report').prepend(make('p', `${f.from} already filled this in from the field. Check it and submit. This is the copy that prints.`, 'already')); } $('formmsg').textContent = ''; drawForm(); scrollTo(0, 0); }
 $('step1').onclick = () => step(1); $('step2').onclick = () => submit(true);
 let twin = null; $('sameyes').onclick = () => { draft.call = twin.id; draft.number = twin.number; draft.address = twin.address; draft.date = twin.date; $('same').hidden = true; keep(); drawForm(); submit(); }; $('sameno').onclick = () => { draft.other = true; $('same').hidden = true; keep(); submit(); };
@@ -190,15 +196,15 @@ async function submit(next) {
 }
 $('submit').onclick = () => submit();
 /* "Filed" is said only after the company Drive answered. */
-const copies = t => !t || t.off ? '' : (t.failed ? ' The emailed copies did NOT go out.' : t.sent ? ' Everybody on it was emailed a copy' + (t.missing.length ? `, except ${t.missing.join(', ')} (no company email).` : '.') : ' Nobody on it has a company email, so no copies went out.');
+const copies = t => t && t.later ? ` Everybody on the call gets ONE email, about ${t.minutes} minutes after the last sheet is in${(t.missing || []).length ? `. No company email for ${t.missing.join(', ')}` : ''}.` : !t || t.off ? '' : (t.failed ? ' The emailed copies did NOT go out.' : t.sent ? ' Everybody on it was emailed a copy' + (t.missing.length ? `, except ${t.missing.join(', ')} (no company email).` : '.') : ' Nobody on it has a company email, so no copies went out.');
 /* Where each page went. */
 const paperWords = (printed, kind) => ['1', '2'].map(s => { const w = (printed || {})[kind + '@' + s]; return w === 'emailed' ? `Sent to the Station ${s} printer.` : w === 'waiting' ? `Station ${s} prints it.` : w === 'done' ? `Printed at Station ${s}.` : w === 'failed' ? `It did NOT print at Station ${s}.` : w === 'none' ? `Station ${s} has no printer set up, so nothing printed there.` : ''; }).filter(Boolean).join(' ');
 /* The two printer buttons. A Station 2 sheet always prints at Station 1, because that takes the place of the fax. */
-function printers(box, on, always) { box.replaceChildren(make('span', 'Print at'), ...['1', '2'].map(s => { const b = make('button', 'Station ' + s); b.type = 'button'; b.setAttribute('aria-pressed', on.has(s)); b.disabled = always === s; b.onclick = () => { if (on.has(s)) on.delete(s); else on.add(s); printers(box, on, always); }; return b; })); }
+function printers(box, on, always) { box.replaceChildren(make('span', 'Print at'), ...['1', '2'].map(s => { const b = make('button', 'Station ' + s); b.type = 'button'; b.setAttribute('aria-pressed', on.has(s)); b.disabled = always.includes(s); b.onclick = () => { if (on.has(s)) on.delete(s); else on.add(s); printers(box, on, always); }; return b; })); }
 let sheetAt = new Set(), callAt = new Set();
 async function settled() {
   if (!sentIds.size) return; const left = new Set((await waiting()).map(e => e.id)), done = [...sentIds].filter(([id]) => !left.has(id)); if (!done.length) return; done.forEach(([id]) => sentIds.delete(id)); await refresh();
-  for (const [id, [at, what]] of done) { const c = recent.list.find(x => Object.values(x.stations).some(y => y.id === id)), k = at.slice(-1), p = c ? paperWords(c.printed, k) + (c.printed['f' + k + '@1'] ? ' The call report prints with it.' : '') : ''; toast(`Filed: ${at}, ${what}. ${p}${c ? copies(c.told[k]) : ''}`, !/NOT|no printer/.test(p)); }
+  for (const [id, [at, what]] of done) { const c = recent.list.find(x => Object.values(x.stations).some(y => y.id === id)), k = at.slice(-1), p = c ? paperWords(c.printed, k) + (c.printed['f' + k + '@1'] ? ' The call report prints with it.' : '') : ''; toast(`Filed: ${at}, ${what}. ${p}${c ? copies(c.told.all) : ''}`, !/NOT|no printer/.test(p)); }
 }
 
 /* ---- one call, for the officer: who is on it, the run number, and off it goes ---- */

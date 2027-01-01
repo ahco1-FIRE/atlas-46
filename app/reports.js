@@ -262,7 +262,7 @@ function toast(t) { clearTimeout(toastTimer); $('toast').textContent = t; $('toa
 const handed = (how, t) => how === 'officer' ? [`Submitted ${t}. ${report.by || 'The officer in charge'} was sent the link.`, 'good'] : how === 'captain' ? [`Submitted ${t}. The Captain was sent the link.`, 'good'] : how === 'same' ? [`Submitted ${t}. Nothing had changed, so nobody was emailed again.`, 'good'] : how === 'loose' ? [`Saved for the record ${t}, but these notes have no address or call number, so no officer was told. Add one and submit again.`, 'wait'] : [`Saved for the record ${t}. The email to the officer did NOT go. Tell them yourself.`, 'wait'];
 const papers = (r, at, how) => ((r.crew || []).length ? wrote(r.form) ? 'Attendance and run report: ' : 'Attendance: ' : 'Run report: ') + (how === 'none' ? `NOT printed. Station ${at} has no printer set. Tell an administrator.` : how === 'failed' ? `NOT printed at Station ${at}. Submit again.` : how === 'done' ? `sent to the printer at Station ${at}.` : how === 'old' ? `not confirmed. Look for it at Station ${at}.` : how === 'waiting' ? `sent to Station ${at}. Printing now.` : how === 'asleep' ? `NOT printed yet. The Station ${at} computer is off or has no internet. It prints when that computer is back on.` : `sent to the Station ${at} printer.`);
 /* The members who were emailed the attendance. */
-const copied = t => !t || t.off ? '' : t.failed ? 'The members on the attendance were NOT emailed their copies.' : (t.sent ? `${t.sent} member${t.sent === 1 ? '' : 's'} emailed a copy of the attendance.` : '') + ((t.missing || []).length ? ` No company email for ${t.missing.join(', ')}.` : '');
+const copied = t => t && t.later ? `Everybody on the call gets one email, about ${t.minutes} minutes after the last sheet is in.${(t.missing || []).length ? ` No company email for ${t.missing.join(', ')}.` : ''}` : !t || t.off ? '' : t.failed ? 'The members on the attendance were NOT emailed their copies.' : (t.sent ? `${t.sent} member${t.sent === 1 ? '' : 's'} emailed a copy of the attendance.` : '') + ((t.missing || []).length ? ` No company email for ${t.missing.join(', ')}.` : '');
 function announce(all, proof, waiting) {
   const now = new Map([...proof].map(([id, v]) => [id, [v.report || 0, (v.mails || []).length]]));
   if (told) for (const r of all) {
@@ -288,13 +288,13 @@ function drawReceipts(s, got, open) {
   if (!mine.length && !r.dirty && !pressed && $('mailmsg').textContent.startsWith('No internet. Saved')) $('mailmsg').textContent = '';
   $('receipts').replaceChildren(...rows); $('mailgo').disabled = pressed || !hasAny(r); $('mailgo').textContent = pressed ? 'Sending' : 'Submit';
 }
-/* A tablet files quietly: the call folder, the folder of record and the officer's link. The station computers print and email the members by themselves. A tablet does it only when somebody picks it here, so nothing comes out twice. Field Notes never print. */
+/* Jason, 1 January 2027: a tablet works the way Station 1 does. Submit files everything in the call folder and the folder of record, prints the attendance and the run report at Station 1, emails everybody on the attendance, and sends the officer in charge the link. Station 2 is one extra tap. Field Notes never print. */
 let presses = {}, extra = new Set();
 function drawPresses() {
-  const r = report, on = (r.crew || []).length, form = wrote(r.form), l = [...(on || form ? ['1', '2'].filter(at => presses[at]).map(at => ['print' + at, 'Print at Station ' + at]) : []), ...(on ? [['copies', 'Email everybody on the attendance']] : [])]; for (const k of [...extra]) if (!l.some(x => x[0] === k)) extra.delete(k); $('printbox').hidden = !l.length;
+  const r = report, on = (r.crew || []).length, form = wrote(r.form), l = (on || form) && presses[2] ? [['print2', 'Print at Station 2 too']] : []; for (const k of [...extra]) if (!l.some(x => x[0] === k)) extra.delete(k); $('printbox').hidden = !l.length;
   $('printto').replaceChildren(...l.map(([k, words]) => { const b = tile(words, '', extra.has(k)); b.type = 'button'; b.id = k; b.onclick = () => { extra.has(k) ? extra.delete(k) : extra.add(k); drawPresses(); }; return b; }));
   const what = [r.quick ? '' : 'Field Notes', on ? 'attendance' : '', form ? 'run report' : ''].filter(Boolean), list = what.length > 1 ? what.slice(0, -1).join(', ') + ' and ' + what.slice(-1) : what[0];
-  $('goesto').textContent = `${list ? `The ${list} ${what.length > 1 || !r.quick ? 'go' : 'goes'} to the call folder and the folder of record.` : 'Nothing is filled in yet.'} ${r.by ? r.by + ' gets the link.' : 'Nobody is in charge yet, so the Captain gets the link.'} The station computers print and email the members when their sheets are filed.`;
+  $('goesto').textContent = `${on ? 'Only the officer in charge should submit attendance from a tablet. ' : ''}${list ? `The ${list} ${what.length > 1 || !r.quick ? 'go' : 'goes'} to the call folder and the folder of record.` : 'Nothing is filled in yet.'} ${r.by ? r.by + ' gets the link.' : 'Nobody is in charge yet, so the Captain gets the link.'}${on || form ? presses[1] ? ` The ${[on ? 'attendance' : '', form ? 'run report' : ''].filter(Boolean).join(' and ')} ${on && form ? 'print' : 'prints'} at Station 1.` : ' Station 1 has no printer set yet, so nothing prints there.' : ''}${on ? ' Everybody on the call gets one email, after the last sheet is in.' : ''}`;
   $('sendtitle').textContent = r.quick ? 'Submit this report' : 'Submit these notes'; $('morebox').hidden = $('mailpeople').hidden = !!r.quick; $('gofull').hidden = !r.quick; $('private').hidden = !!r.quick;
 }
 /* ---- the run report: the boxes of Form 14. Saved a moment after each change, and before the screen changes. ---- */
@@ -443,7 +443,7 @@ async function enter() {
     if (typeof old.aiddept === 'string') { old.aidother = old.aiddept; delete old.aiddept; }
     const cars = Object.keys(old).filter(k => /^vehicle\d$/.test(k)).sort(); if (cars.length) { old.vehicles = [...(old.vehicles || []), ...cars.map(k => ({ notes: old[k] }))]; cars.forEach(k => delete old[k]); }
     for (const k of FIELDS) $(k).value = report[k] || ''; showPlan();
-    step = STEPS[0][0]; showStep(); $('one').inert = false; /* the first tab is ready to type in at once. The rest fills in behind it. */
+    drawNumber(); step = STEPS[0][0]; showStep(); $('one').inert = false; /* the first tab is ready to type in at once. The rest fills in behind it. */
     roster = await ATLAS.roster(); $('bylist').hidden = true; sendTo = new Map(); sendAll = wholeRoster = false; $('to').value = '';
     opened = finding = ''; everyone = false; extraType = false; typeCat = actCat = placeCat = ''; members = roster.map(whoIs).sort(byLine); past = (await db('reports', 'readonly', s => s.getAll())).sort((a, b) => b.started - a.started); before = past.flatMap(q => (q.crew || []).map(c => c.who).reverse()); lastCall = past.find(q => q.id !== report.id && (q.crew || []).length); seeAll.clear(); drawPrivate(); drawMail(); drawTypes(); drawAsks(); await drawItems(); }
   else finishAll();
@@ -461,8 +461,8 @@ async function fromRecon() {
   const old = (await db('reports', 'readonly', s => s.getAll())).filter(q => same(q.address || '') && Date.now() - q.started < 12 * 36e5).sort((a, b) => b.started - a.started)[0], r = old || { ...blank(), address, recon: address };
   if (!old) await keep(r); history.replaceState(null, '', '#' + r.id);
 }
-/* The RMS writes a call as 26-00105. Officers type 105, 26 105 or 26-105. All of them become the RMS form, using the year the call was started, so one call is never filed two ways. Anything else is left exactly as typed. */
-const callNo = (t, started) => { const yy = String(new Date(started).getFullYear()).slice(2), m = /^(\d\d)[\s\/.-]+(\d{1,5})$/.exec(t.trim()) || /^()(\d{1,4})$/.exec(t.trim()) || new RegExp(`^(${yy})(\\d{5})$`).exec(t.trim()); return m && +m[2] ? `${m[1] || yy}-${m[2].padStart(5, '0')}` : t.trim(); };
+/* Every run number is written 27-0003, with the year the call was started, so one call is never filed two ways. See runno.js. */
+const yearOf = started => String(new Date(started || Date.now()).getFullYear()).slice(2), callNo = (t, started) => RUNNO.full(t, yearOf(started)), drawNumber = RUNNO.box($('number'), () => yearOf(report && report.started));
 async function fixNumber() { const r = report; if (!r || !r.number) return; const n = callNo(r.number, r.started); if (n === r.number) return; $('number').value = n; await change(q => { q.number = n; }); await state(); }
 $('number').addEventListener('change', () => { fixNumber().catch(() => {}); });
 for (const k of FIELDS) $(k).addEventListener('input', () => { change(r => { r[k] = $(k).value.trim(); }).then(state); });
@@ -918,8 +918,8 @@ $('mailform').onsubmit = async e => {
   if (typed) sendTo.set(typed, typed);
   if (pressed) return; pressed = true; const stop = t => { pressed = false; say(t); };
   if (r.quick) { try { await saveAnswers(); } catch { return stop('NOT saved. This tablet may be out of space.'); } if (!callable(r)) return stop('Which call was it? Add the address or a call number on the Call tab.'); if (!(r.crew || []).length && !Object.keys(r.form || {}).length) return stop('Add the people on the call, or fill in the run report, first.'); }
-  $('mailgo').disabled = true; $('mailgo').textContent = 'Sending'; const at = ['1', '2'].filter(n => extra.has('print' + n)), copies = extra.has('copies'); extra = new Set();
-  const list = r.quick ? [] : [...new Map([...(sendAll ? officers() : []), ...sendTo])], names = ['the company Drive', ...at.map(n => `the Station ${n} printer`), ...(copies ? ['everybody on the attendance'] : []), ...(r.quick ? [] : [...(sendAll ? ['all officers'] : []), ...sendTo.values()])].join(', '); sendTo = new Map(); sendAll = false; $('to').value = ''; drawMail();
+  $('mailgo').disabled = true; $('mailgo').textContent = 'Sending'; const at = extra.has('print2') ? ['2'] : [], sheets = (r.crew || []).length || wrote(r.form), copies = !!(r.crew || []).length; extra = new Set();
+  const list = r.quick ? [] : [...new Map([...(sendAll ? officers() : []), ...sendTo])], names = ['the company Drive', ...(sheets ? (presses[1] ? ['1', ...at] : at).map(n => `the Station ${n} printer`) : []), ...(copies ? ['everybody on the attendance'] : []), ...(r.quick ? [] : [...(sendAll ? ['all officers'] : []), ...sendTo.values()])].join(', '); sendTo = new Map(); sendAll = false; $('to').value = ''; drawMail();
   try {
   await saveAnswers(); await savePhotoText(); clearTimeout(timer); await finishAll(); /* the newest report goes first, then the emails */
   const queued = (await ATLAS.status()).list, sum = String(r.changed);
