@@ -16,6 +16,7 @@ self.PLANS = (() => {
   }
   const YARD = 1.11195; /* one step on the map, north to south, in meters */
   const FEET = 3.28084;
+  const DRY = /OUT OF SERVICE|\bOOS\b/i, MAYBE = 'POTENTIALLY IN SERVICE, not confirmed';
 
   function open(D) {
     const P = D.places, N = P.n.length, squeeze = Math.cos((D.from[1] + D.size[1] / 2e5) * Math.PI / 180);
@@ -45,15 +46,32 @@ self.PLANS = (() => {
     D.hydrants = D.hydrants.filter(h => {
       const name = h.t || '', src = h.source || '', all = `${name} ${h.notes || ''}`; h.pvt = /PVT|PRIVATE/i.test(name);
       if (/not for fire/i.test(all)) { h.ok = 0; h.s = 'Not for fire department use'; return true; }
-      const fill = /DRY HYD|TANK|LAKE|POND|RIVER|STREAM|RESERVOIR|CISTERN|POOL/i.test(src) || /DRAFT|CIST|POND|TANK/i.test(name), foam = /MONITOR/i.test(src) || /^HYDRANT MONITOR/i.test(h.notes || '') || /FDC/i.test(name);
-      if (!fill && !foam) return true;
-      D.items.push({ i: h.i, k: kindNo(fill ? 'Fill site' : 'Foam monitor or connection'), t: name, n: [h.ok ? '' : 'OUT OF SERVICE', h.notes, h.size && 'Outlets ' + h.size, h.thread && !/^(N\/A|NONE)$/i.test(h.thread) && 'Thread ' + h.thread].filter(Boolean).join('. '), a: h.addr || '', x: h.x, y: h.y, d: [], ...(h.co ? { co: h.co } : {}) }); return false;
+      const fill = /DRY HYD|TANK|LAKE|POND|RIVER|STREAM|RESERVOIR|CISTERN|POOL/i.test(src) || /DRAFT|CIST|POND|TANK/i.test(name), foam = /MONITOR/i.test(src) || /^HYDRANT MONITOR/i.test(h.notes || ''), fdc = /\bFDC\b/i.test(name);
+      if (!fill && !foam && !fdc) return true;
+      D.items.push({ i: h.i, k: kindNo(fdc ? 'FDC' : fill ? 'Fill site' : 'Foam monitor or connection'), t: name, n: [h.ok ? '' : 'OUT OF SERVICE', h.notes, h.size && 'Outlets ' + h.size, h.thread && !/^(N\/A|NONE)$/i.test(h.thread) && 'Thread ' + h.thread].filter(Boolean).join('. '), a: h.addr || '', x: h.x, y: h.y, d: [], ...(h.co ? { co: h.co } : {}), ...(/SEASONAL/i.test(src) ? { season: 1 } : {}) }); return false;
     });
+    /* An FDC filed under another name, going by its own title or the first word of its own note. */
+    D.items.forEach(m => { if (/^(FDC|Fire Department Connection)$/i.test((m.t || '').trim()) || (D.kinds[m.k] === 'Standpipe Connection' && /^\W*FDC\b/i.test(m.n || ''))) m.k = kindNo('FDC'); });
     (D.stations || []).forEach(s => D.items.push({ k: kindNo('Fire house'), t: s.name, n: '', a: `${s.addr}, ${s.town}`, x: s.x, y: s.y, d: [], st: s.no, src: 'Hunterdon County directory, December 2026' }));
     /* Landing zones and fill sites, one entry each. The company's list has some of them twice, under two numbers. sites is the list after every one was checked against its coordinates and the 2025 aerial photo. */
-    { const drop = new Set(); for (const s of D.sites || []) { const l = s.ids.map(i => D.items.find(m => String(m.i) === i)).filter(Boolean); if (!l.length) continue; const m = l[0]; Object.assign(m, { site: s, x: s.x, y: s.y, k: s.t === 'F' ? kindNo('Fill site') : m.k, t: s.name, n: [s.gal && `${s.gal.toLocaleString()} gallons`, s.note.replace(/\.$/, ''), s.tags && `On the list as ${s.tags}`].filter(Boolean).join('. ') }); l.slice(1).forEach(q => drop.add(q)); if (s.t === 'L') D.items.forEach(q => { if (D.kinds[q.k] === 'Airport or heliport' && Math.hypot(q.x - s.x, q.y - s.y) < 40) drop.add(q); }); } if (drop.size) D.items = D.items.filter(m => !drop.has(m)); }
+    { const drop = new Set(); for (const s of D.sites || []) { const l = s.ids.map(i => D.items.find(m => String(m.i) === i)).filter(Boolean); if (!l.length) continue; const m = l[0]; Object.assign(m, { site: s, x: s.x, y: s.y, k: s.t === 'F' ? kindNo('Fill site') : m.k, t: s.name, season: l.some(q => q.season) ? 1 : 0, n: [l.some(q => q.season) && 'Listed as SEASONAL: the water can be low or gone', s.gal && `${s.gal.toLocaleString()} gallons`, s.note.replace(/\.$/, ''), s.tags && `On the list as ${s.tags}`].filter(Boolean).join('. ') }); l.slice(1).forEach(q => drop.add(q)); if (s.t === 'L') D.items.forEach(q => { if (D.kinds[q.k] === 'Airport or heliport' && Math.hypot(q.x - s.x, q.y - s.y) < 40) drop.add(q); }); } if (drop.size) D.items = D.items.filter(m => !drop.has(m)); }
+    /* PUBLISHED means one thing: the company put it on its own list with a fill site number, and the list does not contradict itself. pub in sites overrides that, 1 or 0, when the officers decide. Everything else that holds water is ALTERNATIVE, and no screen may offer it as a published one. */
+    D.items.forEach(m => { const k = D.kinds[m.k]; if (k === 'Fill site' || k === 'Non-Hydrant Water Source') m.k = kindNo(m.site && !m.co && (m.site.pub ?? (m.site.tags && !m.site.ask)) && !DRY.test(m.t + m.n) ? 'Published fill site' : 'Alternative fill site');
+      /* Jason, 1 January 2027: on the list is not proof that it works. Until sure says who checked it and when, it is POTENTIALLY in service, and the note says so on every screen. */
+      if (D.kinds[m.k] === 'Published fill site') { m.sure = m.site.sure || ''; m.n = `${m.sure ? `Confirmed in service, ${m.sure}` : MAYBE}. ${m.n}`; } });
     /* A company crossing pin on top of the same federal crossing is one crossing. The federal one has the ID, the milepost and the number to call. */
     { const no = n => D.kinds.indexOf(n), a = no('Railroad crossing ID'), b = no('Railroad Crossing'), ids = D.items.filter(m => m.k === a); if (ids.length) D.items = D.items.filter(m => m.k !== b || !ids.some(q => meters(m.x, m.y, q.x, q.y) < 40)); }
+    /* Ponds and lakes of an acre or more, from the state water map, each with one water tower on the water itself. Left out where a company pin or a possible draft spot already marks it. */
+    { const run = s => { const o = []; let x = 0, y = 0; for (let i = 0; i < s.length; i += 2) o.push([x += s[i], y += s[i + 1]]); return o; }, wet = ['Published fill site', 'Alternative fill site', 'Possible draft spot'], pins = D.items.filter(m => wet.includes(D.kinds[m.k])), done = [];
+      /* The closest edge, minus when the spot is on dry land. */
+      const deep = (R, x, y) => { let b = 1e9, on = false; for (const p of R) for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [x1, y1] = p[j], [x2, y2] = p[i], ax = (x2 - x1) * squeeze, ay = y2 - y1, px = (x - x1) * squeeze, py = y - y1, t = Math.max(0, Math.min(1, (px * ax + py * ay) / (ax * ax + ay * ay || 1))); b = Math.min(b, Math.hypot(px - t * ax, py - t * ay)); if ((y1 > y) !== (y2 > y) && x < (x2 - x1) * (y - y1) / (y2 - y1) + x1) on = !on; } return (on ? b : -b) * YARD; };
+      for (const [name, acres, rings] of [...D.ponds || []].sort((a, b) => b[1] - a[1])) {
+        if (acres < 1) break; if (/\b(CREEK|RIVER|BROOK|BRANCH)$/i.test(name)) continue; const R = rings.map(run), X = R[0].map(q => q[0]), Y = R[0].map(q => q[1]), x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y);
+        if (acres < 10 && pins.some(m => m.x > x0 - 80 && m.x < x1 + 80 && m.y > y0 - 80 && m.y < y1 + 80 && deep(R, m.x, m.y) > -60)) continue;
+        let best = [-1e9]; for (let i = 1; i < 12; i++) for (let j = 1; j < 12; j++) { const x = x0 + (x1 - x0) * i / 12, y = y0 + (y1 - y0) * j / 12, d = deep(R, x, y); if (d > best[0]) best = [d, x, y]; } if (best[0] < 0) continue;
+        if (name && done.some(q => q[0] === name && Math.hypot(q[1] - best[1], q[2] - best[2]) < 700)) continue; done.push([name, best[1], best[2]]);
+        D.items.push({ i: '', k: kindNo('Pond or lake'), t: name || 'Pond', n: `${acres >= 10 ? Math.round(acres).toLocaleString('en-US') : acres.toFixed(1)} acres. Nobody has checked depth, or whether an engine can reach it`, a: '', x: Math.round(best[1]), y: Math.round(best[2]), d: [], src: 'State water map, 2020' });
+      } }
     D.items.forEach((m, k) => {
       m.kind = D.kinds[m.k]; m.no = k; m.t = (m.t || '').replace(/_+/g, ' ').replace(/\s+/g, ' ').trim(); m.n = (m.n || '').replace(/_+/g, ' ').replace(/\s+/g, ' ').trim();
       /* On a house number marker, the number a member typed beats the address the map guessed. */
@@ -70,7 +88,7 @@ self.PLANS = (() => {
 
     /* ---- search: a number and street, a street, or a name ---- */
     const named = [];
-    D.items.forEach(m => { if (m.kind === 'Gate') return; if (m.kind === 'Fire house') { named.push({ w: norm(`Station ${m.st} ${m.t}`), t: `Station ${m.st}: ${m.t}`, item: m, minor: -8 }, { w: norm(`${m.t} firehouse fire house`), t: `Station ${m.st}: ${m.t}`, item: m, minor: 1 }, { w: norm(m.a.split(',')[0]), t: `Station ${m.st}: ${m.t}`, item: m, minor: 1 }); return; } const t = ['Solar Panel', 'Building/House Number'].includes(m.kind) ? m.t : [m.t, m.n].filter(Boolean).join('. '); if (t && !m.same) named.push({ w: norm(t), t: t.length > 70 ? t.slice(0, 67) + '...' : t, item: m, minor: m.kind === 'Solar Panel' ? 5 : 0 }); });
+    D.items.forEach(m => { if (m.kind === 'Gate' || m.kind === 'Pond or lake' && m.t === 'Pond') return; if (m.kind === 'Pond or lake') { named.push({ w: norm(m.t), t: m.t, item: m, minor: 1 }); return; } if (m.kind === 'Fire house') { named.push({ w: norm(`Station ${m.st} ${m.t}`), t: `Station ${m.st}: ${m.t}`, item: m, minor: -8 }, { w: norm(`${m.t} firehouse fire house`), t: `Station ${m.st}: ${m.t}`, item: m, minor: 1 }, { w: norm(m.a.split(',')[0]), t: `Station ${m.st}: ${m.t}`, item: m, minor: 1 }); return; } const t = ['Solar Panel', 'Building/House Number'].includes(m.kind) ? m.t : [m.t, m.n].filter(Boolean).join('. '); if (t && !m.same) named.push({ w: norm(t), t: t.length > 70 ? t.slice(0, 67) + '...' : t, item: m, minor: m.kind === 'Solar Panel' ? 5 : 0 }); });
     D.plans.forEach(p => named.push({ w: norm(p.name), t: p.name, place: p.p, plan: p }));
     Object.entries(P.l).forEach(([j, t]) => named.push({ w: norm(t), t, place: +j }));
     /* Business names from a public list. Ones that match no address keep only their own spot. */
@@ -86,7 +104,7 @@ self.PLANS = (() => {
     const favor = (list, town, kind) => list.map(r => { if (r.street != null) { const at = rows[r.street].filter(j => norm(townOf(j).replace(/ (Township|Borough|Town)$/, '')) === town); return at.length ? { ...r, only: at, towns: [...new Set(at.map(j => spoken(townOf(j))))], count: at.length } : { ...r, rank: r.rank + 50, away: true }; } const j = r.place >= 0 ? r.place : -1, t = j >= 0 ? townOf(j) : '', yes = t && norm(t.replace(/ (Township|Borough|Town)$/, '')) === town; return { ...r, rank: r.rank + (yes ? kind && !(kind === 'Borough' ? !/ (Township|Town)$/.test(t) : t.endsWith(' ' + kind)) ? 20 : 0 : 50), ...(yes || !t ? {} : { away: true }) }; }).sort((x, y) => x.rank - y.rank);
     const townIn = t => { let s = norm(t).replace(/^TOWN OF (.+)$/, '$1 TOWN'), kind = ''; const m = / ?(\w+)$/.exec(s); if (m && KINDS[m[1]] && s !== m[1]) { kind = KINDS[m[1]]; s = s.slice(0, -m[0].length); } return [s, kind]; };
     function search(text, most = 30) {
-      if (coords(text)) return look(text, most); const m = milesIn(text); if (m) return Object.assign(m.slice(0, 8), { none: m.none }); text = String(text).slice(0, 200);
+      if (coords(text)) return look(text, most); const m = milesIn(text); if (m) return Object.assign(m.slice(0, 8), { none: m.none }); text = String(text).slice(0, 200); text = text.replace(/^\s*(?:fire\s+)?hydrant\s+(?=[a-z]+-?\d)/i, ''); /* "Hydrant CT-186" is CT-186 */
       const cut = text.replace(/[\s,]+(?:n\.?\s?j\.?|new jersey)?[\s,]*(?:0[78]\d{3}(?:-\d{4})?)?\s*$/i, ''), [base, after] = (cut || text).split(',').map(t => t.trim());
       if (after) { const [town, kind] = townIn(after), out = look(base, 200); if (out.length) return (short.includes(town) ? favor(out, town, kind) : out).slice(0, most); }
       const out = look(base, most); if (out.length) return out;
@@ -145,9 +163,9 @@ self.PLANS = (() => {
       const near = l => nearest(l, x, y, 99, r); return { count, units, business: use.business || 0, streets, people: near(people), stations: near(power), tanks: near([...tanks, ...chemicals]), roads: [...edgeRoads.values()].sort((a, b) => a.name.localeCompare(b.name)) };
     }
     const inShape = (shape, x, y) => shape.r.filter(p => inRing(p, x, y)).length % 2 === 1;
-    const sets = [], kinds = (...k) => { const l = D.items.filter(m => k.includes(m.kind)); sets.push([k, l]); return l; }, drafts = kinds('Possible draft spot'), landing = kinds('Helicopter Landing Zone', 'Airport or heliport'), marks = kinds('Mile/Road', 'Highway exit'), limits = kinds('Weight or height limit', 'Bridge Height Restriction', 'Road/Bridge Weight Restriction', 'Road/Bridge Closure'), tracks = kinds('Railroad crossing ID', 'Railroad Crossing'), people = kinds('School or day care', 'Nursing home'), tanks = kinds('Underground fuel tanks'), power = kinds('Electric substation'), parks = kinds('Park access');
-    const chemicals = kinds('Chemicals on site');
-    const water = kinds('Non-Hydrant Water Source', 'Fill site').filter(m => !/OUT OF SERVICE|\bOOS\b/i.test(m.t + m.n));
+    const sets = [], kinds = (...k) => { const l = D.items.filter(m => k.includes(m.kind)); sets.push([k, l]); return l; }, drafts = kinds('Possible draft spot'), landing = kinds('Helicopter Landing Zone', 'Airport or heliport'), marks = kinds('Mile/Road', 'Highway exit'), limits = kinds('Weight or height limit', 'Bridge Height Restriction', 'Road/Bridge Weight Restriction', 'Road/Bridge Closure'), tracks = kinds('Railroad crossing ID', 'Railroad Crossing'), people = kinds('School or day care', 'Nursing home', 'Child care center', 'Senior or apartment housing', 'Public place'), tanks = kinds('Underground fuel tanks'), power = kinds('Electric substation'), parks = kinds('Park access');
+    const chemicals = kinds('Chemicals on site', 'Battery storage site', 'Business hazard');
+    const water = kinds('Published fill site').filter(m => !DRY.test(m.t + m.n));
 
     /* ---- cross streets: where the state's road pieces of two different names meet ---- */
     let roads = null, corners = null;
@@ -171,7 +189,8 @@ self.PLANS = (() => {
       const x = Math.round((q.lng - D.from[0]) * 1e5), y = Math.round((q.lat - D.from[1]) * 1e5), said = [q.note, q.near].filter(Boolean).join('. ');
       const m = { pin: q.id, own: q.tablet, checked: !!q.checked, x, y, photo: !!q.photo, src: `Added by ${[q.by, q.tablet].filter(Boolean).join(', ') || 'a tablet'}, ${q.date}` };
       if (q.kind === 'Hydrant') { Object.assign(m, { i: q.id, t: '', ok: 1, s: 'Not known', flow: q.flow || '', notes: said, addr: q.address || '' }); D.hydrants.push(m); settle(); return m; }
-      Object.assign(m, { i: q.id, k: kindNo(q.kind), kind: q.kind, no: D.items.length, t: '', n: said, a: q.address || '', d: [], p: door(q.address, x, y, 500) }); D.items.push(m); add(m.p, m); sets.forEach(([k, l]) => { if (k.includes(m.kind)) l.push(m); }); if (said) named.push({ w: norm(said), t: said.slice(0, 70), item: m, minor: 0 }); return m;
+      const kind = q.kind === 'Fill site' ? 'Alternative fill site' : q.kind; /* a pin from a tablet is never a published fill site */
+      Object.assign(m, { i: q.id, k: kindNo(kind), kind, no: D.items.length, t: '', n: said, a: q.address || '', d: [], p: door(q.address, x, y, 500) }); D.items.push(m); add(m.p, m); sets.forEach(([k, l]) => { if (k.includes(m.kind)) l.push(m); }); if (said) named.push({ w: norm(said), t: said.slice(0, 70), item: m, minor: 0 }); return m;
     }
     function unplace(id) { const out = l => { for (let k = l.length - 1; k >= 0; k--) if (l[k].pin === id) l.splice(k, 1); }; out(D.hydrants); out(D.items); out(reports); sets.forEach(([, l]) => out(l)); at.forEach(l => out(l)); for (let k = named.length - 1; k >= 0; k--) if (named[k].item && named[k].item.pin === id) named.splice(k, 1); settle(); }
     const pinned = () => [...D.hydrants, ...D.items, ...reports].filter(m => m.pin);
@@ -236,7 +255,7 @@ self.PLANS = (() => {
     /* Everything about one spot. j is an address, or -1 for a spot on the map with no address of its own. */
     function about(j, x, y) {
       if (j >= 0) { x = P.x[j]; y = P.y[j]; }
-      const here = (j >= 0 && at.get(j)) || [], beside = D.items.filter(m => !here.includes(m) && !['Building/House Number', 'Mile/Road', 'Solar Panel', 'School or day care', 'Underground fuel tanks', 'Possible draft spot'].includes(m.kind)).map(m => ({ m, d: meters(x, y, m.x, m.y) })).filter(r => r.d < 60).sort((a, b) => a.d - b.d).map(r => ({ item: r.m, feet: Math.round(r.d * FEET / 10) * 10, way: compass(x, y, r.m.x, r.m.y) }));
+      const here = (j >= 0 && at.get(j)) || [], beside = D.items.filter(m => !here.includes(m) && !['Building/House Number', 'Mile/Road', 'Solar Panel', 'School or day care', 'Child care center', 'Senior or apartment housing', 'Old mine', 'Bridge', 'Business hazard', 'Public place', 'Underground fuel tanks', 'Possible draft spot', 'Pond or lake'].includes(m.kind)).map(m => ({ m, d: meters(x, y, m.x, m.y) })).filter(r => r.d < 60).sort((a, b) => a.d - b.d).map(r => ({ item: r.m, feet: Math.round(r.d * FEET / 10) * 10, way: compass(x, y, r.m.x, r.m.y) }));
       const f = j >= 0 && P.f[j] >= 0 ? D.facts[P.f[j]] : null;
       return { trails: trailsNear(x, y, 610, 3), parks: nearest(parks, x, y, 4, 805), signs: signs.get(j) || [], station: nearest(power, x, y, 1, 150)[0] || null, j, x, y, title: j >= 0 ? address(j) : '', town: j >= 0 ? spoken(townOf(j)) : '', units: P.u[j] || 0, landmark: P.l[j] || '', here, beside, plans: planAt.get(j) || [], zones: zonesAt(x, y), hydrants: nearest(D.hydrants.filter(h => h.ok), x, y, 3, 1610), dead: nearest(D.hydrants.filter(h => !h.ok), x, y, 3, 300), water: nearest(water, x, y, 1, 5000), area: (j >= 0 && P.a && P.a[j]) || 0,
         pond: ponds.map(p => edge(p, x, y)).filter(r => r.m < 1610).sort((a, b) => a.m - b.m)[0] || null, power: lines.map(l => edge(l, x, y)).filter(r => r.m < 92).sort((a, b) => a.m - b.m)[0] || null, flood: (flood.find(f => inShape(f, x, y)) || {}).z || '',
@@ -245,7 +264,8 @@ self.PLANS = (() => {
     }
     const stations = D.items.filter(m => m.kind === 'Fire house').sort((a, b) => a.st - b.st || a.t.localeCompare(b.t)), home46 = stations.find(m => m.st === 46);
     /* What the two Closest buttons choose from. Not airports, not anything marked out of service, not anything the list disagrees with itself about. */
-    const spots = t => D.items.filter(m => m.kind === (t === 'L' ? 'Helicopter Landing Zone' : 'Fill site') || t === 'F' && m.kind === 'Non-Hydrant Water Source').filter(m => !(m.site && m.site.ask) && !(m.co && !m.site) && !/OUT OF SERVICE|\bOOS\b/i.test(m.t + m.n));
+    /* L: landing zones. F: PUBLISHED fill sites only. A: the alternatives, never mixed in with the published ones. Big lakes are left out of A, because the pin is in the middle of the water. */
+    const spots = t => D.items.filter(m => (t === 'L' ? ['Helicopter Landing Zone'] : t === 'F' ? ['Published fill site'] : ['Alternative fill site', 'Possible draft spot']).includes(m.kind)).filter(m => !DRY.test(m.t + m.n) && (t === 'A' || !(m.site && m.site.ask) && !(m.co && !m.site)));
     const reach = (x, y) => { const f = D.far || [0, 0, ...D.size]; return x >= f[0] && y >= f[1] && x <= f[2] && y <= f[3]; };
     return { milesIn, mileAt, mileSpot, mileName, ways, pins, badPin, badNow, WHY, spots, reach, stations, home46, inside, trails, trailsNear, edge, place, unplace, pinned, streets, cross, ponds, lines, flood, chain, D, N, squeeze, meters, compass, door, search, exact, about, closest, address, townOf: j => spoken(townOf(j)), known, zonesAt, nearest, rows, names, at };
   }
@@ -274,5 +294,5 @@ self.PLANS = (() => {
     const lat = p - v * Math.tan(p) / w * (d * d / 2 - (5 + 3 * t + 10 * c - 4 * c * c - 9 * q) * d ** 4 / 24 + (61 + 90 * t + 298 * c + 45 * t * t - 252 * q - 3 * c * c) * d ** 6 / 720), lng = (d - (1 + 2 * t + c) * d ** 3 / 6 + (5 - 2 * c + 28 * t - 3 * c * c + 8 * q + 24 * t * t) * d ** 5 / 120) / Math.cos(p);
     return lat * R > 38 && lat * R < 42.5 ? { lat: lat * R, lng: lng * R - 75 } : null;
   }
-  return { open, coords, norm, split, pages, flow, YARD, FEET };
+  return { open, DRY, MAYBE, coords, norm, split, pages, flow, YARD, FEET };
 })();

@@ -1,6 +1,6 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.21.6';
+const VERSION = '1.22.0';
 const FILES = [
  [
   "admin.html",
@@ -12,23 +12,31 @@ const FILES = [
  ],
  [
   "app.css",
-  "sha256-rSIo6RC1wU6lrkikrmYJ77iPi7KSQ3JWLOulWPvn7DM="
+  "sha256-VO/FVxkli1pBm1m2GMydp4IUGk6H37WzIp5peY7US1U="
  ],
  [
   "app.js",
-  "sha256-zBxpkDfS6eOA7Lxy10JrbMK/3zgbj/C4agP+Xa/ck7g="
+  "sha256-4uM9fB/cO628tTVwX14EfT1oCQDxpTIJhIvs8jVFNcY="
+ ],
+ [
+  "atlas-map.js",
+  "sha256-eqo5UTtEmJ5aLVeBMfkf4kyFqMns9wEADh7UNIwXs8g="
+ ],
+ [
+  "box-map.js",
+  "sha256-tj21VswC5fgDJ2CYwGSeiHI34ga6m2kzXU+XSMV1PPw="
  ],
  [
   "boxes-page.js",
-  "sha256-m0yRT93htTZylmPZtLDX4kAmH7aPHjl2STbqv+HUOl4="
+  "sha256-MnO9ctjieWYtdDSTZhvykDME01pGu8QdHgCJYRVTEYM="
  ],
  [
   "boxes.html",
-  "sha256-/M6STvsfK50vPPRU9MssBwuBEAfNyCzlhJ9+J5xJPOU="
+  "sha256-fjplbVr2dpDz/gjToqQ+HVist1rSdS9uV79t5EZ2P5g="
  ],
  [
   "boxes.js",
-  "sha256-8L5oPysibw8Mtkfubz/U3vM8Fnn4a3HKcW3RDBvheW8="
+  "sha256-Wr7V2STw4VOWOcFBBJJUY1gDl28UCQ7FvopZoyTLrOA="
  ],
  [
   "callreport.js",
@@ -124,7 +132,7 @@ const FILES = [
  ],
  [
   "./",
-  "sha256-il6idfutPJnslb4Pcnh2e1q4XNvIelvf0WddY8GHw5c="
+  "sha256-2tswdszHjnHNfVceExX3Otej2uZEgz4zpL16l1MGFkQ="
  ],
  [
   "jspdf.js",
@@ -164,11 +172,11 @@ const FILES = [
  ],
  [
   "plans-box.js",
-  "sha256-xGu/D5KhCKaezl0ixO0IGbE92wuQClKhU7uwUFzWJZo="
+  "sha256-dowDMp9Jk+D2htNZ5QC+G+X0uAwsHNugtIyclr61W24="
  ],
  [
   "plans-core.js",
-  "sha256-WBF5uMgi+Q/V0ynxRUHOR8FtLygnbW7f+wz24ouGYSU="
+  "sha256-ukO1qSVUnI72EFKXdyvilyeV56MxFcEexQ53zECY1BE="
  ],
  [
   "plans-gps.js",
@@ -176,23 +184,27 @@ const FILES = [
  ],
  [
   "plans-hazmat.js",
-  "sha256-hsTyufbpdSHFA/7MG+/SUDOiIhxoX1YyPyxuG8/w3b0="
+  "sha256-N4NPiCCYuGXN6SRyauaF7vAxEDTPIxMnPoTBs5NQrYE="
  ],
  [
   "plans-hose.js",
-  "sha256-yCPGlZiISIbez6O39hOl0z8pN+8Bzc1NH0iLQx67/Us="
+  "sha256-nv/s+Umbqe6NrGmeyjNLwarv78l8UjSgtH3n1C6/qIc="
  ],
  [
   "plans-lines.js",
-  "sha256-z8BoUgjZiWtm+1CRytXoprQwV/mxAahhCi3rT+MkGLc="
+  "sha256-AM9OuNNhNuQNI0XLN/l2OFH4bztt5Ofv7+4UaDUtpwk="
  ],
  [
   "plans-map.js",
-  "sha256-XnfSe7E0pfUhsD3xJAY1ISsC6RtRuVgIHfGE+eHkaGk="
+  "sha256-6wLr70uMOdf0Iw/OdZo6r9kNfddB2f2HDLYTd3pS68I="
  ],
  [
   "plans-near.js",
-  "sha256-6fLLsqYpFzn38z+gfyCNoTvL+vs2z8QTqDURb/8tG9I="
+  "sha256-x9YZ+qF9x7UsMqXcXETH3eCJ08iw6GdKbSfD8YKoRVg="
+ ],
+ [
+  "plans-open.js",
+  "sha256-UlRf3jm6EhX1ukoA7Jz4A+3wHKtd/rTVpXeO3RV55uM="
  ],
  [
   "plans-road.js",
@@ -200,19 +212,27 @@ const FILES = [
  ],
  [
   "plans-walk.js",
-  "sha256-NAJjFksqXJPNX8PrDzQ1BmDb/6Gdsbcv/isz4snrEJw="
+  "sha256-v3jq42eoS5tj33lZSUiA236i2jNOAgh3fhr7Bvtiu9g="
  ],
  [
   "plans.css",
-  "sha256-m/5dBVXIi2SuQcTVKlSqSGUsBuK7Vnl0DZbfoKayf7o="
+  "sha256-/zjdXMf9pluj6543C2YNZZZ6p2jJMh34pX1necdz5rI="
  ],
  [
   "plans.html",
-  "sha256-w1fK3sjNDCqQFwHgH+aS1rLj2BY+DW6pnmPELgx5G7M="
+  "sha256-oELMP07D8oLjHNHMxeGrb16lwEtWXulM2M7RSMDRS84="
  ],
  [
   "plans.js",
-  "sha256-o/X55lnF0q5HC8aRz2VBoMk+Tcxc0iqq3AWciX2thj0="
+  "sha256-KYMYqDd3K7I5JScIbq938II5w1qNS98cZjaeY9qVGeA="
+ ],
+ [
+  "preplans.html",
+  "sha256-YFAGyg/oS85c533yeGZXW9mAhLpCsliKsCNlqUBiXy0="
+ ],
+ [
+  "preplans.js",
+  "sha256-Rc3T//41DKmpyXqe4jRUsm8+VaHcF6HcZUF0pdEvcNo="
  ],
  [
   "printcheck.js",
@@ -232,11 +252,19 @@ const FILES = [
  ],
  [
   "route.js",
-  "sha256-X5NfcA6ToHFYLSr6PMMsAwz0MjZlIHobOeJB3/TTXPw="
+  "sha256-T7yCBnnri8vHbLKtGL9rxkui2Y28EAXgQW4tgEtEpvw="
  ],
  [
   "runno.js",
   "sha256-SYpIPxF+aMsQN3AH0+E/cumqSChDhlxtiCbARBnG96s="
+ ],
+ [
+  "sizeup.html",
+  "sha256-lrAZGPAYVLXlxwJz3UKF3oOj5jnA62J+UZKYhPQOFMg="
+ ],
+ [
+  "sizeup.js",
+  "sha256-t3QKK4QPb5OcTBFyOencLhHAxh2/3TuNKoKFjlGr1ek="
  ],
  [
   "sync.js",
@@ -256,7 +284,7 @@ const FILES = [
  ],
  [
   "viewer.js",
-  "sha256-woLjCOMwDXgZ9450F/Oa/G9PP8LjDPqfmXWgiT/42NQ="
+  "sha256-ESm+U8CJukTjyjhXhG2/qlAnDnfqs5KxOTSY53uKkQE="
  ],
  [
   "walk.html",
@@ -272,7 +300,7 @@ const FILES = [
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.21.6-c5e4ecca';
+const CACHE = PREFIX + '1.22.0-055bba12';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away

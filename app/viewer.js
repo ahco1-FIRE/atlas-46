@@ -1,4 +1,4 @@
-/* Reading a document kept on the tablet: box cards and preplans. Shared by Recon and the Box Directory. */
+/* Reading a document kept on the tablet: box cards and preplans. Shared by Recon and the Box Info. */
 'use strict';
 function docButtons(list) {
   const g = el('div', 'docs'), seen = new Set();

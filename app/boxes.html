@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Box Directory - ATLAS 46</title>
+<title>Box Info - ATLAS 46</title>
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#0b0f12">
 <link rel="manifest" href="manifest.webmanifest">
@@ -13,16 +13,26 @@
 </head>
 <body class="page">
 <main>
-  <header class="bar"><a class="back home" id="home" href="./"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5M6 9.5V20h12V9.5" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>Home</a><h2 id="title">Box Directory</h2></header>
+  <header class="bar"><a class="back home" id="home" href="./"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5M6 9.5V20h12V9.5" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>Home</a><h2 id="title">Box Info</h2></header>
   <div id="find" class="ask"><input id="q" type="text" inputmode="text" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Box number, street, address or place" placeholder="Box number, street or address"><button id="clear" aria-label="Clear" hidden>&times;</button></div>
   <div id="boxes"></div>
   <p id="note" role="status" hidden></p>
 </main>
+<section id="boxmap" hidden>
+  <div id="bmtop"><a class="back" href="#">Boxes</a><div><h2>Township Box Map</h2><small id="bmdate"></small></div></div>
+  <div id="bmstage"><canvas id="bmap" aria-label="Map of the fire boxes"></canvas><div id="bmzoom"><button id="bmsun" aria-pressed="false">Sun</button><button id="bmview2" hidden>View</button><button id="bmin" aria-label="Zoom in">+</button><button id="bmout" aria-label="Zoom out">&minus;</button></div><div id="bmviews" hidden></div><p id="bmsay" role="status" hidden></p><div id="bmcard" hidden></div></div>
+  <div id="bmbar"><button id="bmall">Whole Township</button><button id="bmme">My Location</button></div>
+</section>
 <section id="viewer" hidden><div id="vbar"><button id="vclose" class="back">Back</button><p id="vname"></p><button id="vprev" class="back" aria-label="Page before">&lsaquo;</button><span id="vpage"></span><button id="vnext" class="back" aria-label="Next page">&rsaquo;</button></div><div id="vbox"><img id="vimg" alt="" draggable="false"></div></section>
 <script src="sync.js"></script>
 <script src="gate.js"></script>
 <script src="plans-core.js"></script>
-<script src="boxes.js"></script>
+<script src="plans-open.js"></script>
+<script src="plans-map.js"></script>
+<script src="topo.js"></script>
+<script src="gps.js"></script>
+<script src="atlas-map.js"></script><script src="boxes.js"></script>
+<script src="box-map.js"></script>
 <script src="boxes-page.js"></script>
 <script src="viewer.js"></script>
 </body>

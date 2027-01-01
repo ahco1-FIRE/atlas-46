@@ -105,7 +105,7 @@ textarea{resize:vertical}
 @media (max-height:480px){#top{position:static}#tabs{position:sticky;top:0;z-index:2}}
 #namer{display:grid;gap:1rem}#namer .chips{margin:0}#namer h3+p{margin-top:-.4rem}#namebuild{display:grid;gap:.8rem}#namebuild p{color:var(--soft);font-weight:600}
 .apps{display:grid;grid-template-columns:1fr 1fr;gap:1rem}.apps .main{padding-inline:.4rem}@media(max-width:480px){.apps{gap:.6rem}.apps .main{font-size:1.55rem}}
-.apps .main:nth-child(3):not(.quiet){grid-column:1/-1}@media(min-width:700px){.apps{grid-template-columns:repeat(3,1fr)}.apps .main:nth-child(3):not(.quiet){grid-column:auto}}@media(max-width:480px){.apps .main:not(.quiet){min-height:0;padding-block:.75rem;line-height:1.1}.apps~.status .row{padding-block:.55rem}}
+@media(orientation:landscape) and (min-width:700px){.apps{grid-template-columns:repeat(4,1fr)}}@media(max-width:480px){.apps .main:not(.quiet){min-height:0;padding-block:.75rem;line-height:1.1}.apps~.status .row{padding-block:.55rem}}
 
 /* the lock screen */
 .shut body>*:not(#gate){visibility:hidden!important}
@@ -133,9 +133,9 @@ footer a{color:var(--soft);padding:.6rem 1rem;margin:-.6rem 0}
 #one #tabs button{font-size:1.25rem}.quick #one #tabs{grid-template-columns:repeat(4,1fr)}.quick #one #tabs button{font-size:1.4rem}@media(max-width:600px){#one #tabs{grid-template-columns:repeat(4,1fr)}#one #tabs button{font-size:1.1rem;min-height:3.4rem}}
 #mailpeople{display:grid;gap:inherit}#mailpeople[hidden]{display:none}#mailpeople h4{margin:0}#newquick{width:100%}
 /* the quick button sits beside the others when the screen is wide and short, or a phone */
-@media(min-width:900px),(max-height:620px) and (min-width:700px){.apps{grid-template-columns:repeat(4,1fr)}.apps a.quiet{grid-column:span 2}.apps #quick{grid-column:auto}}
+@media(min-width:900px),(max-height:620px) and (min-width:700px){.apps{grid-template-columns:repeat(6,1fr)}.apps a.quiet{grid-column:1/-1}.apps #quick{grid-column:auto}.apps #officers:not([hidden]):has(~#conditions:not([hidden])){grid-column:span 3}.apps #officers:not([hidden])~#conditions{grid-column:span 3}}
 @media(min-width:900px),(max-height:620px) and (min-width:700px),(max-width:480px){.apps #quick{padding:.3rem;font-size:1.3rem;line-height:1.05;align-content:center;align-items:center;text-align:center}#quick small{display:none}}
-@media(max-width:480px){.apps .main:nth-child(3):not(.quiet),.apps #quick{grid-column:auto}}
+@media(orientation:landscape) and (min-width:700px) and (max-height:820px){.apps a.quiet:not(#quick){padding-block:.55rem}.apps{gap:.8rem 1rem}.apps~.status .row{padding-block:.7rem}}@media(orientation:landscape) and (min-width:700px) and (max-height:560px){h1{font-size:clamp(3.5rem,21vh,7rem)}.apps{gap:.6rem 1rem}.apps~.status .row{padding-block:.45rem}}.apps #quick{grid-column:auto}@media(max-width:480px) and (max-height:760px){.slogan{font-size:1.3rem}main{gap:1.1rem}}
 .pull{display:grid;gap:.7rem}.pull p{margin:0}.pull .who{margin:0;padding:0;list-style:none;display:grid;gap:.4rem;font-size:1.2rem}.pull .who b{color:var(--soft);margin-right:.4rem}
 .pull{margin-bottom:.8rem}
 .pull #pull{width:100%}

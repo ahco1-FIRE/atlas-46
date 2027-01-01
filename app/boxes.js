@@ -1,4 +1,4 @@
-/* What is known about each fire box: where it is, water, which of our rigs goes first, who is sent on each alarm, and how old each of those facts is. Shared by Recon and the Box Directory, so both always say the same thing. All of it comes from the company Drive. */
+/* What is known about each fire box: where it is, water, which of our rigs goes first, who is sent on each alarm, and how old each of those facts is. Shared by Recon and the Box Info, so both always say the same thing. All of it comes from the company Drive. */
 'use strict';
 const FIREBOX = (() => {
   const lists = new WeakMap(), maps = new WeakMap(), ORDER = { high: 0, road: 1, fire: 2 }, short = n => n.replace('BOX ', ''), PLACE = { 45: 'Clinton Fire Department (45)', 18: 'Lebanon Fire Company (18)' };
@@ -85,6 +85,6 @@ const FIREBOX = (() => {
     const st = streets(book, b); if (st.length) { const d = el('details', 'guide'), l = el('div', 'lines'), g = el('div', 'streets'); d.id = 'boxstreets'; d.append(el('summary', '', `Streets in This Box: ${st.length}`), l); st.forEach(q => g.append(el('span', '', q.t + (q.part ? ' (part)' : '')))); l.append(g, ...stamp(D, 'streets', key(b, 'lines'))); out.push(d); }
     const c = codes(D); if (c) out.push(c); return out;
   }
-  return { list, get, kind, water, at, split, streets, body, codes, ages, stamp, dated, old };
+  return { list, get, edge, kind, water, at, split, streets, body, codes, ages, stamp, dated, old };
 })();
 if (typeof module !== 'undefined') module.exports = FIREBOX;

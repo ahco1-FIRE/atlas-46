@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en" class="shut">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SizeUp - ATLAS 46</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0f12">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="plans.css">
+</head>
+<body class="plans sizeup">
+<header id="top2">
+  <a class="back home" id="home" href="./"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5M6 9.5V20h12V9.5" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>Home</a>
+  <div id="ask"><input id="q" type="text" inputmode="text" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Address, name or coordinates" placeholder="Type the address"><button id="clear" aria-label="Clear" hidden>&times;</button></div>
+</header>
+<a id="backnotes" href="reports.html" hidden>Back to Field Notes</a>
+<main id="stage" data-layers="hydrants water landing limits" data-view="hybrid">
+  <canvas id="map" aria-label="Map"></canvas>
+  <div id="tools">
+    <button id="sun">Sun</button>
+    <button id="view" hidden>View</button>
+    <button id="in" aria-label="Zoom in">+</button>
+    <button id="out" aria-label="Zoom out">&minus;</button>
+  </div>
+  <button id="where"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5" stroke="currentColor" stroke-width="2.4"/></svg>My Location</button>
+  <button id="toolbtn">Tools</button>
+  <div id="nearest"><button id="nearlz">Closest LZ</button><button id="nearfill">Closest Fill Site</button></div>
+  <div id="toolbox" hidden><button id="add"><b aria-hidden="true">+</b><span>Add a Pin<small>With a photo. Every tablet gets it</small></span></button><button id="houses"><b aria-hidden="true">&#8962;</b><span>Fire Houses<small>For standbys, county-wide</small></span></button><button id="hosetool"><b aria-hidden="true">&#10548;</b><span>Hose &amp; Staging<small>What reaches, where rigs go</small></span></button><button id="measure"><b aria-hidden="true">&#8596;</b><span>Measure<small>Distance and lengths of 5-inch hose</small></span></button><button id="placard"><b aria-hidden="true">&#9670;</b><span>Hazmat Placard<small>Number or name, distances, guide</small></span></button><button id="danger"><b aria-hidden="true">&#9678;</b><span>Danger Zone<small>Who is inside a circle</small></span></button><button id="walklist"><b aria-hidden="true">&#9998;</b><span>Walkthroughs<small>Form 23 on this tablet</small></span></button><button id="who"><b aria-hidden="true">&#9742;</b><span>Who to Call<small>Gas, electric, pipeline, railroad</small></span></button><button id="dates"><b aria-hidden="true">&#9719;</b><span>Data Dates<small>Sources, and how old</small></span></button><button id="toolno" class="back">Close</button><button id="gpscheck"><b aria-hidden="true">G</b><span>GPS Check<small>Prove this tablet works offline</small></span></button></div>
+  <button id="ringbtn" hidden></button>
+  <button id="hosebtn" hidden></button>
+  <div id="ruler" hidden><p id="rulerline" role="status"></p><p class="src" id="rulerhelp"></p><button class="back" id="ruleundo">Undo</button><button class="back" id="ruleclear">Start over</button><button class="pick" id="ruledone">Done</button></div>
+  <div id="cross" hidden aria-hidden="true"></div>
+  <div id="adder" hidden><p>Move the map until the cross is on it.</p><button class="back" id="addme">Use My Location</button><button class="pick" id="addhere">It is here</button><button class="back" id="addno">Cancel</button></div>
+  <button id="inbox" hidden></button>
+  <div id="quick" role="group" aria-label="Show on the map"></div>
+  <div id="layerbox" hidden><h3>Show on the map</h3><div class="chips" id="layerlist"></div><button class="pick" id="layersdone">Done</button></div>
+  <div id="viewpick" hidden><h3>Map View</h3><div id="viewlist"></div><button class="back" id="viewdone">Close</button></div>
+  <div id="finding" hidden><p id="findtext" role="status"></p><button id="findshow" hidden>Show it anyway</button><button id="findstop">Stop</button></div>
+  <p id="note" role="status" hidden></p>
+  <div id="sizebar" role="group" aria-label="SizeUp" hidden></div>
+  <ul id="found" hidden></ul>
+  <article id="card" hidden></article>
+</main>
+<section id="empty" hidden><h2>SizeUp</h2><p id="why"></p><p id="howfar" role="status"></p><button class="pick" id="fetch" hidden>Try now</button><a class="pick" id="link" href="uploads.html" hidden>Link this tablet</a></section>
+<section id="viewer" hidden><div id="vbar"><button id="vclose" class="back">Back</button><p id="vname"></p><button id="vprev" class="back" aria-label="Page before">&lsaquo;</button><span id="vpage"></span><button id="vnext" class="back" aria-label="Next page">&rsaquo;</button></div><div id="vbox"><img id="vimg" alt="" draggable="false"></div></section>
+<script src="sync.js"></script>
+<script src="gate.js"></script>
+<script src="plans-core.js"></script>
+<script src="plans-open.js"></script>
+<script src="plans-map.js"></script>
+<script src="topo.js"></script>
+<script src="gps.js"></script>
+<script src="atlas-map.js"></script><script src="live.js"></script>
+<script src="hose.js"></script>
+<script src="plans-hose.js"></script>
+<script src="route.js"></script>
+<script src="plans-gps.js"></script>
+<script src="plans-near.js"></script>
+<script src="plans-road.js"></script>
+<script src="plans-lines.js"></script>
+<script src="boxes.js"></script>
+<script src="plans-box.js"></script>
+<script src="plans-hazmat.js"></script>
+<script src="walkdb.js"></script>
+<script src="plans-walk.js"></script>
+<script src="sizeup.js"></script>
+<script src="plans.js"></script>
+<script src="viewer.js"></script>
+</body>
+</html>

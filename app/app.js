@@ -71,7 +71,7 @@ async function checkNet() {
 
 /* Moving to another ATLAS screen also hides this one. Do not swap versions in the middle of that. */
 let leaving = false;
-for (const id of ['uploads', 'reports', 'quick', 'plans', 'conditions', 'officers', 'admin']) $(id).addEventListener('click', () => { leaving = true; });
+for (const id of ['sizeup', 'uploads', 'reports', 'quick', 'plans', 'preplans', 'boxes', 'conditions', 'officers', 'admin']) $(id).addEventListener('click', () => { leaving = true; });
 addEventListener('pageshow', () => { leaving = false; });
 
 if ('serviceWorker' in navigator) {
