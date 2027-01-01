@@ -1,7 +1,9 @@
 // Run after any change: node tools/build.mjs   (rebuilds the list of files each tablet stores)
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { broken } from './onemap.mjs';
 const root = new URL('../app/', import.meta.url).pathname;
+const bad = broken(root); if (bad.length) { console.error('STOPPED. This breaks the One Map rule:\n' + bad.map(b => '  ' + b).join('\n')); process.exit(1); }
 /* The papers are described once, in the receiver. */
 const gs = readFileSync(new URL('../receiver/Code.gs', import.meta.url), 'utf8'), cutAt = [gs.indexOf('/* ==== PAGES'), gs.indexOf('/* ==== END PAGES')]; if (cutAt[0] < 0 || cutAt[1] < 0) throw new Error('The PAGES part of receiver/Code.gs is missing');
 writeFileSync(root + 'pages.js', "/* Built by tools/build.mjs from receiver/Code.gs. Do not edit by hand. */\n'use strict';\n" + gs.slice(cutAt[0], cutAt[1]));
