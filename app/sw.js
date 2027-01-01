@@ -1,6 +1,6 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.21.5';
+const VERSION = '1.21.6';
 const FILES = [
  [
   "admin.html",
@@ -12,11 +12,11 @@ const FILES = [
  ],
  [
   "app.css",
-  "sha256-Of9UEWyzbf2Vf42/y3TpsWWWAqPAlyFyJ9wsDq3nUAA="
+  "sha256-rSIo6RC1wU6lrkikrmYJ77iPi7KSQ3JWLOulWPvn7DM="
  ],
  [
   "app.js",
-  "sha256-aABsLVyrJ0ZYrijcxAccDVEuTf3SDR0iM4XCTqsPv/A="
+  "sha256-zBxpkDfS6eOA7Lxy10JrbMK/3zgbj/C4agP+Xa/ck7g="
  ],
  [
   "boxes-page.js",
@@ -33,6 +33,10 @@ const FILES = [
  [
   "callreport.js",
   "sha256-sRqsgsGbhIolrXk67fK3LxTOh5kD67OphTNYtX8tcXA="
+ ],
+ [
+  "chatnotice.js",
+  "sha256-B54hiseQyoXhx1YFnW9aqCQ3LnQZUcrxFfvt9v9KOIQ="
  ],
  [
   "claim.css",
@@ -84,11 +88,11 @@ const FILES = [
  ],
  [
   "homebase.html",
-  "sha256-t8vspeVw8WLoIyaATQJzM9gBfUp4twGzqdNO/UW18AI="
+  "sha256-pvD1teEoMbaQfEaA6y8VsTk0y786owSHohQTyufhqIY="
  ],
  [
   "homebase.js",
-  "sha256-7rLFUgQymPMm4shjV2mR1tbIyPKFdyylwDrHrtaQi8M="
+  "sha256-1kcLFRlWOfplijBOAs7Le4oeAp6GUYU85tFvFKmo3OE="
  ],
  [
   "hose.js",
@@ -120,7 +124,7 @@ const FILES = [
  ],
  [
   "./",
-  "sha256-EGlL11BGofIv+GrsF9jFGwhbp2hea4abvXnfZYMHiT4="
+  "sha256-il6idfutPJnslb4Pcnh2e1q4XNvIelvf0WddY8GHw5c="
  ],
  [
   "jspdf.js",
@@ -268,7 +272,7 @@ const FILES = [
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.21.5-0a664a02';
+const CACHE = PREFIX + '1.21.6-c5e4ecca';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away

@@ -279,7 +279,7 @@ function openIar(asked) {
 $('iar').onclick = () => openIar(true);
 /* Google Chat. Google does not allow it inside another page, so it gets a window on the right half. Everybody signs in as themselves, so each message carries a real name (Jason, 1 January 2027).
    Only the station helper can open it without leaving the last person signed in, so without the helper it does not open at all. */
-$('gchat').onclick = () => { if (navigator.onLine === false) return toast('Google Chat needs the internet.'); if (!helper) return toast('Google Chat needs the station setup on this computer first, so everybody signs in as themselves. Ask an administrator.'); location.href = 'atlas46-form:chat'; opening($('gchat'), 'Google Chat'); };
+$('gchat').onclick = () => { if (navigator.onLine === false) return toast('Operations Chat needs the internet.'); if (!helper) return toast('Operations Chat needs the station setup on this computer first, so everybody signs in as themselves. Ask an administrator.'); CHATNOTICE.show({ go() { location.href = 'atlas46-form:chat'; opening($('gchat'), 'Operations Chat'); } }); };
 /* The window takes a few seconds to come up. Say so, and ignore a second press. */
 function opening(b, name) { toast(`Opening ${name}. Sign in with your own ahco1.com account.`, true); for (const x of document.querySelectorAll('#gchat,#links a,#formlist a')) x.classList.add('busy'); setTimeout(() => { for (const x of document.querySelectorAll('.busy')) x.classList.remove('busy'); }, 6000); }
 /* Closed by hand means closed. The windows also close one after the other when the computer shuts down, so it has to stay closed for a few looks before that counts. */
