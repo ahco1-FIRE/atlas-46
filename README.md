@@ -72,7 +72,15 @@ Admin panel (app/office.js): one panel for the tablet and station Admin page (ad
 Officer in charge (claim.html): on tablets and both station computers. An officer claims a call nobody is in charge of, or passes one on, with a PIN. `remind` in the receiver emails the Captain once a day while a call has no officer, and from the second day whoever has Backup in column D.
 
 `app/homebase.html` is the screen for the computers in Stations 1 and 2. A device whose one-time code is named STATION-1 or STATION-2 opens it by itself and can open nothing else.
+
+Desktop layout: the first screen fits with nothing to scroll from 1093 x 614 up, full screen or on half of a 1920 screen. The type size follows the window (`html` in homebase.css). Shortcut on each station computer:
+`"C:\Program Files\Google\Chrome\Application\chrome.exe" --kiosk-printing --disable-popup-blocking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --user-data-dir="C:\ATLAS" --app=https://atlas46.ahco1.com/#station-helper`
+The folder `station` does this for you: SET UP THIS COMPUTER.cmd makes the shortcut, opens Home Base at sign-in, brings it back about a minute after it is closed, turns off sleep and stops Windows from changing the default printer. REMOVE.cmd takes the helper out. Only one Home Base window on a computer prints (`printer` in homebase.js).
+Do not add --window-size or --window-position: Chrome then puts I Am Responding on top of Home Base. I Am Responding opens in its own window (`openIar`), because its website refuses to be shown inside another one (frame-ancestors). Nothing is read from it or sent to it.
+
 The receiver joins Field Notes and station attendance by call number (CALLS in `receiver/Code.gs`), one folder per call, inside the folder of the officer in charge.
 Officers cannot open those folders until `turnOnSharing` is run in the receiver. Column D of the member sheet says who is an officer: Yes, or Acting. They set their own PIN on `app/pin.html`; only a scrambled copy is kept. Test: `python3 tests/homebase.py`.
+
+Printer check (`app/printcheck.js`): More, Printer check on a station computer. It prints a test page with no password, asks if it came out, and gives the steps. It also remembers each page handed to the printer (`PRINTS.had`), so a page never prints twice when Google cannot hear "it printed". A browser cannot see paper, so nothing may claim a page came out: say "sent to the printer".
 
 Station 1 paper: the receiver's Script Properties PRINTER_1 and PRINTER_2 (set on `app/admin.html`) is a printer's own email address, or the word `station` to have the Station 1 computer print, or empty for no automatic printing. The page layouts are the PAGES part of `receiver/Code.gs`; the build copies them to `app/pages.js`.
