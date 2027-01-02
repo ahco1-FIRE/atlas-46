@@ -20,7 +20,7 @@
 <div class="terrain" id="terrain" aria-hidden="true"></div>
 <main>
   <header>
-    <a id="gchat" href="https://chat.google.com/room/AAQAkBnSObs" target="_blank" rel="noopener" aria-label="Operations Chat" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Operations Chat</a>
+    <a id="gchat" href="https://chat.google.com/room/AAQAkBnSObs" target="_blank" rel="noopener" aria-label="Operations Chat" class="needsnet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Operations Chat</a>
     <h1>ATLAS <span>46</span></h1>
     <p class="slogan">Situational awareness for every call.</p>
   </header>
@@ -32,8 +32,8 @@
     <a class="main" id="preplans" href="preplans.html">Preplans</a>
     <a class="main" id="boxes" href="boxes.html">Box Info</a>
     <a class="main quiet" id="quick" href="reports.html#quick"><span>Attendance and run report</span><small>The short way</small></a>
-    <a class="main quiet" id="officers" href="claim.html" hidden><span>Officer in charge</span><small></small></a>
-    <a class="main quiet" id="conditions" href="conditions.html" hidden><span>Conditions</span><small>Weather, rivers, traffic cameras</small></a>
+    <a class="main quiet needsnet" id="officers" href="claim.html" hidden><span>Officer in charge</span><small></small></a>
+    <a class="main quiet needsnet" id="conditions" href="conditions.html"><span>Conditions</span><small>Weather, rivers, traffic cameras</small></a>
   </nav>
   <section class="status" aria-live="polite">
     <div class="row" id="saved" data-state="wait">
@@ -57,6 +57,7 @@
 </footer>
 <script src="sync.js"></script>
 <script src="gate.js"></script>
+<script src="signal.js"></script>
 <script src="live.js"></script>
 <script src="chatnotice.js"></script>
 <script src="app.js"></script>

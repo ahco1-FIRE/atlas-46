@@ -70,7 +70,7 @@ self.SIZEUP = (() => {
   /* Google Street View from the road in front, looking at Side A. Google picks its closest picture to that spot. Nothing when our map does not know the way in. */
   function streetLink(a) { const D = book.D.from, f = face(a); return f.x ? `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${(D[1] + f.y / 1e5).toFixed(6)},${(D[0] + f.x / 1e5).toFixed(6)}&heading=${f.h}&pitch=5&fov=80` : ''; }
   function earth() {
-    if (!navigator.onLine) return null; const a = at.a; if (!hills) ATLASMAP.ground().then(l => { hills = l; });
+    const a = at.a; if (!hills) ATLASMAP.ground().then(l => { hills = l; });
     const two = el('div', 'big2'), link = (id, t, href, tap) => { const b = el('a', '', t); b.id = id; b.href = href; b.target = '_blank'; b.rel = 'noopener'; if (tap) b.onclick = tap; two.append(b); return b; }, road = streetLink(a);
     const b = link('earth', '3D View', 'https://earth.google.com/web/', () => { b.href = earthLink(a) || `https://earth.google.com/web/search/${encodeURIComponent(nameIt() + ', NJ')}`; } /* worked out at the tap: the ground heights open a moment after the address */);
     if (road) link('street', 'Street View', road);

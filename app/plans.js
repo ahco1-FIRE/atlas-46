@@ -212,7 +212,7 @@ const from46 = (x, y) => { const h = book.home46; if (!h) return 'outside the ar
 function openStation(m, z) {
   const c = book.cross(m.x, m.y, '', 150), near = c ? `On ${c.road}${c.corners.length ? '. ' + between(c) : ''}` : '', s = el('div', 'docs tools2'), out = [head(`Station ${m.st}`, m.t)];
   out.push(part('Where it is', fact(m.a.split(',')[0], [m.a.split(', ').slice(1).join(', '), near].filter(Boolean).join('\n'), '', 'red'), m.st === 46 ? null : fact(from46(m.x, m.y), 'Straight line. The drive is longer.'), fact('Location', gps(m.x, m.y))));
-  if (m.p >= 0) { const b = el('button', '', 'What we know here'); b.onclick = () => openPlace(m.p, 1.4); s.append(b); } if (navigator.onLine) { const a = away('Driving directions', `https://www.google.com/maps/dir/?api=1&destination=${(book.D.from[1] + m.y / 1e5).toFixed(6)},${(book.D.from[0] + m.x / 1e5).toFixed(6)}`); a.classList.add('half'); s.append(a); } if (s.children.length) out.push(s);
+  if (m.p >= 0) { const b = el('button', '', 'What we know here'); b.onclick = () => openPlace(m.p, 1.4); s.append(b); } { const a = away('Driving directions', `https://www.google.com/maps/dir/?api=1&destination=${(book.D.from[1] + m.y / 1e5).toFixed(6)},${(book.D.from[0] + m.x / 1e5).toFixed(6)}`); a.classList.add('half'); s.append(a); } if (s.children.length) out.push(s);
   out.push(el('p', 'src', `${m.src}. Placed from the state address list.`)); map.keep([m]); card(out); map.keep([m]); aim(m.x, m.y, z);
 }
 function stationList() {

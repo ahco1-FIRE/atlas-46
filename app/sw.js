@@ -1,6 +1,6 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.22.4';
+const VERSION = '1.22.5';
 const FILES = [
  [
   "admin.html",
@@ -12,11 +12,11 @@ const FILES = [
  ],
  [
   "app.css",
-  "sha256-VO/FVxkli1pBm1m2GMydp4IUGk6H37WzIp5peY7US1U="
+  "sha256-QY4W0O2QkF+7RD4IAXKUExPWELk6d1HEOzJMxo48fPE="
  ],
  [
   "app.js",
-  "sha256-4uM9fB/cO628tTVwX14EfT1oCQDxpTIJhIvs8jVFNcY="
+  "sha256-TJMLCspgrkbeIbhAgIa+hbss/hZLFsys2ILJsmfOtiY="
  ],
  [
   "atlas-map.js",
@@ -32,7 +32,7 @@ const FILES = [
  ],
  [
   "boxes.html",
-  "sha256-fjplbVr2dpDz/gjToqQ+HVist1rSdS9uV79t5EZ2P5g="
+  "sha256-Mw+eTGiXWhYn3wecv/tb8dsidUEsoKlyVaXeLFkf3H8="
  ],
  [
   "boxes.js",
@@ -60,7 +60,7 @@ const FILES = [
  ],
  [
   "conditions.html",
-  "sha256-6ONzyoyNCbVWBzMMk02KE43ejPmDO6WdCRpLxmwgZno="
+  "sha256-M5mPGp5YuTEjJ78hKpGfJLrK30u6w0rtpLQJ/WXO/c0="
  ],
  [
   "conditions.js",
@@ -132,7 +132,7 @@ const FILES = [
  ],
  [
   "./",
-  "sha256-2tswdszHjnHNfVceExX3Otej2uZEgz4zpL16l1MGFkQ="
+  "sha256-EvNuwVVcDubstENb6LhMeYNhgZTwddkkgmf77bVFSeE="
  ],
  [
   "jspdf.js",
@@ -220,15 +220,15 @@ const FILES = [
  ],
  [
   "plans.html",
-  "sha256-rFC9gLS2jdrWIqvyiXCsjUl2hUmy/Tha9MdkQRziXWs="
+  "sha256-79Tabg6+NOSs9smLTyqDJKTEgaYblv7UFfkjl7dgbLY="
  ],
  [
   "plans.js",
-  "sha256-u9ckIJSdBejBC40Gnf35tuMpR1p2u15C0qqYQGVrzBk="
+  "sha256-q4HyokMBA+GCbetpd3kJ0SqDu+lnU2WVOJESANb9ztc="
  ],
  [
   "preplans.html",
-  "sha256-YFAGyg/oS85c533yeGZXW9mAhLpCsliKsCNlqUBiXy0="
+  "sha256-MUkLc3yD+akmtMxRoh7ZYeezsGK89dF52SsSbUHVqiw="
  ],
  [
   "preplans.js",
@@ -244,11 +244,11 @@ const FILES = [
  ],
  [
   "reports.html",
-  "sha256-Pxau0fIFhovY1UUdx19gRGTRgL566gS9OU5kH2rNesU="
+  "sha256-/SydT9zRfxEGQ7/WbhjiPTO/iF15ZYEQ1O7SC24tvAo="
  ],
  [
   "reports.js",
-  "sha256-FusV/6gjJCbs4wn8RzpJm90BoAQmRjx/qvfpYD0D56Y="
+  "sha256-+ejmqIL0AKfetqmQDA4GIh2fgHWXkO8OPJ8mQ42mzlA="
  ],
  [
   "route.js",
@@ -259,12 +259,16 @@ const FILES = [
   "sha256-SYpIPxF+aMsQN3AH0+E/cumqSChDhlxtiCbARBnG96s="
  ],
  [
+  "signal.js",
+  "sha256-eKx7vaqEKKvb+DNzKkRjm/DRrf7dFzIMioKslsbVb8E="
+ ],
+ [
   "sizeup.html",
-  "sha256-9fzD1UI6Ps4x+eoUIJsesaN/6DUQwwlWIWv1OqjirA8="
+  "sha256-05eUzSz+0ZkFmh4vmBZl+G46ivixea4p3IQHLFsHNUU="
  ],
  [
   "sizeup.js",
-  "sha256-AB2xHsUs8dkuBfILmQhy8hSSTkBPeiG4hb7+W3DKWG4="
+  "sha256-suiBtu8XbeDplI48GjhONLJc1cVrGUQx81CB/5rizFY="
  ],
  [
   "sync.js",
@@ -276,7 +280,7 @@ const FILES = [
  ],
  [
   "uploads.html",
-  "sha256-gdoL/heZfmdfxU/elYUXhPFTy53RNYi/akIZXEyVJqo="
+  "sha256-KCUICycYEC64yc5fDg66/jkAEKChsDE7j+OdpMGSPUE="
  ],
  [
   "uploads.js",
@@ -288,7 +292,7 @@ const FILES = [
  ],
  [
   "walk.html",
-  "sha256-yW42qQ5IKt7N7fOifVB5cXYtyBC/SDW2AIm1iwRdm/o="
+  "sha256-6C72sf4hiL3ZwQiXowLjktG1I25SM0jQb2EBLbeevvA="
  ],
  [
   "walk.js",
@@ -300,7 +304,7 @@ const FILES = [
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.22.4-fb7af68a';
+const CACHE = PREFIX + '1.22.5-ad2723db';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away

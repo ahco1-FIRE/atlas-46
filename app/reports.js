@@ -747,7 +747,7 @@ async function pull() {
   } catch (err) { console.error(err); done('Could not reach the company Drive. Try again in a minute.'); }
 }
 function pullBox() {
-  const d = make('div', '', 'pull'), b = make('button', 'See who the stations listed', 'pick'), a = pulledFor(report.id); b.id = 'pull'; b.onclick = pull; d.append(b); if (pullSaid) d.append(make('p', pullSaid, 'due'));
+  const d = make('div', '', 'pull'), b = make('button', 'See who the stations listed', 'pick needsnet'), a = pulledFor(report.id); b.id = 'pull'; b.onclick = pull; d.append(b); if (pullSaid) d.append(make('p', pullSaid, 'due'));
   if (!a) return d;
   const mine = new Set((report.crew || []).map(p => bare(p.who))), more = []; d.append(make('p', `Checked ${clock(a.time)}.${a.number ? ` Run number ${a.number}.` : ''}`, 'hint'));
   for (const f of a.from) {

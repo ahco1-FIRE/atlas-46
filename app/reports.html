@@ -90,7 +90,7 @@
     <div id="signbox">
       <h3 class="next" id="signtitle">Sign these notes</h3>
       <p id="signstate" class="hint" role="status"></p>
-      <form id="signform"><label>Your name<select id="signer"></select></label><label>Your officer PIN<input id="signpin" type="password" autocapitalize="characters" maxlength="6" autocomplete="off"></label><button class="small" id="signgo">Sign</button></form>
+      <form id="signform"><label>Your name<select id="signer"></select></label><label>Your officer PIN<input id="signpin" type="password" autocapitalize="characters" maxlength="6" autocomplete="off"></label><button class="small needsnet" id="signgo">Sign</button></form>
       <div class="links"><a class="link" href="pin.html">Set or forgot my PIN</a></div>
     </div>
     <h3 class="next" id="sendtitle">Submit these notes</h3>
@@ -114,6 +114,7 @@
 <p id="toast" role="status" hidden></p>
 <script src="sync.js"></script>
 <script src="gate.js"></script>
+<script src="signal.js"></script>
 <script src="jspdf.js" defer></script>
 <script src="neris.js" defer></script>
 <script src="questions.js" defer></script>

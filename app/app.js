@@ -34,40 +34,26 @@ function checkSaved() {
   sw.postMessage('CHECK', [ch.port2]);
 }
 
-/* Conditions needs internet, so its button is only there when there is some. A weather warning shows right on it. */
+/* Conditions needs internet. A weather warning shows right on its button. */
 async function conditions(yes) {
-  const b = $('conditions'); b.hidden = !yes; if (!yes) return;
-  const w = await LIVE.warnings(), hot = !!(w && w.length); b.classList.toggle('hot', hot); b.querySelector('small').textContent = hot ? [...new Set(w.map(q => q.event))].slice(0, 3).join(', ') : 'Weather, rivers, traffic cameras';
+  const b = $('conditions'); if (!yes) { b.classList.remove('hot'); b.querySelector('small').textContent = 'Needs internet'; return; }
+  const w = await LIVE.warnings(); if (!SIGNAL.on) return; const hot = !!(w && w.length); b.classList.toggle('hot', hot); b.querySelector('small').textContent = hot ? [...new Set(w.map(q => q.event))].slice(0, 3).join(', ') : 'Weather, rivers, traffic cameras';
 }
 
-/* The crew chat is Google Chat, so its button is only there with internet. The address alone opens nothing: Google asks who you are, and only people who were added get in.
+/* The crew chat is Google Chat, so its button is gray without internet. The address alone opens nothing: Google asks who you are, and only people who were added get in.
    Android is told to use the Google Chat app, and the web page when the app is not there. An iPad does that by itself. */
-function chat(yes) { $('gchat').hidden = !yes; }
 if (/Android/i.test(navigator.userAgent)) { const b = $('gchat'), to = b.href; b.href = `intent://${to.slice(8)}#Intent;scheme=https;package=com.google.android.apps.dynamite;S.browser_fallback_url=${encodeURIComponent(to)};end`; b.removeAttribute('target'); }
 $('gchat').addEventListener('click', e => { const b = $('gchat'); if (CHATNOTICE.seen()) return; e.preventDefault(); CHATNOTICE.show({ href: b.href, blank: b.target === '_blank', daily: true }); });
 
-/* Claiming a call or passing it on needs the company list, so this button is only there with internet. Asked at most once every ten minutes. */
+/* Claiming a call or passing it on needs the company list, so this button is gray without internet. Asked at most once every ten minutes. */
 let askedCalls = 0;
 async function officers(yes) {
-  const b = $('officers'), now = Date.now(); if (!yes || !(await ATLAS.status()).tablet) { b.hidden = true; return; } b.hidden = false; if (now - askedCalls < 600000) return; askedCalls = now;
-  const c = await ATLAS.calls(); if (!c.fresh) { askedCalls = 0; return; } const n = c.list.filter(x => x.waits).length; b.classList.toggle('wait', !!n); b.querySelector('small').textContent = n ? (n === 1 ? '1 call needs an officer' : n + ' calls need an officer') : 'Pass a call to another officer';
+  const b = $('officers'), now = Date.now(); if (!(await ATLAS.status()).tablet) { b.hidden = true; return; } b.hidden = false; if (!yes) { b.classList.remove('wait'); b.querySelector('small').textContent = 'Needs internet'; askedCalls = 0; return; } if (now - askedCalls < 600000) return; askedCalls = now;
+  const c = await ATLAS.calls(); if (!SIGNAL.on) return; if (!c.fresh) { askedCalls = 0; b.querySelector('small').textContent = 'Pass a call to another officer'; return; } const n = c.list.filter(x => x.waits).length; b.classList.toggle('wait', !!n); b.querySelector('small').textContent = n ? (n === 1 ? '1 call needs an officer' : n + ' calls need an officer') : 'Pass a call to another officer';
 }
 
-/* A Wi-Fi symbol does not mean internet, so fetch a tiny file to find out. */
-let probing = false;
-async function checkNet() {
-  if (!navigator.onLine) { conditions(false); officers(false); chat(false); return set('net', 'off', 'Off. ATLAS 46 still works.'); }
-  if (probing) return;
-  probing = true;
-  const stop = new AbortController();
-  const t = setTimeout(() => stop.abort(), 5000);
-  try {
-    const r = await fetch('ping.txt?t=' + Date.now(), { cache: 'no-store', signal: stop.signal });
-    if (!r.ok || (await r.text()).trim() !== 'atlas46') throw 0;
-    set('net', 'good', 'Connected'); conditions(true); chat(true); officers(true).catch(() => {});
-  } catch { conditions(false); officers(false); chat(false); set('net', 'off', 'Off. ATLAS 46 still works.'); }
-  finally { clearTimeout(t); probing = false; }
-}
+/* signal.js finds out if there is really internet. Buttons that need it stay in their place and turn gray. */
+function net(yes) { set('net', yes ? 'good' : 'off', yes ? 'Connected' : 'Offline. Tablet data only.'); conditions(yes); officers(yes).catch(() => {}); }
 
 /* Moving to another ATLAS screen also hides this one. Do not swap versions in the middle of that. */
 let leaving = false;
@@ -102,10 +88,8 @@ if ('serviceWorker' in navigator) {
   sw.addEventListener('controllerchange', () => hadController ? location.reload() : checkSaved());
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 }
-checkSaved(); checkNet();
-addEventListener('online', checkNet); addEventListener('offline', checkNet);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkSaved(); checkNet(); } });
-setInterval(() => { if (!document.hidden) checkNet(); }, 30000);
+checkSaved(); SIGNAL.watch(net);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkSaved(); });
 ATLAS.start(async () => {
   try {
     const s = await ATLAS.status();
