@@ -11,6 +11,7 @@ App: https://atlas46.ahco1.com  Install page: https://atlas46.ahco1.com/install
 | `app/` | Everything the tablet downloads. GitHub Pages publishes this folder. |
 | `app/sync.js` | ATLAS Sync. Every app saves through `ATLAS.save()`. It uploads by itself and clears the tablet only after Drive confirms. |
 | `app/chatnotice.js` | Operations Chat: the rules people agree to before Google Chat opens. First press each day on a tablet, every time on a station computer. Test: `tests/chatbutton.py` |
+| `app/signal.js` | No internet: shows the symbol on every tablet screen and grays out what needs internet. Links to other websites are caught by themselves. Anything else gets the class `needsnet`. Test: `tests/offline.py` |
 | `app/gate.js` | The lock screen. Each device needs a one-time code, and can be turned off from Master Control. The company list in the receiver decides. |
 | `control/` | Master Control, the page that makes codes and turns devices on and off. It does nothing without a key file, which must NEVER be put here. |
 | `app/reports.js` | Field reports: notes, labeled photos, locations and the finished PDF. Uses jsPDF (`app/jspdf.js`, MIT license). |
