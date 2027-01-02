@@ -130,3 +130,11 @@
 .precard b{min-height:1.2em}
 .rigs button[aria-pressed=true],.picks button[aria-pressed=true]{border-left-color:#ffd23e;background:#26323a}.rigs b{font-family:Barlow,sans-serif}
 .picks{display:grid;gap:.5rem}.picks button{text-align:left;display:grid;gap:.1rem;background:#141b20;color:var(--text);border:2px solid #60717d;border-left-width:8px;padding:.65rem .9rem;min-height:3.8rem}.picks b{font-size:1.35rem;font-weight:600}.picks span{font:500 1.15rem/1.3 Barlow,sans-serif;color:#dbe2e6}
+/* Flood Zones: what the colors mean and the warning, at the top of the map the whole time they are on. A card never covers it. */
+#floodkey{position:absolute;left:max(12.8rem,env(safe-area-inset-left));top:.7rem;max-width:min(24.5rem,calc(100% - 19.6rem));box-sizing:border-box;padding:.5rem .8rem;background:var(--ground);color:var(--text);border:2px solid #409cff;display:grid;gap:.25rem;font-weight:600;font-size:1.1rem;line-height:1.2;pointer-events:none;z-index:1}#floodkey[hidden]{display:none}#floodkey>b{font-size:1.25rem}#floodkey small b{color:#ffd23e}#floodkey span{display:flex;align-items:center;gap:.5rem}#floodkey small{font-size:1rem;font-weight:500}
+#floodkey i{flex:none;width:1.7rem;height:1.2rem;border:1.5px solid #bfe3ff;background:#55aef5}#floodkey i.way{background:repeating-linear-gradient(135deg,#0a2a8c 0 3px,#4d82ee 3px 8px)}
+/* beside the buttons on the left, and in their corner when a card has put them away */
+.carded #floodkey,.sizeup #floodkey{left:max(.7rem,env(safe-area-inset-left));max-width:min(24.5rem,calc(100% - 7.5rem))}@media(max-width:600px){body:not(.carded):not(.sizeup) #floodkey{left:.7rem;top:16.4rem;max-width:calc(100% - 7.5rem)}#floodkey{font-size:1rem;padding:.35rem .6rem}#floodkey small{font-size:.9rem}}
+@media(orientation:landscape){.carded #floodkey{left:calc(min(544px,58%) + .7rem);max-width:min(24.5rem,calc(42% - 7.5rem))}}
+/* a phone on its side: low and wide */
+@media(orientation:landscape) and (max-height:500px){#floodkey{left:21rem;max-width:calc(100% - 31.8rem);font-size:.9rem;padding:.3rem .5rem;grid-template-columns:auto auto;justify-content:start;column-gap:1rem}#floodkey>b{display:none}#floodkey small{grid-column:1/-1;font-size:.85rem}.carded #floodkey{left:calc(min(544px,58%) + .7rem);top:9.1rem;max-width:calc(42% - 1.4rem)}}

@@ -13,7 +13,7 @@ self.PlanMap = (canvas, book, M, hooks) => {
   /* Everything is sorted into squares once, so a close-up only touches what is near it. */
   const CELL = 1000, bins = {}, put = (kind, x0, y0, x1, y1, v) => { const b = bins[kind] ||= new Map(); for (let a = Math.floor(x0 / CELL); a <= Math.floor(x1 / CELL); a++) for (let c = Math.floor(y0 / CELL); c <= Math.floor(y1 / CELL); c++) { const k = a * 1000 + c; b.has(k) ? b.get(k).push(v) : b.set(k, [v]); } };
   const lines = (kind, list, get, extra) => list.forEach((r, k) => { const s = get(r), p = new Int32Array(s.length); let x = 0, y = 0, x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (let i = 0; i < s.length; i += 2) { p[i] = x += s[i]; p[i + 1] = y += s[i + 1]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } put(kind, x0, y0, x1, y1, { p, k, x0, y0, x1, y1, ...extra(r) }); });
-  lines('roads', M.roads, r => r[2], r => ({ c: r[0], n: M.names[r[1]] })); lines('buildings', M.buildings, r => r, () => ({})); lines('water', M.water, r => r[1], r => ({ n: r[0] })); const shapes = (kind, list) => list.forEach(s => { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const p of s.r) for (let i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); y0 = Math.min(y0, p[i + 1]); y1 = Math.max(y1, p[i + 1]); } put(kind, x0, y0, x1, y1, { p: s.r, many: true, n: s.n, line: s.line, main: s.main, sure: s.sure, volts: s.volts, under: s.under, x0, y0, x1, y1 }); }); shapes('ponds', (D.ponds || []).map(p => ({ r: p[2].map(book.chain) }))); shapes('flood', book.flood); shapes('hv', book.lines); shapes('trails', book.trails); shapes('ways', ((book.ways2 || {}).lines || []).map(q => ({ r: q.r, n: q.k }))); lines('streams', M.streams, r => r[1], () => ({})); lines('rail', M.rail, r => r[1], () => ({})); lines('border', M.border, r => r[1], () => ({}));
+  lines('roads', M.roads, r => r[2], r => ({ c: r[0], n: M.names[r[1]] })); lines('buildings', M.buildings, r => r, () => ({})); lines('water', M.water, r => r[1], r => ({ n: r[0] })); const shapes = (kind, list) => list.forEach(s => { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const p of s.r) for (let i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); y0 = Math.min(y0, p[i + 1]); y1 = Math.max(y1, p[i + 1]); } put(kind, x0, y0, x1, y1, { p: s.r, many: true, n: s.n, line: s.line, main: s.main, sure: s.sure, volts: s.volts, under: s.under, way: /floodway/i.test(s.z || ''), x0, y0, x1, y1 }); }); shapes('ponds', (D.ponds || []).map(p => ({ r: p[2].map(book.chain) }))); shapes('flood', book.flood); shapes('hv', book.lines); shapes('trails', book.trails); shapes('ways', ((book.ways2 || {}).lines || []).map(q => ({ r: q.r, n: q.k }))); lines('streams', M.streams, r => r[1], () => ({})); lines('rail', M.rail, r => r[1], () => ({})); lines('border', M.border, r => r[1], () => ({}));
   for (let j = 0; j < book.N; j++) put('doors', P.x[j], P.y[j], P.x[j], P.y[j], j);
   const around = kind => { const b = bins[kind]; if (!b) return []; const [x0, y1] = back(0, 0), [x1, y0] = back(w, h), out = new Set(); for (let a = Math.floor(x0 / CELL); a <= Math.floor(x1 / CELL); a++) for (let c = Math.floor(y0 / CELL); c <= Math.floor(y1 / CELL); c++) (b.get(a * 1000 + c) || []).forEach(v => { if (v.p === undefined || !(v.x1 < x0 || v.x0 > x1 || v.y1 < y0 || v.y0 > y1)) out.add(v); }); return [...out]; };
   const trace = (list) => { g.beginPath(); for (const r of list) for (const p of r.many ? r.p : [r.p]) { g.moveTo(sx(p[0]), sy(p[1])); for (let i = 2; i < p.length; i += 2) g.lineTo(sx(p[i]), sy(p[i + 1])); } };
@@ -89,17 +89,25 @@ self.PlanMap = (canvas, book, M, hooks) => {
     }
     return { draw, names };
   })();
+  /* FEMA flood zones, drawn on top of the photo and the land so they show in every view. Blue: flood zone. Striped: floodway. Each one is filled by itself, so a hole in one never opens up in another. */
+  const stripes = (() => { const c = document.createElement('canvas'), k = c.getContext('2d'); c.width = c.height = 14; k.strokeStyle = '#0a2a8c'; k.lineWidth = 3.5; for (const d of [-14, 0, 14]) { k.beginPath(); k.moveTo(d - 2, 16); k.lineTo(d + 16, -2); k.stroke(); } return c; })();
+  function floods(strong, m) {
+    const a = around('flood'), way = a.filter(r => r.way), far = m < .12;
+    for (const r of a) { trace([r]); g.fillStyle = r.way ? `rgba(24,84,230,${far ? .7 : strong ? .42 : .34})` : `rgba(64,170,255,${far ? .6 : strong ? .42 : .3})`; g.fill('evenodd'); }
+    if (m > .02) for (const r of way) { trace([r]); g.fillStyle = g.createPattern(stripes, 'repeat'); g.globalAlpha = .55; g.fill('evenodd'); g.globalAlpha = 1; }
+    trace(a); g.strokeStyle = strong && !far ? '#bfe3ff' : '#2f86f0'; g.lineWidth = 1.6; g.stroke(); /* far out, the edge is what keeps a narrow one visible */
+  }
   let drawn = []; /* what can be tapped right now */
   function draw() {
     const t0 = performance.now(), m = z / PLANS.YARD; /* m: screen dots for each meter */
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = look.ground; g.fillRect(0, 0, w, h); g.lineCap = 'round'; g.lineJoin = 'round';
     plain = look; const shape = view === 'topo' && land ? hills() : null;
     trace([...around('water'), ...around('ponds')]); g.fillStyle = look.water; g.fill('evenodd');
-    if (show.has('lines')) { trace(around('flood')); g.fillStyle = 'rgba(64,156,255,.28)'; g.fill('evenodd'); }
     if (m > .03) { trace(around('streams')); g.strokeStyle = look.stream; g.lineWidth = Math.max(1, m * 2.5); g.stroke(); }
     if (m > .22) { trace(around('buildings')); g.fillStyle = look.build; g.fill(); if (m > .6) { g.strokeStyle = look.edge; g.lineWidth = 1; g.stroke(); } }
     if (shape) ridges(shape);
     const bare = look, over = airOn && air && photos(m), alone = over && view === 'sat'; /* the photo alone: no roads, no names */ if (over) look = { ...SUN, name: '#fff', halo: '#0b0f12', door: '#fff', border: '#fff', trail: '#7be08f', zone: '#ff5a5a', road: ['#ffb84d', '#ffb84d', '#ffe9a8', '#fff', '#fff'] }; /* on a photo: white words, and thin see-through roads */
+    if (show.has('lines')) floods(over || shape, m);
     const roads = around('roads').filter(r => m > .045 || r.c < 3);
     /* Drives and lanes on a property. Thin and gray close up, like any small road. Bright when Access Roads is on. An emergency lane is red. */
     { const on = show.has('ways'), a = on ? around('ways') : !alone && m > .35 ? around('ways') : [], lane = (l, c, w, dash) => { if (!l.length) return; trace(l); g.strokeStyle = on ? '#0b0f12' : c; g.lineWidth = on ? w + 3 : w; g.stroke(); if (on) { g.strokeStyle = c; g.lineWidth = w; if (dash) g.setLineDash(dash); g.stroke(); g.setLineDash([]); } };

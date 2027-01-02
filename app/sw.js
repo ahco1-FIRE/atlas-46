@@ -1,6 +1,6 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.22.0';
+const VERSION = '1.22.1';
 const FILES = [
  [
   "admin.html",
@@ -20,7 +20,7 @@ const FILES = [
  ],
  [
   "atlas-map.js",
-  "sha256-eqo5UTtEmJ5aLVeBMfkf4kyFqMns9wEADh7UNIwXs8g="
+  "sha256-Xb2XQX4GoDohseu2N+/f1Cojuv2DPAS7w+6B3wI+Zds="
  ],
  [
   "box-map.js",
@@ -196,7 +196,7 @@ const FILES = [
  ],
  [
   "plans-map.js",
-  "sha256-6wLr70uMOdf0Iw/OdZo6r9kNfddB2f2HDLYTd3pS68I="
+  "sha256-9ViZ8SMBfJBxSL5ZPlyy9oIosRO197HllJVQTcygCDA="
  ],
  [
   "plans-near.js",
@@ -216,15 +216,15 @@ const FILES = [
  ],
  [
   "plans.css",
-  "sha256-/zjdXMf9pluj6543C2YNZZZ6p2jJMh34pX1necdz5rI="
+  "sha256-82WzQBhfae1Tzvl+SOiml/4+cdTCJ4ew6d7NVujzfGI="
  ],
  [
   "plans.html",
-  "sha256-oELMP07D8oLjHNHMxeGrb16lwEtWXulM2M7RSMDRS84="
+  "sha256-lVT/UwmpAvvdlXYyYA9dHwSpjMY4LSohN92FDynKZSE="
  ],
  [
   "plans.js",
-  "sha256-KYMYqDd3K7I5JScIbq938II5w1qNS98cZjaeY9qVGeA="
+  "sha256-bTDlnYfugX7A/sd80THDznL81AaDwuv/1JeTaSBZTms="
  ],
  [
   "preplans.html",
@@ -260,11 +260,11 @@ const FILES = [
  ],
  [
   "sizeup.html",
-  "sha256-lrAZGPAYVLXlxwJz3UKF3oOj5jnA62J+UZKYhPQOFMg="
+  "sha256-u/Set2FulpaI4/dGipNEU1m2Oj/KCSVF0VelyCgJHH4="
  ],
  [
   "sizeup.js",
-  "sha256-t3QKK4QPb5OcTBFyOencLhHAxh2/3TuNKoKFjlGr1ek="
+  "sha256-p7Iz+aQOmXrJupYQbg16VlomMwZhe4o+QVhcTGALKZU="
  ],
  [
   "sync.js",
@@ -300,7 +300,7 @@ const FILES = [
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.22.0-055bba12';
+const CACHE = PREFIX + '1.22.1-afa6a396';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away

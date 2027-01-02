@@ -127,7 +127,7 @@ function placeCard(a, thing) {
   if (a.power && !(wires && wires.power)) warn.push(['High-voltage line', `About ${off(a.power)}. ${a.power.h.volts ? a.power.h.volts + ',000 volts. ' : ''}National map, not exact.`]);
   if (a.station && !is('warn').includes(a.station.h)) warn.push([`Electric substation, ${off(a.station)}`, `${words(a.station.h)}. ${from(a.station.h)}`]);
   book.open.mines(a.x, a.y).filter(r => !all.includes(r.h)).forEach(r => warn.push([`Old mine, ${off(r)}`, `${words(r.h)}. ${from(r.h)}`]));
-  if (a.flood) warn.push(['Flood zone', `FEMA zone ${a.flood}${book.open.flood}`]);
+  if (a.flood) warn.push(/floodway/i.test(a.flood) ? ['Floodway', `FEMA zone ${a.flood}. This is where the deep, fast water goes in a flood${book.open.flood}`] : ['Flood zone', `FEMA zone ${a.flood}. High risk of flooding. It can be fast water here too${book.open.flood}`]);
   if (warn.length) { const s = el('section', 'part'); warn.forEach(([k, t]) => { const w = el('div', 'warn'); w.append(el('b', '', k)); if (t) w.append(t); s.append(w); }); part_.warn = s; }
   /* Whose land it is, and drinking water */
   const own = book.open.land(a.x, a.y); if (own) part_.land = part('Whose Land', fact(own.name || own.who, [own.name ? own.who : '', `${own.acres.toLocaleString()} acres on this map`].filter(Boolean).join('. '), `NJ DEP open space map, copied ${own.date}`, 'green'));
@@ -208,7 +208,7 @@ function stationList() {
 
 /* ---- buttons ---- */
 function layers() {
-  boxWatch(); $('layerlist').replaceChildren(...LAYER.list.map(id => LAYER.button(id)));
+  boxWatch(); $('floodkey').hidden = !on.has('lines'); $('layerlist').replaceChildren(...LAYER.list.map(id => LAYER.button(id)));
   const none = el('button', '', on.size ? 'All Off' : 'All On'); none.id = 'alloff'; none.onclick = () => LAYER.set(on.size ? [] : LAYER.list);
   const more = el('button', '', 'More'); more.id = 'layers'; more.setAttribute('aria-pressed', [...on].some(id => !LAYER.quick.includes(id) && !LAYER.usual.includes(id) && id !== 'limits')); more.onclick = () => { closeCard(); $('viewpick').hidden = true; $('layerbox').hidden = false; };
   $('quick').replaceChildren(none, ...LAYER.quick.map(id => LAYER.button(id, true)), more);

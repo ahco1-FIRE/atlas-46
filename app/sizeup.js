@@ -28,7 +28,7 @@ self.SIZEUP = (() => {
   const road = t => { const R = ways2(), s = R.start(at.a.x, at.a.y, at.a.j >= 0 ? book.D.streets[book.D.places.s[at.a.j]] : ''); return s ? R.to(s, book.spots(t).map(m => ({ m, x: m.x, y: m.y, ...(m.site ? { g: m.site.g, inn: m.site.inn } : {}) })), { low: t === 'L' })[0] : null; };
 
   /* ---- a button was tapped ---- */
-  function layersFor(k) { added.forEach(id => { if (ATLASMAP.layers.has(id)) ATLASMAP.layers.flip(id); }); added = (k === 'ways' ? ['ways', 'access'] : k === 'plan' ? ['access', 'hazard'] : ['stage', 'lz'].includes(k) ? ['power'] : []).filter(id => !ATLASMAP.layers.has(id)); added.forEach(id => ATLASMAP.layers.add(id)); }
+  function layersFor(k) { added.forEach(id => { if (ATLASMAP.layers.has(id)) ATLASMAP.layers.flip(id); }); added = (k === 'ways' ? ['ways', 'access'] : k === 'plan' ? ['access', 'hazard'] : ['stage', 'lz'].includes(k) ? ['power'] : k === 'size' && at && at.a.flood ? ['lines'] : [] /* the flood color and its warning come up by themselves when the address is in one */).filter(id => !ATLASMAP.layers.has(id)); added.forEach(id => ATLASMAP.layers.add(id)); }
   function show(k) {
     const { a, me } = at, from = { x: a.x, y: a.y, j: a.j, name: nameIt() }; if (lay) kept = lay; tab = k; layersFor(k); near.from = from; $('found').hidden = true; $('note').hidden = true;
     if (k === 'size') { keep(a); card(placeCard(a, me || undefined)); aim(a.x, a.y, 1.4); near.from = from; }
@@ -85,12 +85,12 @@ self.SIZEUP = (() => {
     get tab() { return tab; }, get at() { return at; }, show, earthLink, streetLink,
     /* plans.js hands every address here. What is most urgent comes first. */
     card(got) {
-      const fresh = !at || at.a.x !== got.a.x || at.a.y !== got.a.y; at = got; if (tab !== 'size') { layersFor('size'); tab = 'size'; } const { a, me, top, part_: p } = got; if (fresh) { said = {}; kept = null; answers(); if (!me) { $('q').value = nameIt(); $('clear').hidden = false; } } bar();
+      const fresh = !at || at.a.x !== got.a.x || at.a.y !== got.a.y; at = got; if (fresh || tab !== 'size') { layersFor('size'); tab = 'size'; } const { a, me, top, part_: p } = got; if (fresh) { said = {}; kept = null; answers(); if (!me) { $('q').value = nameIt(); $('clear').hidden = false; } } bar();
       const more = el('div', 'big2'), link = (t, href) => { const q = el('a', '', t); q.href = href; more.append(q); }, where = a.j >= 0 ? `${book.address(a.j)}, ${book.townOf(a.j)}` : ''; if (where) { link('Start Field Notes', 'reports.html#' + new URLSearchParams({ address: where })); link('Everything in Recon', 'plans.html#q=' + encodeURIComponent(where)); }
       return [top, boxLine(a, me, null), earth(), me && me.hw ? mileParts(me.hw) : null, me ? p.cross : null, ...'warn drop power in life building avoid plan tanks pipe rail signs snaps'.split(' ').map(k => p[k]), me ? null : p.cross, p.calls, more.children.length ? more : null].filter(Boolean);
     },
     /* On the card of a hydrant or a pin: one tap back to the address. */
     back() { if (!at) return null; const b = el('button', 'back', `Back to ${at.title}`); b.id = 'sizeback'; b.onclick = () => show('size'); tab = ''; bar(); return b; },
-    clear() { at = null; tab = ''; turn++; bar(); document.body.style.removeProperty('--bar'); }
+    clear() { at = null; layersFor(''); tab = ''; turn++; bar(); document.body.style.removeProperty('--bar'); }
   };
 })();
