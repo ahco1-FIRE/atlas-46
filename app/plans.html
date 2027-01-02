@@ -19,16 +19,7 @@
 <a id="backnotes" href="reports.html" hidden>Back to Field Notes</a>
 <main id="stage">
   <canvas id="map" aria-label="Map"></canvas>
-  <div id="tools">
-    <button id="sun">Sun</button>
-    <button id="view" hidden>View</button>
-    <button id="in" aria-label="Zoom in">+</button>
-    <button id="out" aria-label="Zoom out">&minus;</button>
-  </div>
-  <button id="where"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5" stroke="currentColor" stroke-width="2.4"/></svg>My Location</button>
-  <button id="toolbtn">Tools</button>
-  <div id="nearest"><button id="nearlz">Closest LZ</button><button id="nearfill">Closest Fill Site</button></div>
-  <div id="toolbox" hidden><button id="add"><b aria-hidden="true">+</b><span>Add a Pin<small>With a photo. Every tablet gets it</small></span></button><button id="houses"><b aria-hidden="true">&#8962;</b><span>Fire Houses<small>For standbys, county-wide</small></span></button><button id="hosetool"><b aria-hidden="true">&#10548;</b><span>Hose &amp; Staging<small>What reaches, where rigs go</small></span></button><button id="measure"><b aria-hidden="true">&#8596;</b><span>Measure<small>Distance and lengths of 5-inch hose</small></span></button><button id="placard"><b aria-hidden="true">&#9670;</b><span>Hazmat Placard<small>Number or name, distances, guide</small></span></button><button id="danger"><b aria-hidden="true">&#9678;</b><span>Danger Zone<small>Who is inside a circle</small></span></button><button id="walklist"><b aria-hidden="true">&#9998;</b><span>Walkthroughs<small>Form 23 on this tablet</small></span></button><button id="who"><b aria-hidden="true">&#9742;</b><span>Who to Call<small>Gas, electric, pipeline, railroad</small></span></button><button id="dates"><b aria-hidden="true">&#9719;</b><span>Data Dates<small>Sources, and how old</small></span></button><button id="toolno" class="back">Close</button><button id="gpscheck"><b aria-hidden="true">G</b><span>GPS Check<small>Prove this tablet works offline</small></span></button></div>
+  <div id="tools"><button id="in" aria-label="Zoom in">+</button><button id="out" aria-label="Zoom out">&minus;</button></div>
   <button id="ringbtn" hidden></button>
   <button id="hosebtn" hidden></button>
   <div id="ruler" hidden><p id="rulerline" role="status"></p><p class="src" id="rulerhelp"></p><button class="back" id="ruleundo">Undo</button><button class="back" id="ruleclear">Start over</button><button class="pick" id="ruledone">Done</button></div>
@@ -36,9 +27,19 @@
   <div id="adder" hidden><p>Move the map until the cross is on it.</p><button class="back" id="addme">Use My Location</button><button class="pick" id="addhere">It is here</button><button class="back" id="addno">Cancel</button></div>
   <button id="inbox" hidden></button>
   <div id="floodkey" role="note" hidden><b>Flood Zones</b><span><i></i>Flood zone</span><span><i class="way"></i>Floodway: deepest, fastest</span><small><b>Warning:</b> FEMA map, not today's water. Any blue can be fast water, and streets can flood outside it.</small></div>
-  <div id="quick" role="group" aria-label="Show on the map"></div>
-  <div id="layerbox" hidden><h3>Show on the map</h3><div class="chips" id="layerlist"></div><button class="pick" id="layersdone">Done</button></div>
-  <div id="viewpick" hidden><h3>Map View</h3><div id="viewlist"></div><button class="back" id="viewdone">Close</button></div>
+  <div id="dock">
+    <section id="showbox" class="sheet" hidden aria-label="Show on the map"><h3>Show on the Map</h3><div id="quick"></div><p id="dots"><span><i style="background:#ff4b4b"></i>under 500</span> <span><i style="background:#ff9a2e"></i>500+</span> <span><i style="background:#35c45f"></i>1,000+</span> <span><i style="background:#409cff"></i>1,500+ GPM</span></p><div id="layerbox" hidden></div></section>
+    <section id="closebox" class="sheet" hidden aria-label="Find the closest"><h3>Find the Closest</h3><div class="pair"><button id="nearlz"><b aria-hidden="true">H</b><span>Landing Zone<small>By road, with coordinates</small></span></button><button id="nearfill"><b aria-hidden="true">F</b><span>Fill Site<small>Published ones first</small></span></button><button id="houses"><b aria-hidden="true">&#8962;</b><span>Fire Houses<small>For standbys, county-wide</small></span></button></div></section>
+    <section id="viewpick" class="sheet" hidden aria-label="Map view"><h3>Map View</h3><div id="viewlist" class="pair"></div><button id="sun"><b aria-hidden="true">&#9728;</b><span>Bright Sun<small>Light colors for daylight</small></span></button></section>
+    <section id="toolbox" class="sheet" hidden aria-label="Tools"><h3>Water &amp; Hose</h3><div class="pair"><button id="hosetool"><b aria-hidden="true">&#10548;</b><span>Hose &amp; Staging<small>What reaches, where rigs go</small></span></button><button id="measure"><b aria-hidden="true">&#8596;</b><span>Measure<small>Distance and lengths of 5-inch</small></span></button></div><h3>Hazards &amp; Help</h3><div class="pair"><button id="placard"><b aria-hidden="true">&#9670;</b><span>Hazmat Placard<small>Number or name, distances, guide</small></span></button><button id="danger"><b aria-hidden="true">&#9678;</b><span>Danger Zone<small>Who is inside a circle</small></span></button><button id="who"><b aria-hidden="true">&#9742;</b><span>Who to Call<small>Gas, electric, pipeline, railroad</small></span></button></div><h3>Add &amp; Record</h3><div class="pair"><button id="add"><b aria-hidden="true">+</b><span>Add a Pin<small>With a photo. Every tablet gets it</small></span></button><button id="walklist"><b aria-hidden="true">&#9998;</b><span>Walkthroughs<small>Form 23 on this tablet</small></span></button></div><h3>This Tablet</h3><div class="pair"><button id="gpscheck"><b aria-hidden="true">G</b><span>GPS Check<small>Prove it works offline</small></span></button><button id="dates"><b aria-hidden="true">&#9719;</b><span>Data Dates<small>Sources, and how old</small></span></button></div></section>
+    <nav id="bar" aria-label="Recon">
+      <button id="where"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><circle cx="12" cy="12" r="6"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5"/></svg><span>My Location</span></button>
+      <button id="show" aria-controls="showbox"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><path d="M12 3 2 8.5 12 14l10-5.500zM2 13.500 12 19l10-5.500"/></svg><span>Show</span></button>
+      <button id="nearbtn" aria-controls="closebox"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><path d="M12 22s7-7.200 7-12.500A7 7 0 0 0 5 9.500C5 14.800 12 22 12 22z"/><circle cx="12" cy="9.500" r="2.400"/></svg><span>Closest</span></button>
+      <button id="view" aria-controls="viewpick"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15"/></svg><span>Map View</span></button>
+      <button id="toolbtn" aria-controls="toolbox"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><path d="M20.500 6.500 17 10l-3-3 3.500-3.500a5 5 0 0 0-6.500 6.500L3.500 17.500a2 2 0 0 0 3 3L14 13a5 5 0 0 0 6.500-6.500z"/></svg><span>Tools</span></button>
+    </nav>
+  </div>
   <div id="finding" hidden><p id="findtext" role="status"></p><button id="findshow" hidden>Show it anyway</button><button id="findstop">Stop</button></div>
   <p id="note" role="status" hidden></p>
   <ul id="found" hidden></ul>

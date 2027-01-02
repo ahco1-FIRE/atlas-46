@@ -22,7 +22,7 @@ function howGood(me) {
 
 /* ---- GPS Check: proves a tablet can find itself with no internet, before anybody needs it ---- */
 function gpsCheck() {
-  stopFind(); $('toolbox').hidden = true; const t0 = Date.now(), all = []; let stop = null, clock = 0, result = null;
+  stopFind(); sheet(''); const t0 = Date.now(), all = []; let stop = null, clock = 0, result = null;
   const say1 = el('div', 'fact'), rows = el('dl', 'facts'), save = el('button', 'pick', 'Save This Result'), again = el('button', 'back', 'Start Over'), who = memory.get('atlas46-by') || ''; say1.id = 'gpssay'; rows.id = 'gpsrows'; save.id = 'gpssave'; save.hidden = true; again.onclick = () => { end(); gpsCheck(); };
   const end = () => { if (stop) stop(); stop = null; clearInterval(clock); }, tell = (b, s, c) => { say1.className = 'fact ' + c; say1.replaceChildren(el('b', '', b), el('span', '', s)); };
   const spread = () => { const l = all.slice(-30); let m = 0; for (const a of l) for (const b of l) m = Math.max(m, book.meters((a.lng - b.lng) * 1e5, (a.lat - b.lat) * 1e5, 0, 0)); return m; };

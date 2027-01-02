@@ -189,7 +189,7 @@ self.PLANS = (() => {
       const x = Math.round((q.lng - D.from[0]) * 1e5), y = Math.round((q.lat - D.from[1]) * 1e5), said = [q.note, q.near].filter(Boolean).join('. ');
       const m = { pin: q.id, own: q.tablet, checked: !!q.checked, x, y, photo: !!q.photo, src: `Added by ${[q.by, q.tablet].filter(Boolean).join(', ') || 'a tablet'}, ${q.date}` };
       if (q.kind === 'Hydrant') { Object.assign(m, { i: q.id, t: '', ok: 1, s: 'Not known', flow: q.flow || '', notes: said, addr: q.address || '' }); D.hydrants.push(m); settle(); return m; }
-      const kind = q.kind === 'Fill site' ? 'Alternative fill site' : q.kind; /* a pin from a tablet is never a published fill site */
+      const kind = q.kind === 'Fill site' ? 'Alternative fill site' : q.kind === 'Hazard' && q.flow === 'ROAD FLOODS' ? 'Road that floods' : q.kind; /* a pin from a tablet is never a published fill site */
       Object.assign(m, { i: q.id, k: kindNo(kind), kind, no: D.items.length, t: '', n: said, a: q.address || '', d: [], p: door(q.address, x, y, 500) }); D.items.push(m); add(m.p, m); sets.forEach(([k, l]) => { if (k.includes(m.kind)) l.push(m); }); if (said) named.push({ w: norm(said), t: said.slice(0, 70), item: m, minor: 0 }); return m;
     }
     function unplace(id) { const out = l => { for (let k = l.length - 1; k >= 0; k--) if (l[k].pin === id) l.splice(k, 1); }; out(D.hydrants); out(D.items); out(reports); sets.forEach(([, l]) => out(l)); at.forEach(l => out(l)); for (let k = named.length - 1; k >= 0; k--) if (named[k].item && named[k].item.pin === id) named.splice(k, 1); settle(); }
