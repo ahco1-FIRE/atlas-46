@@ -42,9 +42,9 @@ with sync_playwright() as p:
         pg.click('#gchat'); pg.wait_for_timeout(100); check(f'{name} the next press that day goes straight in',pg.evaluate('went.length')==2 and pg.locator('#chatrules').count()==0,pg.evaluate('went.length'))
         pg.evaluate("localStorage.setItem('atlas46-chat-rules',new Date(Date.now()-864e5).toDateString())"); pg.click('#gchat'); check(f'{name} the next day the rules show again',pg.is_visible('#chatrules') and pg.evaluate('went.length')==2,pg.evaluate('went.length')); pg.click('#chatrules .no')
         c.set_offline(True); pg.evaluate("dispatchEvent(new Event('offline'))"); pg.wait_for_timeout(700)
-        check(f'{name} no internet: no Chat button',pg.is_hidden('#gchat'),pg.is_hidden('#gchat'))
+        n=pg.evaluate('went.length'); pg.click('#gchat'); pg.wait_for_timeout(200); check(f'{name} no internet: the Chat button is gray and opens nothing',pg.evaluate('went.length')==n and pg.locator('#chatrules').count()==0 and 'needs internet' in pg.inner_text('#netnote'),pg.inner_text('#netnote'))
         c.set_offline(False); pg.evaluate("dispatchEvent(new Event('online'))")
-        try: pg.wait_for_selector('#gchat:not([hidden])',timeout=8000)
+        try: pg.wait_for_selector('html:not(.offline) #gchat',timeout=8000)
         except Exception: pass
         check(f'{name} internet back: Chat button back',pg.is_visible('#gchat'),pg.is_visible('#gchat')); check(f'{name} no script errors',not errs,errs); c.close()
     b.close()
