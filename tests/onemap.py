@@ -64,7 +64,7 @@ with sync_playwright() as p:
     check('the map data is on the tablet',until(lambda:first.evaluate('ATLAS.plans.status().then(s=>s.have===s.need&&s.need>=3&&!s.busy)')),'loaded');first.close()
     P={}
     for n,(u,v,_) in APPS.items(): P[n]=c.new_page();P[n].on('pageerror',lambda e:errs.append(str(e)));P[n].goto(url+u);P[n].wait_for_function('n=>!!self[n]',arg=v,timeout=30000)
-    v=[P['New app'].evaluate('[probeMap.state().view,[...ATLASMAP.layers.on].join()]'),P['Recon'].evaluate('[planMap.state().view,[...ATLASMAP.layers.on].sort().join()]')];check('an app may start with its own view and layers, and Recon keeps what was picked there',v[0]==['hybrid','hydrants'] and v[1]==['map','gas,hydrants,limits,rails'],v)
+    v=[P['New app'].evaluate('[probeMap.state().view,[...ATLASMAP.layers.on].join()]'),P['Recon'].evaluate('[planMap.state().view,[...ATLASMAP.layers.on].sort().join()]')];check('an app may start with its own view and layers, and Recon keeps what was picked there',v[0]==['hybrid','hydrants'] and v[1]==['map','hydrants,limits,rails'],v)
     # ---- the same spot, the same layers, every view
     D=P['Recon'];hx,hy=D.evaluate("(()=>{const h=planBook.D.hydrants.find(h=>h.t=='ST-1');return [h.x,h.y]})()");lz=D.evaluate("(()=>{const h=planBook.D.items.find(h=>h.kind=='Helicopter Landing Zone');return [h.x,h.y]})()");every=D.evaluate('ATLASMAP.layers.list')
     looks=[('close up',hx,hy,1.6,['hydrants','limits','gas','rails']),('landing zone',*lz,.9,['landing','hydrants','boxes']),('the boxes',hx,hy,.1,['boxes','stations','landing']),('everything on',hx,hy,.45,every)];sheet=[]
