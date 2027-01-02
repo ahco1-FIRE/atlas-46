@@ -28,7 +28,7 @@ self.ATLASMAP = (() => {
   const QUICK = ['hydrants', 'water', 'access', 'hazard', 'preplans', 'landing', 'boxes', 'lines'], SHORT = { water: 'Fill Sites', access: 'Knox, FDC', hazard: 'Hazards', boxes: 'Box Map', lines: 'Flood Zones', alt: 'Ponds, Not Published', gas: 'Gas Lines', rails: 'Railroads', tanks: 'Tanks, Chemicals', solar: 'Solar Panels', plans: 'Schools, Public', sites: 'Gates, Towers', trails: 'Trails, Parks', numbers: 'House, Road Notes' };
   const MORE = [['Dangers', ['limits', 'wet', 'gas', 'power', 'rails', 'tanks', 'solar']], ['Places', ['ways', 'alt', 'bridges', 'plans', 'stations', 'sites', 'trails', 'numbers']]];
   /* Lines that are on to start with. They can be turned off under More. */
-  const USUAL = ['gas', 'rails'];
+  const USUAL = ['rails'];
   const LAYERS = [['hydrants', 'Hydrants', '', 'drop', B], ['access', 'Knox, FDC, alarm', 'K', 'square', Y], ['hazard', 'Hazards, truss, dams, mines', '!', 'triangle', O], ['solar', 'Solar panels', 'S', 'circle', V], ['water', 'Published Fill Sites', '', 'tower', B], ['alt', 'Alternative Fill Sites, ponds (not published)', '', 'tower', W], ['limits', 'Bridge Limits', 'X', 'triangle', R], ['gas', 'Major gas lines', 'G', 'square', Y], ['rails', 'Railroads & crossings', 'RR', 'triangle', Y], ['bridges', 'All Bridges', 'BR', 'square', '#9fb0ba'], ['preplans', 'Preplans', 'P', 'square', W], ['plans', 'Schools, public places', 'SC', 'square', W], ['tanks', 'Tanks, chemicals, business hazards', 'UT', 'square', O], ['power', 'Power Lines', 'PL', 'square', '#d24bff'], ['lines', 'Flood Zones', '~', 'square', '#409cff'], ['wet', 'Roads That Flood', '~', 'triangle', B], ['ways', 'Access Roads', 'EA', 'square', '#5ad1c8'], ['landing', 'Landing Zones', 'H', 'circle', LZ, '#fff'], ['boxes', 'Box Map', '46', 'square', R], ['numbers', 'House and road notes', '#', 'circle', '#9fb0ba'], ['trails', 'Trails, park access', 'T', 'circle', '#7be08f'], ['sites', 'Gates, towers, EV charging', 'EV', 'square', '#5ad1c8'], ['stations', 'Fire Houses', 'FD', 'square', R]];
   const kindOf = m => KIND[m.kind] || ['hazard', '!', 'triangle', O, 'other'];
   const group = m => m.kind ? m.kind === 'Pre-Plans' && !m.d.length ? 'plans' : kindOf(m)[0] : 'hydrants';
@@ -36,7 +36,9 @@ self.ATLASMAP = (() => {
   const VIEWS = [['map', 'Map', 'Streets, buildings and house numbers'], ['sat', 'Satellite', 'The photo alone'], ['hybrid', 'Hybrid', 'The photo with roads and names'], ['topo', 'Topographic', 'Hills, slopes and heights']];
 
   /* ---- what is picked. Kept once on this tablet, for every app. An app that asks for its own start does not change what was picked elsewhere. ---- */
-  const SHOW = 'atlas46-show4', picked = () => { const v = memory.get(SHOW); if (v) return v; const was = memory.get('atlas46-show3'); return was ? was === 'none' ? was : was + ' limits' : (memory.get('atlas46-show2') || 'hydrants') + ' gas rails limits'; };
+  /* Gas lines start off (Jason, 1 January 2027). A tablet that still has them on from before loses them once. After that the choice is the officer's. */
+  const gasOff = v => { if (memory.get('atlas46-gasoff') === '1') return v; memory.set('atlas46-gasoff', '1'); const w = v.split(' ').filter(k => k !== 'gas').join(' ') || 'none'; if (memory.get(SHOW)) memory.set(SHOW, w); return w; };
+  const SHOW = 'atlas46-show4', picked = () => { const v = memory.get(SHOW); if (v) return gasOff(v); const was = memory.get('atlas46-show3'); return gasOff(was ? was === 'none' ? was : was + ' limits' : (memory.get('atlas46-show2') || 'hydrants') + ' rails limits'); };
   const words = v => v.split(' ').filter(k => LAYERS.some(l => l[0] === k)), on = new Set(words(picked())), watchers = new Set();
   let own = false, view = 'map', canPhoto = false, canTopo = false, land = null, lines = null;
   const changed = () => { if (!own) memory.set(SHOW, [...on].join(' ') || 'none'); if (map) map.layers(on); watchers.forEach(f => f()); };

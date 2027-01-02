@@ -1,6 +1,6 @@
 /* Built by tools/build.mjs. Do not edit app/sw.js by hand. */
 'use strict';
-const VERSION = '1.22.2';
+const VERSION = '1.22.3';
 const FILES = [
  [
   "admin.html",
@@ -20,7 +20,7 @@ const FILES = [
  ],
  [
   "atlas-map.js",
-  "sha256-Pbzsqd9x7M1PilNhODqyERCPRpB7tI7jV+k9rhPyOlQ="
+  "sha256-Vb7zcXkSAUGpQRc88YdyKrofg8xWJr45mcZYBlkODY0="
  ],
  [
   "box-map.js",
@@ -300,7 +300,7 @@ const FILES = [
  ]
 ];
 const PREFIX = 'atlas46-shell-';
-const CACHE = PREFIX + '1.22.2-adef7964';
+const CACHE = PREFIX + '1.22.3-639e4e6e';
 const url = p => new URL(p, self.registration.scope).href;
 
 /* Every file is checked against its fingerprint. A partial or mixed download is thrown away
