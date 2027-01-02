@@ -16,7 +16,7 @@ App: https://atlas46.ahco1.com  Install page: https://atlas46.ahco1.com/install
 | `app/reports.js` | Field reports: notes, labeled photos, locations and the finished PDF. Uses jsPDF (`app/jspdf.js`, MIT license). |
 | `app/questions.js` | Which questions show for which type of call. `app/neris.js` holds the official NERIS answer lists, made by `tools/neris.py`. |
 | `app/plans*` | Recon: the offline map, address and coordinate search, My Location, aerial photos, fire houses, trails and tools (Add a Pin, Measure, Danger Zone). The building data is NOT here: it comes from the locked company Drive. |
-| `app/topo.js`, `app/plans-lines.js` | Map, Satellite, Hybrid and Topographic views; gas lines, tracks and crossings. Gas lines are approximate and always say so: 150 ft where the photos prove it, 500 ft where they do not. |
+| `app/topo.js`, `app/plans-lines.js` | Map, Satellite, Hybrid and Topographic views; gas lines, tracks and crossings. FEMA flood zones show in every view, the floodway striped, with their warning on the map. Gas lines are approximate and always say so: 150 ft where the photos prove it, 500 ft where they do not. |
 | `app/conditions*`, `app/live.js` | Conditions: weather warnings, wind and river levels from the National Weather Service, and where to find the state traffic cameras. Its button only shows with internet. Sends no location. |
 | `tools/photos_wide.py` | Adds softer 2020 state photos of the whole map, so Satellite does not end at the edge of town. |
 | `tools/heights.py` | Turns free USGS ground heights into one file for the Topographic view. |
