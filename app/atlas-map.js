@@ -39,7 +39,7 @@ self.ATLASMAP = (() => {
   /* Gas lines start off (Jason, 1 January 2027). A tablet that still has them on from before loses them once. After that the choice is the officer's. */
   const gasOff = v => { if (memory.get('atlas46-gasoff') === '1') return v; memory.set('atlas46-gasoff', '1'); const w = v.split(' ').filter(k => k !== 'gas').join(' ') || 'none'; if (memory.get(SHOW)) memory.set(SHOW, w); return w; };
   const SHOW = 'atlas46-show4', picked = () => { const v = memory.get(SHOW); if (v) return gasOff(v); const was = memory.get('atlas46-show3'); return gasOff(was ? was === 'none' ? was : was + ' limits' : (memory.get('atlas46-show2') || 'hydrants') + ' rails limits'); };
-  const words = v => v.split(' ').filter(k => LAYERS.some(l => l[0] === k)), on = new Set(words(picked())), watchers = new Set();
+  const words = v => v.split(' ').filter(k => LAYERS.some(l => l[0] === k)), on = new Set(words(picked()).filter(k => k !== 'lines')) /* Flood Zones always start off: they are rarely needed, and one tap away (Jason, 1 January 2027) */, watchers = new Set();
   let own = false, view = 'map', canPhoto = false, canTopo = false, land = null, lines = null;
   const changed = () => { if (!own) memory.set(SHOW, [...on].join(' ') || 'none'); if (map) map.layers(on); watchers.forEach(f => f()); };
   const layers = { list: LAYERS.map(l => l[0]), quick: QUICK, more: MORE, usual: USUAL, on, has: id => on.has(id), add: id => { if (!on.has(id)) { on.add(id); changed(); } }, flip: id => { on.has(id) ? on.delete(id) : on.add(id); changed(); }, set: l => { on.clear(); l.forEach(k => on.add(k)); changed(); }, watch: f => { watchers.add(f); f(); },

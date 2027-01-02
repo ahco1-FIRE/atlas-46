@@ -80,14 +80,17 @@ self.PlanMap = (canvas, book, M, hooks) => {
     const list = [...by.values()].sort((a, b) => b.size - a.size); list.forEach(b => { const kind = (told[b.full] || {}).k; b.big = !b.co && (kind ? kind === 'fire' : b.size > 8e5); b.c = b.co ? '170,180,186' : kind === 'road' ? '255,210,62' : '255,75,75'; }); list.filter(b => b.big).sort((a, b) => a.n < b.n ? -1 : 1).forEach((b, i) => { b.c = TINT[i % TINT.length]; });
     const within = (b, x, y) => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1 && b.p.some(p => { let c = false; for (let a = 0, e = p.length - 2; a < p.length; e = a, a += 2) if (p[a + 1] > y !== p[e + 1] > y && x < (p[e] - p[a]) * (y - p[a + 1]) / (p[e + 1] - p[a + 1]) + p[a]) c = !c; return c; });
     const seen = () => { const [x0, y1] = back(0, 0), [x1, y0] = back(w, h); return list.filter(b => b.x1 > x0 && b.x0 < x1 && b.y1 > y0 && b.y0 < y1); };
-    function draw(strong) { for (const b of seen()) { const line = p => { p.forEach((v, i) => { if (!(i % 2)) i ? g.lineTo(sx(v), sy(p[i + 1])) : g.moveTo(sx(v), sy(p[i + 1])); }); g.closePath(); }; g.beginPath(); b.p.forEach(line); if (!b.co) { g.fillStyle = `rgba(${b.c},${strong ? .24 : look === SUN ? .3 : .2})`; g.fill('nonzero'); } g.strokeStyle = '#0b0f12'; g.lineWidth = b.co ? 4 : 7; g.stroke(); g.strokeStyle = `rgb(${b.c})`; g.lineWidth = b.co ? 1.6 : 3.4; if (!b.big) g.setLineDash([9, 5]); g.stroke(); g.setLineDash([]); }
+    const shape1 = b => { g.beginPath(); b.p.forEach(p => { p.forEach((v, i) => { if (!(i % 2)) i ? g.lineTo(sx(v), sy(p[i + 1])) : g.moveTo(sx(v), sy(p[i + 1])); }); g.closePath(); }); };
+    /* The color goes under the flood zones, so blue stays blue. The lines go on top. */
+    function tint(strong) { for (const b of seen()) if (!b.co) { shape1(b); g.fillStyle = `rgba(${b.c},${strong ? .24 : look === SUN ? .3 : .2})`; g.fill('nonzero'); } }
+    function draw() { for (const b of seen()) { shape1(b); g.strokeStyle = '#0b0f12'; g.lineWidth = b.co ? 4 : 7; g.stroke(); g.strokeStyle = `rgb(${b.c})`; g.lineWidth = b.co ? 1.6 : 3.4; if (!b.big) g.setLineDash([9, 5]); g.stroke(); g.setLineDash([]); }
       if (book.town && book.town.length) { const edge = () => { g.beginPath(); book.town.forEach(p => { for (let i = 0; i < p.length; i += 2) i ? g.lineTo(sx(p[i]), sy(p[i + 1])) : g.moveTo(sx(p[i]), sy(p[i + 1])); g.closePath(); }); }; edge(); g.setLineDash([16, 8]); g.strokeStyle = '#0b0f12'; g.lineWidth = 6; g.stroke(); g.strokeStyle = '#8fd0ff'; g.lineWidth = 3; g.stroke(); g.setLineDash([]); } }
     function names(said) {
       const l = seen(), low = canvas.dataset.low ? +canvas.dataset.low : 0, spots = new Map(); for (let i = 1; i < 14; i++) for (let j = 1; j < 18; j++) { const x = 40 + (w - 80) * i / 14, y = 30 + (h - low - 70) * j / 18, [a, b] = back(x, y); let own = null; for (const q of l) if (within(q, a, b) && (!own || q.size < own.size)) own = q; if (own) spots.has(own) ? spots.get(own).push([x, y]) : spots.set(own, [[x, y]]); }
       for (const q of l) { if (q.co && (q.x1 - q.x0) * squeeze * z < 90) continue; /* a neighbor's small box gets its number when you zoom in */ const s = spots.get(q); let x, y; if (s && s.length > 3) { const mx = s.reduce((n, p) => n + p[0], 0) / s.length, my = s.reduce((n, p) => n + p[1], 0) / s.length; [x, y] = s.reduce((p, c) => Math.hypot(c[0] - mx, c[1] - my) < Math.hypot(p[0] - mx, p[1] - my) ? c : p); } else { x = sx((q.x0 + q.x1) / 2); y = sy((q.y0 + q.y1) / 2); if (x < 20 || x > w - 20 || y < 20 || y > h - low - 20 || (q.x1 - q.x0) * squeeze * z < 26) continue; }
         const px = q.big ? 34 : 19, keep = look; if (said.some(k => Math.hypot(k[0] - x, k[1] - y) < (q.big ? 44 : 24))) y += q.big ? 46 : 24; look = { ...look, halo: '#0b0f12' }; text(q.n, x, y, px, q.big ? '#fff' : `rgb(${q.c})`, 0, 700); look = keep; said.push([x, y]); }
     }
-    return { draw, names };
+    return { tint, draw, names };
   })();
   /* FEMA flood zones, drawn on top of the photo and the land so they show in every view. Blue: flood zone. Striped: floodway. Each one is filled by itself, so a hole in one never opens up in another. */
   const stripes = (() => { const c = document.createElement('canvas'), k = c.getContext('2d'); c.width = c.height = 14; k.strokeStyle = '#0a2a8c'; k.lineWidth = 3.5; for (const d of [-14, 0, 14]) { k.beginPath(); k.moveTo(d - 2, 16); k.lineTo(d + 16, -2); k.stroke(); } return c; })();
@@ -107,7 +110,7 @@ self.PlanMap = (canvas, book, M, hooks) => {
     if (m > .22) { trace(around('buildings')); g.fillStyle = look.build; g.fill(); if (m > .6) { g.strokeStyle = look.edge; g.lineWidth = 1; g.stroke(); } }
     if (shape) ridges(shape);
     const bare = look, over = airOn && air && photos(m), alone = over && view === 'sat'; /* the photo alone: no roads, no names */ if (over) look = { ...SUN, name: '#fff', halo: '#0b0f12', door: '#fff', border: '#fff', trail: '#7be08f', zone: '#ff5a5a', road: ['#ffb84d', '#ffb84d', '#ffe9a8', '#fff', '#fff'] }; /* on a photo: white words, and thin see-through roads */
-    if (show.has('lines')) floods(over || shape, m);
+    if (show.has('boxes')) boxes.tint(over || shape); if (show.has('lines')) floods(over || shape, m);
     const roads = around('roads').filter(r => m > .045 || r.c < 3);
     /* Drives and lanes on a property. Thin and gray close up, like any small road. Bright when Access Roads is on. An emergency lane is red. */
     { const on = show.has('ways'), a = on ? around('ways') : !alone && m > .35 ? around('ways') : [], lane = (l, c, w, dash) => { if (!l.length) return; trace(l); g.strokeStyle = on ? '#0b0f12' : c; g.lineWidth = on ? w + 3 : w; g.stroke(); if (on) { g.strokeStyle = c; g.lineWidth = w; if (dash) g.setLineDash(dash); g.stroke(); g.setLineDash([]); } };
@@ -120,7 +123,7 @@ self.PlanMap = (canvas, book, M, hooks) => {
     if (wires && show.has('gas')) { const a = around('gas'); if (m > .1) for (const far of [500, 150]) { /* the band is as wide as the doubt */ trace(a.filter(q => q.sure === far)); g.strokeStyle = `rgba(255,210,62,${far > 150 ? .16 : .32})`; g.lineWidth = Math.max(8, far * 2 / PLANS.FEET * m); g.stroke(); } trace(a); g.strokeStyle = '#0b0f12'; g.lineWidth = 6.5; g.stroke(); g.strokeStyle = '#ffd23e'; g.lineWidth = 3.5; g.setLineDash([16, 6]); g.stroke(); g.setLineDash([]); }
     /* Power lines: the more volts, the thicker. Buried ones are dashed. Without the new list, the old national lines. */
     if (show.has('power')) { const a = wires && wires.power ? around('power') : around('hv').map(q => ({ ...q, volts: 230000 })), lane = (l, w, dash) => { if (!l.length) return; trace(l); g.strokeStyle = '#0b0f12'; g.lineWidth = w + 3; g.stroke(); g.strokeStyle = '#e07bff'; g.lineWidth = w; if (dash) g.setLineDash(dash); g.stroke(); g.setLineDash([]); }; lane(a.filter(q => q.volts < 1e5 && !q.under), 2.4); lane(a.filter(q => q.under), 2.4, [5, 6]); lane(a.filter(q => q.volts >= 1e5 && !q.under), 5); }
-    if (show.has('boxes')) boxes.draw(over || shape);
+    if (show.has('boxes')) boxes.draw();
     if (show.has('trails')) { trace(around('trails')); g.strokeStyle = look.halo; g.lineWidth = 5; g.stroke(); g.strokeStyle = look.trail; g.lineWidth = 2.6; g.setLineDash([7, 5]); g.stroke(); g.setLineDash([]); }
     /* street names, one for each street in each part of the screen */
     const said = [], clear = (x, y, d) => !said.some(q => Math.hypot(q[0] - x, q[1] - y) < d), used = new Map();

@@ -23,6 +23,7 @@ function openBox(n, back, from) { card(boxCard(n, back, from)); boxBack = back; 
 /* ---- Box Map: with it on, the bar at the bottom says which box this tablet is in, and keeps up as the rig moves. ---- */
 let boxFix = null, boxStop = null, boxTimer = 0, boxAgain = 0, boxNow = '';
 function boxWatch() {
+  if (self.SIZEUP) return; /* there the box is on the card of every address, so no bar, no cross and no location */
   if (on.has('boxes') === !!boxStop) return whichBox(); if (!on.has('boxes')) { boxStop(); boxStop = null; boxFix = null; clearTimeout(boxAgain); return whichBox(); }
   let stop = null, over = false; const look1 = () => { if (over) return; if (document.hidden || !book) { boxAgain = setTimeout(look1, 3000); return; } const next = p => { if (p && !p.rough) { const x = (p.lng - book.D.from[0]) * 1e5, y = (p.lat - book.D.from[1]) * 1e5; boxFix = book.reach(x, y) ? { x, y, far: p.acc, at: Date.now() } : null; if (boxFix) map.me({ x, y, far: p.acc }); whichBox(); } boxAgain = setTimeout(look1, 8000); };
     stop = GPS.start({ good: next, end: m => { if (!/not allowed|cannot find/.test(m)) next(null); } }); };
@@ -30,6 +31,7 @@ function boxWatch() {
 }
 /* This tablet if it is on the screen and was found in the last minute. If not, the middle of the map, and it says so. */
 function whichBox() {
+  if (self.SIZEUP) return;
   clearTimeout(boxTimer); boxTimer = setTimeout(() => {
     const bar = $('inbox'), yes = on.has('boxes') && !!map; bar.hidden = !yes; if (!yes) { if (map && boxNow) { boxNow = ''; map.over({ mid: false }); } return; }
     const s = map.state(), p = boxFix && Date.now() - boxFix.at < 60000 && map.spot(boxFix.x, boxFix.y), mine = !!p && p[0] > 0 && p[1] > 0 && p[0] < s.w && p[1] < s.h, x = mine ? boxFix.x : s.cx, y = mine ? boxFix.y : s.cy, j = book.closest(x, y, 400), r = FIREBOX.at(book, x, y, j >= 0 ? book.townOf(j) : '', mine ? boxFix.far * PLANS.FEET : 0);

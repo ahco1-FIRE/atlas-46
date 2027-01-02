@@ -141,6 +141,8 @@ function placeCard(a, thing) {
   if (a.station && !is('warn').includes(a.station.h)) warn.push([`Electric substation, ${off(a.station)}`, `${words(a.station.h)}. ${from(a.station.h)}`]);
   book.open.mines(a.x, a.y).filter(r => !all.includes(r.h)).forEach(r => warn.push([`Old mine, ${off(r)}`, `${words(r.h)}. ${from(r.h)}`]));
   if (a.flood) warn.push(/floodway/i.test(a.flood) ? ['Floodway', `FEMA zone ${a.flood}. This is where the deep, fast water goes in a flood${book.open.flood}`] : ['Flood zone', `FEMA zone ${a.flood}. High risk of flooding. It can be fast water here too${book.open.flood}`]);
+  /* SizeUp says it for every address, not only the ones inside a flood zone. */
+  if (self.SIZEUP && !a.flood && book.flood.length) { const r = book.flood.map(f => book.edge(f, a.x, a.y)).sort((p, q) => p.m - q.m)[0]; part_.flood = part('Flood Zone', fact('Not in a flood zone', r.m < 1610 ? `Closest one: ${r.feet.toLocaleString()} ft ${r.way}. Streets can flood outside it.` : 'None within a mile. Streets can still flood.', book.open.flood.replace(/^\. /, ''), 'green')); }
   if (warn.length) { const s = el('section', 'part'); warn.forEach(([k, t]) => { const w = el('div', 'warn'); w.append(el('b', '', k)); if (t) w.append(t); s.append(w); }); part_.warn = s; }
   /* Whose land it is, and drinking water */
   const own = book.open.land(a.x, a.y); if (own) part_.land = part('Whose Land', fact(own.name || own.who, [own.name ? own.who : '', `${own.acres.toLocaleString()} acres on this map`].filter(Boolean).join('. '), `NJ DEP open space map, copied ${own.date}`, 'green'));
@@ -221,7 +223,7 @@ function stationList() {
 
 /* ---- buttons ---- */
 function layers() {
-  boxWatch(); $('floodkey').hidden = !on.has('lines'); if (self.SIZEUP) return; /* it picks its own layers */ $('dots').hidden = !on.has('hydrants');
+  boxWatch(); $('floodkey').hidden = !on.has('lines'); for (const [id, k] of [['floodbtn', 'lines'], ['boxbtn', 'boxes']]) { $(id).setAttribute('aria-pressed', on.has(k)); $(id).onclick = () => LAYER.flip(k); } /* one tap each, in Recon and SizeUp */ if (self.SIZEUP) return; /* it picks its own layers */ $('dots').hidden = !on.has('hydrants');
   /* A switch with nothing behind it is clutter, so Roads That Flood comes up with the first one somebody adds. */
   const any = id => id !== 'wet' || !!book && book.D.items.some(m => m.kind === 'Road that floods'), rows = LAYER.more.map(([n, l]) => [n, l.filter(any)]);
   const none = el('button', '', on.size ? 'All Off' : 'All On'), open = !$('layerbox').hidden, more = el('button', '', open ? 'Less' : 'More'), rest = rows.flatMap(q => q[1]).filter(id => on.has(id)).length; none.id = 'alloff'; none.onclick = () => LAYER.set(on.size ? [] : LAYER.list);
